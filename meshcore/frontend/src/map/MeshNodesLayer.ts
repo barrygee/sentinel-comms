@@ -10,9 +10,6 @@ import { ageLabel } from '../log/packetText'
 
 /** The zoom from which every node is named; further out only those on an active path or under the pointer are. */
 const NAMES_MIN_ZOOM = 9
-/** Further out the symbols are drawn smaller, so that fewer of their squares overlap. */
-const FAR_SYMBOL_SIZE = 0.75
-const FAR_ZOOM = 6
 const INACTIVE_OPACITY = 0.45
 /** Enough of a key to tell nodes apart, for one that gives no name. */
 const SHORT_KEY_DIGITS = 8
@@ -134,15 +131,6 @@ export class MeshNodesLayer extends MeshMapLayer {
       source: MESH_LAYER.nodes,
       layout: {
         'icon-image': ['get', 'image'],
-        'icon-size': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          FAR_ZOOM,
-          FAR_SYMBOL_SIZE,
-          NAMES_MIN_ZOOM,
-          1,
-        ],
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
         'symbol-sort-key': ['get', 'order'],

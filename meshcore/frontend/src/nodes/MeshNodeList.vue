@@ -8,6 +8,7 @@
         :node="node"
         :open="node.publicKey === openKey"
         :now="mesh.now"
+        :ground="ground"
         @toggle="openKey = openKey === node.publicKey ? null : node.publicKey"
         @filter="showPackets($event, node.publicKey)"
         @locate="mesh.requestOnMap({ kind: 'locate', position: $event })"
@@ -28,6 +29,7 @@
 import { computed, ref } from 'vue'
 import MeshLogButton from '../log/MeshLogButton.vue'
 import { nodeLabel } from '../log/packetText'
+import type { MeshGround } from '../map/meshPalette'
 import { useMeshLogStore, type MeshNodeFilter } from '../stores/meshLogStore'
 import { useMeshStore } from '../stores/meshStore'
 import MeshNodeRow from './MeshNodeRow.vue'
@@ -35,7 +37,11 @@ import { searchNodes } from './nodeSearch'
 
 const ROWS_AT_A_TIME = 100
 
-const props = defineProps<{ searchText: string }>()
+const props = defineProps<{
+  searchText: string
+  /** The basemap on screen. */
+  ground: MeshGround
+}>()
 const emit = defineEmits<{
   /** The log now shows one node's packets. */
   packetsWanted: []

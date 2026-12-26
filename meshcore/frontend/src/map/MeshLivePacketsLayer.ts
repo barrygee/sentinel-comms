@@ -11,7 +11,9 @@ import {
   lastKnownPlace,
   LEG_DURATION_MS,
   routeLegs,
+  routePulses,
   type PacketAnimation,
+  type PacketPulse,
   type RouteLeg,
 } from './packetAnimation'
 
@@ -21,7 +23,8 @@ const MAX_ANIMATIONS = 60
 const MAX_REMEMBERED_PACKETS = 300
 /** Each frame redraws the sources, and thirty a second looks smooth. */
 const FRAME_INTERVAL_MS = 1_000 / 30
-const MARK_RADIUS_PX = 18
+/** How strong a trail's glow is beside the trail itself. */
+const GLOW_STRENGTH = 0.2
 
 function legKey({ from, to }: RouteLeg): string {
   return `${from.join()}>${to.join()}`
@@ -36,12 +39,15 @@ interface DrawnPacket extends PacketAnimation {
   nodes: readonly string[]
 }
 
-/** Packets moving along their routes as they are heard, each leaving a fading trail. */
+/**
+ * Packets moving along their routes as they are heard, each with a glowing trail
+ * that fades behind it and a pulse at every node it reaches.
+ */
 export class MeshLivePacketsLayer extends MeshMapLayer {
-  protected readonly sourceIds = [MESH_LAYER.trails, MESH_LAYER.marks, MESH_LAYER.packets]
+  protected readonly sourceIds = [MESH_LAYER.trails, MESH_LAYER.pulses, MESH_LAYER.packets]
 
   private animations: DrawnPacket[] = []
-  /** The hops already drawn for each recent packet, by hash, with its mark if it had one. */
+  /** The hops already drawn for each recent packet, by hash, and the places it has pulsed at. */
   private readonly drawnByHash = new Map<string, Set<string>>()
   private palette: MeshPalette | null = null
   private frameRequest: number | null = null
@@ -73,15 +79,14 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
       (leg) => (leg.certain || uncertainHopsShown) && !drawn.has(legKey(leg)),
     )
     if (legs.length === 0) {
-      // Nothing moves: mark the one known place, once, unless its hops were drawn or hidden.
+      // Nothing moves: pulse at the one known place, once, unless its hops were drawn or hidden.
       if (allLegs.length > 0 || drawn.has(place.join())) return
-      drawn.add(place.join())
     }
     for (const leg of legs) drawn.add(legKey(leg))
     this.animate({
       kind: meshPacketKind(packet.type),
       legs,
-      place,
+      pulses: this.newPulses(routePulses(route, legs), drawn),
       startedAt: performance.now(),
       nodes: nodesAt(route, legs.length > 0 ? legEnds(legs) : [place]),
     })
@@ -97,15 +102,11 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
     const startedAt = performance.now()
     const drawn = new Set<string>()
     let hasMoved = false
-    let markedPlace: MeshPosition | null = null
-    let markedNodes: string[] = []
+    let onlyPlace: { pulses: PacketPulse[]; nodes: string[] } | null = null
     for (const { route } of hearings) {
       const place = lastKnownPlace(route)
       if (!place) continue
-      if (!markedPlace) {
-        markedPlace = place
-        markedNodes = nodesAt(route, [place])
-      }
+      onlyPlace ??= { pulses: routePulses(route, []), nodes: nodesAt(route, [place]) }
       const allLegs = routeLegs(route)
       // Observers share the start of a flooded packet's route: draw it once, and
       // set off along the rest when the packet gets there.
@@ -117,15 +118,13 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
       this.animate({
         kind,
         legs,
-        place,
+        pulses: this.newPulses(routePulses(route, legs), drawn),
         startedAt,
         nodes: nodesAt(route, legEnds(legs)),
         delayMs: this.reducedMotion.matches ? 0 : firstNew * LEG_DURATION_MS,
       })
     }
-    if (!hasMoved && markedPlace) {
-      this.animate({ kind, legs: [], place: markedPlace, startedAt, nodes: markedNodes })
-    }
+    if (!hasMoved && onlyPlace) this.animate({ kind, legs: [], startedAt, ...onlyPlace })
   }
 
   override draw(palette: MeshPalette): void {
@@ -153,28 +152,39 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
     }
     return [
       {
+        id: MESH_LAYER.trailGlow,
+        type: 'line',
+        source: MESH_LAYER.trails,
+        layout: { 'line-cap': 'round' },
+        paint: {
+          'line-color': ['get', 'colour'],
+          'line-opacity': ['*', GLOW_STRENGTH, ['get', 'opacity']],
+          'line-width': 6,
+        },
+      },
+      {
         id: MESH_LAYER.trails,
         type: 'line',
         source: MESH_LAYER.trails,
         filter: ['get', 'certain'],
         layout: { 'line-cap': 'round' },
-        paint: { ...trailPaint, 'line-width': 3 },
+        paint: { ...trailPaint, 'line-width': 2 },
       },
       {
         id: MESH_LAYER.uncertainTrails,
         type: 'line',
         source: MESH_LAYER.trails,
         filter: ['!', ['get', 'certain']],
-        paint: { ...trailPaint, 'line-width': 2, 'line-dasharray': [2, 2] },
+        paint: { ...trailPaint, 'line-width': 1.5, 'line-dasharray': [3, 4] },
       },
       {
-        id: MESH_LAYER.marks,
+        id: MESH_LAYER.pulses,
         type: 'circle',
-        source: MESH_LAYER.marks,
+        source: MESH_LAYER.pulses,
         paint: {
           'circle-radius': ['get', 'radius'],
           'circle-opacity': 0,
-          'circle-stroke-width': 2,
+          'circle-stroke-width': ['get', 'width'],
           'circle-stroke-color': ['get', 'colour'],
           'circle-stroke-opacity': ['get', 'opacity'],
         },
@@ -196,6 +206,15 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
     this.animations.push(animation)
     if (this.animations.length > MAX_ANIMATIONS) this.animations.shift()
     this.requestFrame()
+  }
+
+  /** Those of `pulses` at places this packet hasn't pulsed at yet, remembered in `drawn`. */
+  private newPulses(pulses: readonly PacketPulse[], drawn: Set<string>): PacketPulse[] {
+    return pulses.filter(({ at }) => {
+      const isNew = !drawn.has(at.join())
+      drawn.add(at.join())
+      return isNew
+    })
   }
 
   private hopsDrawnFor(hash: string): Set<string> {
@@ -237,7 +256,7 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
   private drawFrame(now: number): void {
     if (!this.palette) return
     const trails: GeoJSON.Feature[] = []
-    const marks: GeoJSON.Feature[] = []
+    const pulses: GeoJSON.Feature[] = []
     const packets: GeoJSON.Feature[] = []
     this.animations = this.animations.filter((animation) => {
       const frame = frameOf(animation, now, this.reducedMotion.matches)
@@ -250,12 +269,11 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
           properties: { colour, certain, opacity },
         })
       }
-      if (frame.mark) {
-        const { at, progress, opacity } = frame.mark
-        marks.push({
+      for (const { at, radius, width, opacity } of frame.rings) {
+        pulses.push({
           type: 'Feature',
           geometry: { type: 'Point', coordinates: at },
-          properties: { colour, opacity, radius: MARK_RADIUS_PX * progress },
+          properties: { colour, opacity, radius, width },
         })
       }
       if (frame.packetAt) {
@@ -269,7 +287,7 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
     })
     this.reportActiveNodes()
     this.setFeatures(MESH_LAYER.trails, trails)
-    this.setFeatures(MESH_LAYER.marks, marks)
+    this.setFeatures(MESH_LAYER.pulses, pulses)
     this.setFeatures(MESH_LAYER.packets, packets)
   }
 }

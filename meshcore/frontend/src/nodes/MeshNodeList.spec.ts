@@ -28,7 +28,7 @@ function mountList(nodes = NODES) {
   const mesh = useMeshStore()
   mesh.setNodes(nodes)
   mesh.now = HEARD_AT
-  const list = mount(MeshNodeList, { props: { searchText: '' } })
+  const list = mount(MeshNodeList, { props: { searchText: '', ground: 'dark' } })
   const headers = () => list.findAll('.mesh-disclosure-row-header')
   const button = (name: string) => list.findAll('button').find((found) => found.text() === name)
   return {
@@ -50,6 +50,16 @@ describe('MeshNodeList', () => {
     expect(names()).toEqual(['Alice', 'Hilltop'])
     expect(headers()[0]!.text()).toContain('Companion · active 2 min ago')
     expect(headers()[1]!.text()).toContain('Repeater · active just now')
+  })
+
+  it('shows each node’s dot in the colour it has on the map', async () => {
+    const { list } = mountList()
+    const colours = () =>
+      list.findAll('.mesh-symbol-icon').map((icon) => (icon.element as SVGElement).style.color)
+    // Alice, a companion, then Hilltop, a repeater.
+    expect(colours()).toEqual(['rgb(0, 170, 255)', 'rgb(200, 255, 0)'])
+    await list.setProps({ ground: 'night' })
+    expect(colours()).toEqual(['rgb(168, 168, 168)', 'rgb(168, 168, 168)'])
   })
 
   it('finds nodes, and says when there are none', async () => {

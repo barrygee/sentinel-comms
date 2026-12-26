@@ -1,3 +1,4 @@
+import type { MeshNodeRole } from '../api/meshTypes'
 import type { MeshPacketKind } from './meshSymbols'
 
 /**
@@ -11,8 +12,8 @@ export type MeshGround = 'dark' | 'bright' | 'mint' | 'night'
 export interface MeshPalette {
   /** The basemap's own land colour, for the legend to show the symbols on. */
   ground: string
-  /** A node's symbol, in the theme's accent. It is on its own dark square, whatever the map. */
-  node: string
+  /** A node's dot, by its role. */
+  nodes: Readonly<Record<MeshNodeRole, string>>
   /** The operator's own radios. */
   ownNode: string
   /** The outline that lifts a symbol off the map and the lines under it. */
@@ -25,6 +26,18 @@ export interface MeshPalette {
 const LIME = '#c8ff00'
 const SAGE = '#9dc2ab'
 const NIGHT_INK = '#f2f2f2'
+const NIGHT_NODE = '#a8a8a8'
+
+/** The node colours for every map but the one-colour one. Repeaters, which carry the mesh, take the theme's accent. */
+function nodesWith(themeAccent: string): MeshPalette['nodes'] {
+  return {
+    repeater: themeAccent,
+    companion: '#00aaff',
+    room: '#ff9f43',
+    sensor: '#ff7ad9',
+    none: '#8d949e',
+  }
+}
 
 /** The packet colours for dark maps. A channel message takes the theme's own accent. */
 function packetsOnDark(themeAccent: string): MeshPalette['packets'] {
@@ -42,7 +55,7 @@ function packetsOnDark(themeAccent: string): MeshPalette['packets'] {
 export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
   dark: {
     ground: '#1b1d20',
-    node: LIME,
+    nodes: nodesWith(LIME),
     ownNode: '#ffffff',
     outline: '#0b0c0e',
     link: '#8fb8d8',
@@ -50,7 +63,7 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
   },
   mint: {
     ground: '#414248',
-    node: SAGE,
+    nodes: nodesWith(SAGE),
     ownNode: '#ffffff',
     outline: '#16181b',
     link: '#a9bccb',
@@ -58,7 +71,7 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
   },
   bright: {
     ground: '#f2efe9',
-    node: LIME,
+    nodes: nodesWith(LIME),
     ownNode: '#ffffff',
     outline: '#ffffff',
     link: '#2f5673',
@@ -74,8 +87,14 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
   },
   night: {
     ground: '#0a0a0a',
-    // One colour, so the operator's own are brighter instead.
-    node: '#a8a8a8',
+    // One colour, so only the operator's own differ, by being brighter.
+    nodes: {
+      repeater: NIGHT_NODE,
+      companion: NIGHT_NODE,
+      room: NIGHT_NODE,
+      sensor: NIGHT_NODE,
+      none: NIGHT_NODE,
+    },
     ownNode: '#ffffff',
     outline: '#000000',
     link: '#a0a0a0',

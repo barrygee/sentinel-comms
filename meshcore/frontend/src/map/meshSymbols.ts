@@ -3,9 +3,9 @@ import type { MeshNodeRole, MeshPacketType } from '../api/meshTypes'
 /**
  * What the map and its legend draw nodes and packets as.
  *
- * A node's role is told by shape alone and a packet's kind by shape and
- * colour, so nothing depends on colour: some operators can't tell the colours
- * apart, and a night-vision map has only one.
+ * Nodes are dots, as AIR's airports are, coloured by role (`meshPalette.ts`). Colour isn't
+ * the only way to tell a role: the node list gives it in words, and so can a node's label.
+ * A packet's kind is told by shape and colour, since a moving one has no words beside it.
  */
 
 /** The side of the square the shapes below are drawn in. */
@@ -17,10 +17,10 @@ export interface MeshSymbol {
   path: string
 }
 
+const DOT = 'M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12z'
 const DISC = 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z'
 // The inner circle runs the other way round, which leaves it a hole.
 const RING = `${DISC}M12 8.5a3.5 3.5 0 1 1 0 7a3.5 3.5 0 1 1 0-7z`
-const TRIANGLE = 'M12 3L21.5 20H2.5z'
 const SQUARE = 'M4.5 4.5H19.5V19.5H4.5z'
 const DIAMOND = 'M12 2L22 12L12 22L2 12z'
 const CROSS = 'M9 3H15V9H21V15H15V21H9V15H3V9H9z'
@@ -29,11 +29,11 @@ const HEXAGON = 'M7 3.5H17L22 12L17 20.5H7L2 12z'
 
 /** How a node of each role is drawn, in the legend's order. */
 export const MESH_NODE_SYMBOLS: Readonly<Record<MeshNodeRole, MeshSymbol>> = {
-  repeater: { label: 'Repeater', path: TRIANGLE },
-  companion: { label: 'Companion', path: DISC },
-  room: { label: 'Room server', path: SQUARE },
-  sensor: { label: 'Sensor', path: DIAMOND },
-  none: { label: 'Role not given', path: RING },
+  repeater: { label: 'Repeater', path: DOT },
+  companion: { label: 'Companion', path: DOT },
+  room: { label: 'Room server', path: DOT },
+  sensor: { label: 'Sensor', path: DOT },
+  none: { label: 'Role not given', path: DOT },
 }
 
 /** The kinds of packet the map tells apart; several packet types share one. */

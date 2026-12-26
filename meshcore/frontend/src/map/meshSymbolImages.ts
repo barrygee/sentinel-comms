@@ -11,7 +11,11 @@ import type { MeshNodeRole } from '../api/meshTypes'
 
 /** Drawn at twice its size on the map, so it stays sharp on a high-density screen. */
 const PIXEL_RATIO = 2
-const NODE_SIZE_PX = 16
+/** Makes the dot 7 px across, as map-kit's `SiteMarkers` draws AIR's airports. */
+const NODE_SIZE_PX = 14
+const DOT_OUTLINE_WIDTH_PX = 1
+/** Lifts a pale dot off a pale map. Unseen on a label. */
+const DOT_OUTLINE = 'rgba(0, 0, 0, 0.75)'
 const PACKET_SIZE_PX = 14
 const OUTLINE_WIDTH_PX = 1.5
 
@@ -55,20 +59,23 @@ function drawPacket(path: string, fill: string, outline: string): ImageData | nu
   return context.getImageData(0, 0, canvas.width, canvas.height)
 }
 
-/** A node's symbol in the middle of the dark square its label starts with. */
+/** A node's dot, in the middle of a clear square the size of its label's well: a larger target than the dot. */
 function drawNode(path: string, fill: string): ImageData | null {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = MESH_LABEL.heightPx * PIXEL_RATIO
   const context = canvas.getContext('2d')
   if (!context) return null
-  context.fillStyle = MESH_LABEL.wellBackground
-  context.fillRect(0, 0, canvas.width, canvas.height)
   const marginPx = (MESH_LABEL.heightPx - NODE_SIZE_PX) / 2
   const scale = (NODE_SIZE_PX * PIXEL_RATIO) / MESH_SHAPE_SIZE
   context.translate(marginPx * PIXEL_RATIO, marginPx * PIXEL_RATIO)
   context.scale(scale, scale)
+  const dot = new Path2D(path)
+  context.strokeStyle = DOT_OUTLINE
+  // Half of the stroke is under the fill.
+  context.lineWidth = (2 * DOT_OUTLINE_WIDTH_PX * PIXEL_RATIO) / scale
+  context.stroke(dot)
   context.fillStyle = fill
-  context.fill(new Path2D(path))
+  context.fill(dot)
   return context.getImageData(0, 0, canvas.width, canvas.height)
 }
 
@@ -117,9 +124,10 @@ function putLabelImage(map: Map, imageId: string, textStartPx: number, hasWell: 
 
 /** Give the map every node and packet image in `palette`, in place of any it has. */
 export function putMeshImages(map: Map, palette: MeshPalette): void {
-  for (const [role, { path }] of Object.entries(MESH_NODE_SYMBOLS)) {
-    putImage(map, nodeImageId(role as MeshNodeRole), drawNode(path, palette.node))
-    putImage(map, nodeImageId(role as MeshNodeRole, true), drawNode(path, palette.ownNode))
+  for (const role of Object.keys(MESH_NODE_SYMBOLS) as MeshNodeRole[]) {
+    const { path } = MESH_NODE_SYMBOLS[role]
+    putImage(map, nodeImageId(role), drawNode(path, palette.nodes[role]))
+    putImage(map, nodeImageId(role, true), drawNode(path, palette.ownNode))
   }
   for (const [kind, { path }] of Object.entries(MESH_PACKET_SYMBOLS)) {
     const fill = palette.packets[kind as MeshPacketKind]

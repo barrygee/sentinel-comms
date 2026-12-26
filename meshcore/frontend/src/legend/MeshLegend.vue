@@ -16,6 +16,7 @@
 <script setup lang="ts">
 /** What the symbols on the map stand for, in the colours the map draws them in. */
 import { computed } from 'vue'
+import type { MeshNodeRole } from '../api/meshTypes'
 import { MESH_LABEL } from '../map/meshLabel'
 import { MESH_PALETTES, type MeshGround } from '../map/meshPalette'
 import { MESH_NODE_SYMBOLS, MESH_PACKET_SYMBOLS, type MeshPacketKind } from '../map/meshSymbols'
@@ -29,7 +30,10 @@ const props = defineProps<{
 const palette = computed(() => MESH_PALETTES[props.ground])
 
 const nodeEntries = computed<MeshLegendEntry[]>(() => [
-  ...Object.values(MESH_NODE_SYMBOLS).map((symbol) => ({ ...symbol, colour: palette.value.node })),
+  ...(Object.keys(MESH_NODE_SYMBOLS) as MeshNodeRole[]).map((role) => ({
+    ...MESH_NODE_SYMBOLS[role],
+    colour: palette.value.nodes[role],
+  })),
   { ...MESH_NODE_SYMBOLS.companion, label: 'Your radio', colour: palette.value.ownNode },
 ])
 const packetEntries = computed<MeshLegendEntry[]>(() =>

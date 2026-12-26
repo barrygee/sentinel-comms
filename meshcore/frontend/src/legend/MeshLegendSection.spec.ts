@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { axe } from 'jest-axe'
-import type { MeshStatus } from '../api/meshTypes'
+import type { MeshNodeRole, MeshStatus } from '../api/meshTypes'
 import { MESH_LABEL } from '../map/meshLabel'
 import { MESH_PALETTES, type MeshGround } from '../map/meshPalette'
 import { MESH_NODE_SYMBOLS, MESH_PACKET_SYMBOLS } from '../map/meshSymbols'
@@ -143,7 +143,11 @@ describe('MeshLegendSection', () => {
         )
         const nodeColours = nodes!.map(({ style }) => style.color)
         expect(nodeColours.pop()).toBe(written(palette.ownNode))
-        expect(new Set(nodeColours)).toEqual(new Set([written(palette.node)]))
+        expect(nodeColours).toEqual(
+          (Object.keys(MESH_NODE_SYMBOLS) as MeshNodeRole[]).map((role) =>
+            written(palette.nodes[role]),
+          ),
+        )
         // On the dark square the map draws them on, whatever the basemap.
         expect(nodes![0]!.style.backgroundColor).toBe(written(MESH_LABEL.wellBackground))
         expect(packets!.map(({ style }) => style.color)).toEqual(

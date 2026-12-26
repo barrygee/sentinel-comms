@@ -79,12 +79,9 @@ describe('MeshNodesLayer', () => {
     ])
   })
 
-  it('draws the symbols smaller far out, and whole from the zoom that names them', () => {
+  it('draws the dots at one size however far out', () => {
     const { map } = drawnLayer()
-    const { minzoom } = map.layers.get(MESH_LAYER.nodeNames)!
-    expect(map.layers.get(MESH_LAYER.nodes)!.layout).toMatchObject({
-      'icon-size': ['interpolate', ['linear'], ['zoom'], 6, 0.75, minzoom, 1],
-    })
+    expect(map.layers.get(MESH_LAYER.nodes)!.layout).not.toHaveProperty('icon-size')
   })
 
   it.each([

@@ -15,8 +15,8 @@ import {
 } from './meshSymbols'
 
 /**
- * What the mesh is drawn as. What matters: nothing is told by colour alone, so
- * the shapes must differ, and what is drawn can be made out on each basemap.
+ * What the mesh is drawn as. What matters: a moving packet has no
+ * words beside it, so the kinds' shapes must differ, and what is drawn can be made out on each basemap.
  */
 
 const pathsOf = (symbols: Record<string, { path: string }>) =>
@@ -38,8 +38,9 @@ function contrastRatio(first: string, second: string): number {
 }
 
 describe('mesh symbols', () => {
-  it('gives every node role, and every kind of packet, a shape of its own', () => {
-    expect(new Set(pathsOf(MESH_NODE_SYMBOLS)).size).toBe(5)
+  it('draws every node as a dot, and gives every kind of packet a shape of its own', () => {
+    expect(pathsOf(MESH_NODE_SYMBOLS)).toHaveLength(5)
+    expect(new Set(pathsOf(MESH_NODE_SYMBOLS)).size).toBe(1)
     expect(new Set(pathsOf(MESH_PACKET_SYMBOLS)).size).toBe(7)
   })
 
@@ -85,8 +86,8 @@ describe('mesh palettes', () => {
       for (const colour of [palette.link, ...Object.values(palette.packets)]) {
         expect(contrastRatio(colour, palette.ground)).toBeGreaterThanOrEqual(3)
       }
-      // A node is on its own dark square, whatever the basemap.
-      for (const colour of [palette.node, palette.ownNode]) {
+      // A node's dot has a dark outline on the map, and is on a dark square on its label.
+      for (const colour of [...Object.values(palette.nodes), palette.ownNode]) {
         expect(contrastRatio(colour, MESH_LABEL.wellBackground)).toBeGreaterThanOrEqual(3)
       }
     },
@@ -96,11 +97,19 @@ describe('mesh palettes', () => {
     'draws the operator’s own nodes in white, and no others, on the %s basemap',
     (ground) => {
       expect(MESH_PALETTES[ground].ownNode).toBe('#ffffff')
-      expect(MESH_PALETTES[ground].node).not.toBe('#ffffff')
+      expect(Object.values(MESH_PALETTES[ground].nodes)).not.toContain('#ffffff')
     },
   )
 
-  it('uses one ink for every packet at night', () => {
+  it.each(['dark', 'bright', 'mint'] as const)(
+    'gives each node role a colour of its own on the %s basemap',
+    (ground) => {
+      expect(new Set(Object.values(MESH_PALETTES[ground].nodes)).size).toBe(5)
+    },
+  )
+
+  it('uses one ink for every node, and one for every packet, at night', () => {
+    expect(new Set(Object.values(MESH_PALETTES.night.nodes)).size).toBe(1)
     expect(new Set(Object.values(MESH_PALETTES.night.packets)).size).toBe(1)
   })
 })
