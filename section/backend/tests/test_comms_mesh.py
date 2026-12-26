@@ -10,6 +10,7 @@ endpoint is served under ``/api/comms/mesh``.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 
@@ -17,6 +18,7 @@ import pytest
 from backend.platform.bus import bus
 from backend.platform.security.access import AccessRules
 from backend.platform.security.policy import GuardPolicy
+from backend.platform.settings_client import write_setting
 from sentinel_meshcore.config import MeshcoreConfig
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import sessionmaker
@@ -186,6 +188,118 @@ class TestReload:
         await mesh.reload_settings()
         # Once the new list, here empty, is in force.
         assert forgotten == [[]]
+
+
+class TestMirroredChoices:
+    """The scopes and radio settings, kept the same in the mesh tables and in the settings."""
+
+    CHOSEN = {"scopes": ["wales"], "channelScopes": [], "radios": []}
+
+    @pytest.fixture(autouse=True)
+    def mesh_choices(self, monkeypatch, test_engine, db_setup):
+        """What the mesh tables hold, and what they were asked to take over."""
+        sessions = sessionmaker(bind=test_engine, class_=AsyncSession, expire_on_commit=False)
+        monkeypatch.setattr(mesh, "AsyncSessionLocal", sessions)
+        monkeypatch.setattr(mesh, "_mirrored", {})
+        self.sessions = sessions
+        self.chosen = dict(self.CHOSEN)
+        self.applied: list[dict] = []
+
+        async def document():
+            return dict(self.chosen)
+
+        async def apply(edited):
+            self.applied.append(edited)
+            self.chosen.update(edited)
+
+        monkeypatch.setattr(mesh.container.operator_settings, "document", document)
+        monkeypatch.setattr(mesh.container.operator_settings, "apply", apply)
+
+    async def stored(self) -> dict:
+        async with self.sessions() as db:
+            settings_map = await mesh.domain_settings_map("comms", db)
+        return {key: settings_map.get(f"comms.{key}") for key in mesh._MIRRORED_FIELDS}
+
+    async def write(self, key: str, value) -> None:
+        async with self.sessions() as db:
+            await write_setting(db, "comms", key, value)
+
+    async def test_a_choice_is_saved_without_being_taken_for_an_edit(self):
+        # Saving announces itself, which must neither wait for the save nor apply it again.
+        async with asyncio.timeout(5):
+            await mesh.container.operator_settings.notify()
+        assert await self.stored() == {"meshScopes": ["wales"], "meshChannelScopes": [], "meshRadios": []}
+        assert self.applied == []
+
+    async def test_only_what_changed_is_written(self, monkeypatch):
+        await mesh.save_choices()
+        written: list[str] = []
+
+        async def note_write(_db, _namespace, key, _value):
+            written.append(key)
+
+        monkeypatch.setattr(mesh, "write_setting", note_write)
+        await mesh.save_choices()
+        assert written == []
+        self.chosen["scopes"] = ["kent"]
+        await mesh.save_choices()
+        assert written == ["meshScopes"]
+
+    async def test_one_that_cannot_be_saved_is_tried_again(self, monkeypatch, caplog):
+        async def failing_write(*_arguments):
+            raise RuntimeError("core is down")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(mesh, "write_setting", failing_write)
+            await mesh.container.operator_settings.notify()
+        assert "could not save the MeshCore choices" in caplog.text
+        await mesh.container.operator_settings.notify()
+        assert (await self.stored())["meshScopes"] == ["wales"]
+
+    async def test_an_edited_setting_is_carried_out_alone(self):
+        await mesh.save_choices()
+        await self.write("meshScopes", ["kent"])
+        assert self.applied == [{"scopes": ["kent"]}]
+
+    async def test_what_the_mesh_did_not_take_over_is_put_back(self, monkeypatch):
+        await mesh.save_choices()
+
+        async def refuse(_edited):
+            return None
+
+        monkeypatch.setattr(mesh.container.operator_settings, "apply", refuse)
+        await self.write("meshScopes", ["kent"])
+        assert (await self.stored())["meshScopes"] == ["wales"]
+
+    async def test_settings_never_written_take_what_the_mesh_holds(self):
+        await self.write("meshScopes", None)
+        assert self.applied == []
+        assert await self.stored() == {"meshScopes": ["wales"], "meshChannelScopes": [], "meshRadios": []}
+
+    async def test_at_a_start_the_settings_win_and_are_not_applied_twice(self):
+        await mesh.save_choices()
+        mesh._mirrored.clear()
+        await mesh.take_edited_choices()
+        assert self.applied == [{"scopes": ["wales"], "channelScopes": [], "radios": []}]
+        await mesh.take_edited_choices()
+        assert len(self.applied) == 1
+
+    async def test_an_edit_that_fails_is_logged_and_the_other_settings_still_apply(self, monkeypatch, caplog):
+        async def failing_apply(_edited):
+            raise RuntimeError("database is locked")
+
+        reloads: list[int] = []
+
+        async def counting_reload():
+            reloads.append(1)
+
+        await mesh.save_choices()
+        monkeypatch.setattr(mesh.container.operator_settings, "apply", failing_apply)
+        monkeypatch.setattr(mesh, "reload_settings", counting_reload)
+        await self.write("meshScopes", ["kent"])
+        await bus.publish("settings.changed.comms", {"keys": ["meshScopes", "meshBrokers"]})
+        assert reloads == [1]
+        assert "could not carry out the edited MeshCore choices" in caplog.text
 
 
 class TestGuardRule:

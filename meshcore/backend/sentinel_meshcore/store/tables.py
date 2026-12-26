@@ -140,7 +140,19 @@ class MeshRadio(MeshBase):
     latitude: Mapped[float | None]
     longitude: Mapped[float | None]
     shares_location: Mapped[bool]
+    # The scope it falls back on: empty for none, null when its firmware has no such setting.
+    default_scope: Mapped[str | None]
     last_connected_ms: Mapped[int]
+
+
+class MeshRadioChange(MeshBase):
+    """A change to a setting the radio keeps itself, waiting for the radio to be connected."""
+
+    __tablename__ = "mesh_radio_changes"
+
+    public_key: Mapped[str] = mapped_column(primary_key=True)
+    setting: Mapped[str] = mapped_column(primary_key=True)  # as in store.radio_changes
+    value: Mapped[str]  # JSON
 
 
 class MeshScope(MeshBase):
@@ -156,7 +168,8 @@ class MeshChannelScope(MeshBase):
 
     __tablename__ = "mesh_channel_scopes"
 
-    channel_id: Mapped[str] = mapped_column(primary_key=True)  # a hash of the channel's key
+    channel_id: Mapped[str] = mapped_column(primary_key=True)  # as sending.scopes makes it
+    channel_name: Mapped[str] = mapped_column(server_default="")  # only for people to read
     scope: Mapped[str]
 
 

@@ -5,11 +5,11 @@ import { axe } from 'jest-axe'
 import { useSettingsStore } from '@sentinel/shell-api/stores/settings'
 import type { MeshRadio } from '@sentinel/meshcore/api/meshTypes'
 import { MESH_SETTINGS_STATUS_POLL_MS } from '../constants/meshSettings'
-import CommsMeshRadioLocationsControl from './CommsMeshRadioLocationsControl.vue'
+import CommsMeshCompanionControl from './CommsMeshCompanionControl.vue'
 
 /**
- * Settings › COMMS › MESH › Radio Locations, run whole against a fake backend. What
- * matters: each radio has its own location; only the connected one can be changed, and
+ * The radios' locations in Settings › COMMS › MESH › Companion Radio, run whole against a fake
+ * backend. What matters: each radio has its own location, in its own settings; only the connected one can be changed, and
  * only by a signed-in browser; and the regular reads never overwrite what is being typed.
  */
 
@@ -18,6 +18,10 @@ const BASE_KEY = 'aa'.repeat(32)
 const VAN_KEY = 'bb'.repeat(32)
 const PLACE = { latitude: 54.978312, longitude: -1.617812 }
 
+/** The companion radio as saved: the one called Base. */
+const COMPANION = { transport: 'ble', bleAddress: 'AA:BB', bleName: 'MeshCore-Base' }
+
+let companion: unknown
 let radios: MeshRadio[]
 let loginSet: boolean
 let signedIn: boolean
@@ -38,6 +42,8 @@ const meshRadio = (fields: Partial<MeshRadio>): MeshRadio => ({
 })
 
 async function fakeBackend(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (String(input) === '/api/settings/comms') return Response.json({ meshCompanion: companion })
+  if (String(input) === '/api/comms/mesh/status') return new Response('', { status: 503 })
   const path = String(input).replace(API, '')
   const method = init?.method ?? 'GET'
   if (method === 'GET') {
@@ -68,6 +74,7 @@ beforeEach(() => {
     meshRadio({}),
     meshRadio({ publicKey: VAN_KEY, name: 'Van', connected: false, location: PLACE }),
   ]
+  companion = COMPANION
   loginSet = signedIn = readable = true
   refusal = null
   requests = []
@@ -79,10 +86,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** Open Settings, and each radio's own settings. */
 async function show(): Promise<void> {
   useSettingsStore().open = true
-  wrapper = mount(CommsMeshRadioLocationsControl, { attachTo: document.body })
+  wrapper = mount(CommsMeshCompanionControl, { attachTo: document.body })
   await flushPromises()
+  for (const edit of wrapper.findAll('button[aria-label^="Edit "]')) await edit.trigger('click')
 }
 
 type Region = Pick<DOMWrapper<Element>, 'get' | 'findAll'>
@@ -90,14 +99,9 @@ function field(region: Region, caption: string) {
   const label = region.findAll('label').find((candidate) => candidate.text() === caption)!
   return region.get<HTMLInputElement>(`[id="${label.attributes('for')}"]`)
 }
-/** One radio's own part of the list, found by the name it is given. */
+/** One radio's location form, found by its accessible name. */
 function radioNamed(name: string) {
-  const form = wrapper
-    .findAll('li form')
-    .find(
-      (candidate) =>
-        candidate.get(`[id="${candidate.attributes('aria-labelledby')}"]`).text() === name,
-    )!
+  const form = wrapper.get(`form[aria-label="Location of ${name}"]`)
   const button = (label: string) => form.findAll('button').find((found) => found.text() === label)
   return {
     form,
@@ -105,7 +109,6 @@ function radioNamed(name: string) {
     canType: () => !field(form, 'Latitude').element.disabled,
     buttons: () => form.findAll('button').map((found) => found.text()),
     isDisabled: (label: string) => button(label)!.element.disabled,
-    state: () => form.get('.mesh-radio-location-state').text(),
     outcome: () => form.get('[role="status"]').text(),
     async enter(latitude: string, longitude: string) {
       await field(form, 'Latitude').setValue(latitude)
@@ -127,7 +130,7 @@ const alerts = () =>
     .map((found) => found.text())
     .filter(Boolean)
 
-describe('the list', () => {
+describe('the radios', () => {
   it('gives each radio its own location, open to change only while it is connected', async () => {
     await show()
     const [base, van] = [radioNamed('Base'), radioNamed('Van')]
@@ -143,35 +146,47 @@ describe('the list', () => {
   })
 
   it.each([
-    [{ transport: 'ble' }, 'Connected over Bluetooth. Doesn’t tell others its location'],
-    [{ transport: 'serial' }, 'Connected over USB. Doesn’t tell others its location'],
-    [
-      { transport: 'tcp', sharesLocation: true },
-      'Connected over the network. Tells others its location',
-    ],
-    [
-      { connected: false },
-      `Not connected. Last connected ${new Date(1_800_000_000_000).toLocaleString()}`,
-    ],
+    [{}, 'The radio doesn’t tell others its location.'],
+    [{ sharesLocation: true }, 'The radio tells others its location.'],
+    [{ connected: false }, 'The radio keeps its location, so connect it to change this.'],
   ] satisfies [Partial<MeshRadio>, string][])('says how a radio is: %o', async (fields, text) => {
     radios = [meshRadio(fields)]
     await show()
-    expect(radioNamed('Base').state()).toBe(text)
+    expect(radioNamed('Base').form.text()).toContain(text)
+  })
+
+  it('says when one used before was last connected', async () => {
+    await show()
+    const rows = wrapper.findAll('.sdr-device-row').map((row) => row.text())
+    expect(rows).toHaveLength(2)
+    expect(rows[1]).toContain('Van')
+    expect(rows[1]).toContain(`Last connected ${new Date(1_800_000_000_000).toLocaleString()}`)
+  })
+
+  it('lists those used before when no companion is set', async () => {
+    companion = null
+    radios = radios.map((radio) => ({ ...radio, connected: false }))
+    await show()
+    expect(wrapper.text()).toContain('No companion radio yet.')
+    expect(wrapper.findAll('.sdr-device-row')).toHaveLength(2)
   })
 
   it('names a radio without a name by the start of its key', async () => {
-    radios = [meshRadio({ name: '' })]
+    radios = [meshRadio({}), meshRadio({ publicKey: VAN_KEY, name: '', connected: false })]
     await show()
-    expect(radioNamed('aaaaaaaa').canType()).toBe(true)
+    expect(radioNamed('bbbbbbbb').canType()).toBe(false)
+    expect(wrapper.find('button[aria-label="Remove bbbbbbbb"]').exists()).toBe(true)
   })
 
   it('follows a radio connecting and going while Settings is open', async () => {
     vi.useFakeTimers()
     await show()
-    radios = radios.map((radio) => ({ ...radio, connected: !radio.connected }))
+    radios = radios.map((radio) => ({ ...radio, connected: false }))
     await vi.advanceTimersByTimeAsync(MESH_SETTINGS_STATUS_POLL_MS)
     expect(radioNamed('Base').canType()).toBe(false)
-    expect(radioNamed('Van').canType()).toBe(true)
+    radios = radios.map((radio) => ({ ...radio, connected: radio.name === 'Base' }))
+    await vi.advanceTimersByTimeAsync(MESH_SETTINGS_STATUS_POLL_MS)
+    expect(radioNamed('Base').canType()).toBe(true)
     useSettingsStore().open = false
     await flushPromises()
     const readsBefore = vi.mocked(fetch).mock.calls.length
@@ -195,16 +210,13 @@ describe('the list', () => {
 })
 
 describe('what it says when there is nothing to change', () => {
-  const note = () => wrapper.get('.mesh-radio-locations-note').text()
+  const note = () => wrapper.get('.mesh-radio-location-obstacle').text()
 
-  it('while reading, when it can’t, and keeps what it knew after', async () => {
+  it('until the radio is known, and keeps what it knew after', async () => {
     vi.useFakeTimers()
     readable = false
-    useSettingsStore().open = true
-    wrapper = mount(CommsMeshRadioLocationsControl)
-    expect(note()).toBe('Checking…')
-    await flushPromises()
-    expect(note()).toBe('Can’t be read just now.')
+    await show()
+    expect(note()).toContain('once it has connected')
     readable = true
     await vi.advanceTimersByTimeAsync(MESH_SETTINGS_STATUS_POLL_MS)
     expect(radioNamed('Base').canType()).toBe(true)
@@ -213,12 +225,11 @@ describe('what it says when there is nothing to change', () => {
     expect(radioNamed('Base').canType()).toBe(true)
   })
 
-  it('before any radio has connected, asking for no login', async () => {
+  it('before the radio has connected, asking for no login', async () => {
     radios = []
     signedIn = false
     await show()
-    expect(note()).toContain('No radios yet')
-    expect(wrapper.find('ul').exists()).toBe(false)
+    expect(note()).toContain('once it has connected')
     expect(wrapper.find('form').exists()).toBe(false)
   })
 
@@ -235,7 +246,6 @@ it('asks for the login first, then opens the connected radio to change', async (
   signedIn = false
   await show()
   expect(radioNamed('Base').canType()).toBe(false)
-  expect(radioNamed('Van').isDisabled('FORGET RADIO')).toBe(true)
   await field(wrapper, 'Username').setValue('barney')
   await field(wrapper, 'Password').setValue('long enough')
   await wrapper.get('form').trigger('submit')
@@ -326,24 +336,45 @@ describe('a location', () => {
   })
 })
 
-describe('a radio that is away', () => {
-  it('can be forgotten; the connected one can’t', async () => {
+describe('a radio used before', () => {
+  async function removeVan(): Promise<void> {
+    await wrapper.get('button[aria-label="Remove Van"]').trigger('click')
+    wrapper.getComponent({ name: 'BaseInlineConfirm' }).vm.$emit('confirm')
+    await flushPromises()
+  }
+
+  it('can be taken off the list', async () => {
     await show()
-    expect(radioNamed('Base').buttons()).not.toContain('FORGET RADIO')
-    const forget = radioNamed('Van')
-      .form.findAll('button')
-      .find((found) => found.text() === 'FORGET RADIO')!
-    expect(forget.attributes('aria-label')).toBe('Forget radio Van')
-    await radioNamed('Van').press('FORGET RADIO')
+    await removeVan()
     expect(requests).toEqual([{ method: 'DELETE', path: `/radios/${VAN_KEY}`, body: null }])
-    expect(wrapper.findAll('li')).toHaveLength(1)
+    expect(wrapper.findAll('.sdr-device-row')).toHaveLength(1)
   })
 
-  it('stays when it can’t be forgotten, and says so', async () => {
+  it('asks to sign in when that is needed first, and can then be removed', async () => {
+    signedIn = false
+    companion = null
+    refusal = Response.json({ detail: 'Sign in to transmit.' }, { status: 403 })
+    radios = [meshRadio({ publicKey: VAN_KEY, name: 'Van', connected: false })]
+    await show()
+    // Closed again, so that nothing asks yet.
+    await wrapper.get('button[aria-label="Edit Van"]').trigger('click')
+    expect(wrapper.find('form').exists()).toBe(false)
+    await removeVan()
+    refusal = null
+    await field(wrapper, 'Username').setValue('barney')
+    await field(wrapper, 'Password').setValue('long enough')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.findAll('label').map((label) => label.text())).not.toContain('Password')
+    await removeVan()
+    expect(wrapper.findAll('.sdr-device-row')).toHaveLength(0)
+  })
+
+  it('stays when it can’t be, and says why', async () => {
     refusal = new Response('', { status: 500 })
     await show()
-    await radioNamed('Van').press('FORGET RADIO')
-    expect(alerts()).toEqual(['The radio could not be forgotten.'])
-    expect(wrapper.findAll('li')).toHaveLength(2)
+    await removeVan()
+    expect(alerts()).toEqual(['The radio could not be removed.'])
+    expect(wrapper.findAll('.sdr-device-row')).toHaveLength(2)
   })
 })

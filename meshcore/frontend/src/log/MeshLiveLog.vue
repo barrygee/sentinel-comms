@@ -8,7 +8,6 @@
       :placeholder="SEARCHES[view].placeholder"
     />
     <MeshLegendSection :status="status" :ground="ground" />
-    <MeshScopesSection :api="api" />
     <MeshViewPicker v-model="view" />
     <div class="mesh-live-log-list">
       <template v-if="view === 'packets'">
@@ -22,6 +21,7 @@
       <MeshNodeList
         v-else-if="view === 'nodes'"
         :search-text="searchText"
+        :ground="ground"
         @packets-wanted="view = 'packets'"
       />
       <MeshMessages v-else :api="api" :search-text="searchText" />
@@ -32,8 +32,8 @@
 <script setup lang="ts">
 /**
  * The MeshCore live log: every packet heard, newest first, with the path it
- * took, every node, and the messages, under the map's legend and the channels' scopes. It is the map's text equivalent, so whatever the map
- * shows can be found here.
+ * took, every node, and the messages, under the map's legend. It is the map's
+ * text equivalent, so whatever the map shows can be found here.
  */
 import { computed, ref } from 'vue'
 import BaseSearchField from '@sentinel/ui/base/BaseSearchField.vue'
@@ -46,7 +46,6 @@ import MeshMessages from '../messages/MeshMessages.vue'
 import MeshNodeList from '../nodes/MeshNodeList.vue'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import { useMeshStore } from '../stores/meshStore'
-import MeshScopesSection from '../radio/MeshScopesSection.vue'
 import MeshLogButton from './MeshLogButton.vue'
 import MeshLogFilters from './MeshLogFilters.vue'
 import MeshPacketList from './MeshPacketList.vue'
@@ -72,8 +71,6 @@ const props = defineProps<{
     | 'signInToSend'
     | 'setChannelScope'
     | 'addScope'
-    | 'removeScope'
-    | 'setDefaultScope'
   >
   /** The sources' status, or null before the first read. */
   status: MeshStatus | null

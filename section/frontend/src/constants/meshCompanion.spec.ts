@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { MeshRadio } from '@sentinel/meshcore/api/meshTypes'
 import {
+  knownCompanionRadio,
   meshCompanionErrors,
   meshCompanionPlace,
   newMeshCompanion,
@@ -110,5 +112,42 @@ describe('meshCompanionErrors', () => {
     ['a URL for a host', { transport: 'tcp', tcpHost: 'http://x' }, '', ['tcpHost']],
   ])('checks %s', (_label, fields, pin, wrong) => {
     expect(Object.keys(meshCompanionErrors(radio(fields), pin))).toEqual(wrong)
+  })
+})
+
+describe('knownCompanionRadio', () => {
+  const known = (fields: Partial<MeshRadio>): MeshRadio => ({
+    publicKey: 'aa',
+    name: 'Base',
+    transport: 'ble',
+    connected: false,
+    location: null,
+    sharesLocation: false,
+    lastConnectedAt: 0,
+    ...fields,
+  })
+  const overBluetooth = radio({ transport: 'ble', bleName: 'MeshCore-Base' })
+
+  it('is the connected radio, whatever it is called', () => {
+    const connected = known({ name: 'Renamed', connected: true })
+    expect(knownCompanionRadio(overBluetooth, [known({}), connected])).toBe(connected)
+  })
+
+  it('is the one of that name over Bluetooth while none is connected', () => {
+    const base = known({})
+    expect(knownCompanionRadio(overBluetooth, [known({ name: 'Van' }), base])).toBe(base)
+  })
+
+  it('is the last one connected the same way otherwise', () => {
+    const [newer, older] = [known({ transport: 'tcp', name: 'New' }), known({ transport: 'tcp' })]
+    expect(knownCompanionRadio(radio({ transport: 'tcp' }), [known({}), newer, older])).toBe(newer)
+  })
+
+  it.each([
+    ['another name', known({ name: 'Van' })],
+    ['no name', known({ name: '' })],
+    ['another way of connecting', known({ transport: 'serial' })],
+  ])('is not known from %s', (_label, other) => {
+    expect(knownCompanionRadio(overBluetooth, [other])).toBeNull()
   })
 })

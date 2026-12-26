@@ -1,54 +1,41 @@
 <template>
-  <li>
-    <form :aria-labelledby="nameId" class="mesh-radio-location" @submit.prevent="save">
-      <p class="mesh-radio-location-head">
-        <span aria-hidden="true"><SdrSourceStatusDot :connected="radio.connected || null" /></span>
-        <span :id="nameId" class="mesh-radio-location-name">{{ name }}</span>
-        <span class="mesh-radio-location-state">{{ stateText }}</span>
-      </p>
-      <BaseTextField
-        v-model="latitudeText"
-        v-bind="COORDINATE_FIELD"
-        label="Latitude"
-        placeholder="e.g. 54.9783"
-        :disabled="!canEdit"
-        :error="latitudeError"
-      />
-      <BaseTextField
-        v-model="longitudeText"
-        v-bind="COORDINATE_FIELD"
-        label="Longitude"
-        placeholder="e.g. -1.6178"
-        :disabled="!canEdit"
-        :error="longitudeError"
-      />
-      <p v-if="changeError" class="mesh-radio-location-note" role="alert">{{ changeError }}</p>
-      <div class="mesh-radio-location-actions">
-        <BaseButton type="submit" variant="ghost" :disabled="!canSave">SAVE TO RADIO</BaseButton>
-        <BaseButton v-if="radio.location" variant="ghost" :disabled="!canEdit" @click="remove">
-          REMOVE LOCATION
-        </BaseButton>
-        <BaseButton
-          v-if="!radio.connected"
-          variant="ghost"
-          :disabled="!mayChange || isSaving"
-          :aria-label="`Forget radio ${name}`"
-          @click="forget"
-        >
-          FORGET RADIO
-        </BaseButton>
-      </div>
-      <p class="mesh-radio-location-note" role="status">{{ outcome }}</p>
-    </form>
-  </li>
+  <form :aria-label="`Location of ${name}`" class="mesh-radio-location" @submit.prevent="save">
+    <BaseTextField
+      v-model="latitudeText"
+      v-bind="COORDINATE_FIELD"
+      label="Latitude"
+      placeholder="e.g. 54.9783"
+      :disabled="!canEdit"
+      :error="latitudeError"
+    />
+    <BaseTextField
+      v-model="longitudeText"
+      v-bind="COORDINATE_FIELD"
+      label="Longitude"
+      placeholder="e.g. -1.6178"
+      :disabled="!canEdit"
+      :error="longitudeError"
+    />
+    <p class="mesh-radio-location-note">{{ stateText }}</p>
+    <p v-if="changeError" class="mesh-radio-location-note" role="alert">{{ changeError }}</p>
+    <div class="mesh-radio-location-actions">
+      <BaseButton type="submit" variant="ghost" :disabled="!canSave">SAVE TO RADIO</BaseButton>
+      <BaseButton v-if="radio.location" variant="ghost" :disabled="!canEdit" @click="remove">
+        REMOVE LOCATION
+      </BaseButton>
+    </div>
+    <p class="mesh-radio-location-note" role="status">{{ outcome }}</p>
+  </form>
 </template>
 
 <script setup lang="ts">
-/** One mesh radio and its location, which can be changed only while the radio is connected. */
-import { computed, ref, useId, watch } from 'vue'
+/**
+ * Where one mesh radio is. The radio keeps its own location, so it can be changed only while that
+ * radio is connected, and is saved at once rather than with APPLY CHANGES: it may have gone by then.
+ */
+import { computed, ref, watch } from 'vue'
 import BaseButton from '@sentinel/ui/base/BaseButton.vue'
 import BaseTextField from '@sentinel/ui/base/BaseTextField.vue'
-import SdrSourceStatusDot from '@sentinel/ui/sdr/SdrSourceStatusDot.vue'
 import type { MeshPosition, MeshRadio } from '@sentinel/meshcore/api/meshTypes'
 import { useRadioChange } from '@sentinel/meshcore/composables/useRadioChange'
 import { coordinateText, parseCoordinate } from '@sentinel/meshcore/radio/radioLocation'
@@ -63,12 +50,6 @@ const COORDINATE_FIELD = {
   inputmode: 'text',
   autocomplete: 'off',
 } as const
-const CONNECTED_BY: Record<MeshRadio['transport'], string> = {
-  ble: 'Connected over Bluetooth',
-  serial: 'Connected over USB',
-  tcp: 'Connected over the network',
-}
-
 const props = defineProps<{
   radio: MeshRadio
   /** Whether this browser has signed in to change radios. */
@@ -79,7 +60,6 @@ const emit = defineEmits<{
   changed: []
 }>()
 
-const nameId = useId()
 const latitudeText = ref('')
 const longitudeText = ref('')
 const outcome = ref('')
@@ -87,12 +67,10 @@ const { isSaving, changeError, change } = useRadioChange()
 
 const name = computed(() => props.radio.name || props.radio.publicKey.slice(0, 8))
 const stateText = computed(() => {
-  const { connected, transport, lastConnectedAt, sharesLocation } = props.radio
-  if (!connected) {
-    return `Not connected. Last connected ${new Date(lastConnectedAt).toLocaleString()}`
-  }
-  const sharing = sharesLocation ? 'Tells others its location' : 'Doesn’t tell others its location'
-  return `${CONNECTED_BY[transport]}. ${sharing}`
+  if (!props.radio.connected) return 'The radio keeps its location, so connect it to change this.'
+  return props.radio.sharesLocation
+    ? 'The radio tells others its location.'
+    : 'The radio doesn’t tell others its location.'
 })
 const canEdit = computed(() => props.radio.connected && props.mayChange && !isSaving.value)
 const latitude = computed(() => parseCoordinate(latitudeText.value, MAX_LATITUDE))
@@ -148,42 +126,12 @@ async function save(): Promise<void> {
 }
 
 const remove = (): Promise<void> => changeLocation(null)
-
-async function forget(): Promise<void> {
-  await change(
-    () => commsMeshApi.forgetRadio(props.radio.publicKey),
-    'The radio could not be forgotten.',
-  )
-  emit('changed')
-}
 </script>
 
 <style scoped>
 .mesh-radio-location {
   display: grid;
   gap: 12px;
-}
-
-.mesh-radio-location-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  align-items: center;
-  margin: 0;
-  font-family: 'Barlow', 'Helvetica Neue', Arial, sans-serif;
-  font-size: var(--settings-text-body);
-  color: var(--ink);
-}
-
-.mesh-radio-location-name {
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  overflow-wrap: anywhere;
-}
-
-.mesh-radio-location-state {
-  font-size: var(--settings-text-small);
-  color: var(--ink-secondary);
 }
 
 .mesh-radio-location-note {

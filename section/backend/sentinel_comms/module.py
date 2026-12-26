@@ -63,6 +63,7 @@ async def _start() -> None:
     # leaves it with none; the next settings change reads them again.
     try:
         await mesh.reload_settings()
+        await mesh.take_edited_choices()
     except Exception:
         logger.warning("Comms: could not read the MeshCore settings", exc_info=True)
     await mesh.container.start()

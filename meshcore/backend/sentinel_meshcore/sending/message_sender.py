@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import math
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Protocol
 
 from sentinel_meshcore.packet.channels import ChannelKey, split_sender
@@ -30,6 +30,7 @@ from sentinel_meshcore.sending.scopes import ChannelScopes, clean_default_scope
 from sentinel_meshcore.store.known_radios import KnownRadios
 from sentinel_meshcore.store.mesh_reader import MeshReader
 from sentinel_meshcore.store.mesh_store import MeshStore, ReadableMessage
+from sentinel_meshcore.store.radio_changes import DEFAULT_SCOPE, LOCATION, RadioChanges
 from sentinel_meshcore.store.tables import MeshMessage, MeshRadio
 
 # What fits in one packet with room to spare: the firmware cuts a longer one short, or refuses it.
@@ -71,18 +72,22 @@ class MessageSender:
         login: SendingLogin,
         scopes: ChannelScopes,
         known_radios: KnownRadios,
+        radio_changes: RadioChanges,
         store: MeshStore,
         reader: MeshReader,
         current_radio: Callable[[], SendingRadio | None],
         channel_label: Callable[[ChannelKey], str],
+        choices_changed: Callable[[], Awaitable[None]],
     ) -> None:
         self.login = login
         self._scopes = scopes
         self._known_radios = known_radios
+        self._radio_changes = radio_changes
         self._store = store
         self._reader = reader
         self._current_radio = current_radio
         self._channel_label = channel_label
+        self._choices_changed = choices_changed
         # One at a time, so that two sent together can't both fit in the last of the hour's airtime.
         self._sending = asyncio.Lock()
 
@@ -95,9 +100,13 @@ class MessageSender:
         """What the channel is called here."""
         return self._channel_label(target.channel)
 
+    def _labelled(self, target: ChannelTarget) -> ChannelKey:
+        """The channel under the name it has here."""
+        return ChannelKey(self.channel_label(target), target.channel.key)
+
     async def channel_scopes(self, radio: ReadyRadio) -> list[str]:
         """The scope of each of the radio's channels, in their order; "" is the radio's own setting."""
-        return await self._scopes.scopes_of([target.channel for target in radio.channels])
+        return await self._scopes.scopes_of([self._labelled(target) for target in radio.channels])
 
     async def scope_names(self) -> list[str]:
         """Every scope a channel can use."""
@@ -107,15 +116,15 @@ class MessageSender:
         """Add a scope for channels to use; raises a SendingError when it can't be added."""
         await self.login.require(token)
         await self._scopes.add(name)
+        await self._choices_changed()
 
     async def remove_scope(self, token: str, name: str) -> None:
         """Remove a scope; raises a SendingError when it can't be, as while a channel on the radio uses it."""
         await self.login.require(token)
         radio = self.ready_radio()
-        channels = (
-            [ChannelKey(self.channel_label(target), target.channel.key) for target in radio.channels] if radio else []
-        )
+        channels = [self._labelled(target) for target in radio.channels] if radio else []
         await self._scopes.remove(name, channels)
+        await self._choices_changed()
 
     async def choose_scope(self, token: str, channel_index: int, channel_name: str, scope: str) -> None:
         """Limit a channel's messages to a scope in the list, or with "" leave them to the radio's own setting.
@@ -127,7 +136,8 @@ class MessageSender:
         radio = self.ready_radio()
         if radio is None:
             raise SendingRefusedError(_NO_RADIO)
-        await self._scopes.choose(self._find_channel(radio, channel_index, channel_name).channel, scope)
+        await self._scopes.choose(self._labelled(self._find_channel(radio, channel_index, channel_name)), scope)
+        await self._choices_changed()
 
     async def known_radios(self) -> Sequence[MeshRadio]:
         """Every radio that has been connected, the latest first."""
@@ -140,6 +150,8 @@ class MessageSender:
         if radio is not None and radio.public_key == public_key:
             raise SendingRefusedError("That radio is connected. Remove it under Companion Radio first.")
         await self._known_radios.forget(public_key)
+        await self._radio_changes.drop(public_key)
+        await self._choices_changed()
 
     async def set_location(self, token: str, public_key: str, location: tuple[float, float] | None) -> None:
         """Set one radio's own location, or with None remove it.
@@ -152,16 +164,21 @@ class MessageSender:
         radio = connection.ready_radio() if connection is not None else None
         if connection is None or radio is None or radio.public_key != public_key:
             raise SendingRefusedError("That radio isn’t connected.")
+        # This choice is the newer one.
+        await self._radio_changes.drop(public_key, LOCATION)
         # The firmware has no "none": it keeps 0,0 until a location is set.
         await connection.set_location(*(location or (0.0, 0.0)))
 
     async def set_default_scope(self, token: str, scope: str) -> None:
         """Set the scope the radio falls back on, or with "" remove it; raises a SendingError when it can't be."""
         await self.login.require(token)
+        name = clean_default_scope(scope)
         connection = self._current_radio()
-        if connection is None:
+        radio = connection.ready_radio() if connection is not None else None
+        if connection is None or radio is None:
             raise SendingRefusedError(_NO_RADIO)
-        await connection.set_default_scope(clean_default_scope(scope))
+        await self._radio_changes.drop(radio.public_key, DEFAULT_SCOPE)
+        await connection.set_default_scope(name)
 
     async def send(
         self,
@@ -188,7 +205,9 @@ class MessageSender:
             target = self._find_target(radio, channel_index, channel_name, contact_key)
             text = self._checked_text(radio, target, text)
             await self._check_airtime(radio, target, text)
-            scope = (await self._scopes.scopes_of([target.channel]))[0] if isinstance(target, ChannelTarget) else ""
+            scope = (
+                (await self._scopes.scopes_of([self._labelled(target)]))[0] if isinstance(target, ChannelTarget) else ""
+            )
             sent_at_ms = int(time.time() * 1000)
             record = await self._store.add_outgoing(self._readable(radio, target, text, sent_at_ms // 1000), sent_at_ms)
             try:

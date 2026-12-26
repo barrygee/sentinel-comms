@@ -436,11 +436,12 @@ class TestDefaultScope:
         await self.reconnect(radio, source, frames.default_scope_frame(kept))
         assert source.ready_radio().default_scope == expected
 
-    async def test_is_given_to_the_radio_and_shown_at_once(self, radio, source):
+    async def test_is_given_to_the_radio_and_shown_at_once(self, radio, source, listener):
         radio.answers[frames.SET_DEFAULT_SCOPE] = lambda _command: [frames.OK]
         await source.set_default_scope("wales")
         assert radio.commands[-1] == b"\x3f" + b"#wales".ljust(31, b"\0") + scope_key("wales")
         assert source.ready_radio().default_scope == "wales"
+        assert listener.radio.default_scope == "wales"
         await source.set_default_scope("")
         assert radio.commands[-1] == b"\x3f"
         assert source.ready_radio().default_scope == ""

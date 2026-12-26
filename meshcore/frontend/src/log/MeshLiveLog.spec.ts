@@ -151,21 +151,6 @@ describe('MeshLiveLog', () => {
     expect(log.findAll('.mesh-packet-list li')).toHaveLength(1)
   })
 
-  it('folds the scopes away below the legend, reading them only while they are open', async () => {
-    const { api, log, button } = await mountLog()
-    const title = button('Scopes')
-    expect(title.attributes('aria-expanded')).toBe('false')
-    expect(api.getSending).not.toHaveBeenCalled()
-    await title.trigger('click')
-    await flushPromises()
-    expect(title.attributes('aria-expanded')).toBe('true')
-    const body = log.get(`[id="${title.attributes('aria-controls')}"]`)
-    expect(body.get('.mesh-scopes-list').text()).toContain('northeast')
-    expect(await axe(log.element)).toHaveNoViolations()
-    await title.trigger('click')
-    expect(log.find('.mesh-scopes-list').exists()).toBe(false)
-  })
-
   it('goes to the nodes, and back when one’s packets are wanted', async () => {
     useMeshStore().setNodes([meshNode('ab', { name: 'Hilltop' })])
     const { log, button } = await mountLog(LIVE, ['aa'])

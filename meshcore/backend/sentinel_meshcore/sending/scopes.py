@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
@@ -63,6 +63,11 @@ def _channel_id(channel: ChannelKey) -> str:
     return hashlib.sha256(channel.key).hexdigest()
 
 
+def _name_id(channel_name: str) -> str:
+    """Stands in for a channel's id in a choice written by hand, which knows only the name."""
+    return f"name:{channel_name}"
+
+
 class ChannelScopes:
     """The saved list and choices. A channel without one uses whatever the radio itself is set to."""
 
@@ -110,7 +115,40 @@ class ChannelScopes:
         """The scope of each channel, in the same order; "" is the radio's own setting."""
         async with self._sessions() as session:
             saved = {row.channel_id: row.scope for row in await session.scalars(select(MeshChannelScope))}
-        return [saved.get(_channel_id(channel), "") for channel in channels]
+        return [saved.get(_channel_id(channel), saved.get(_name_id(channel.name), "")) for channel in channels]
+
+    async def choices(self) -> list[dict[str, str]]:
+        """Every channel limited to a scope, by name. One without an ``id`` was chosen by its name alone."""
+        async with self._sessions() as session:
+            rows = await session.scalars(select(MeshChannelScope))
+            choices = [
+                {"channel": row.channel_name, "scope": row.scope}
+                | ({} if row.channel_id == _name_id(row.channel_name) else {"id": row.channel_id})
+                for row in rows
+            ]
+        return sorted(choices, key=lambda choice: (choice["channel"].casefold(), choice.get("id", "")))
+
+    async def replace(self, names: Sequence[str], choices: Sequence[Mapping[str, str]]) -> None:
+        """Take over a whole list and the channels' choices. A scope that a channel uses is always in the list."""
+        async with self._sessions.begin() as session:
+            await session.execute(delete(MeshScope))
+            await session.execute(delete(MeshChannelScope))
+            session.add_all(MeshScope(name=name) for name in {*names, *(choice["scope"] for choice in choices)})
+            session.add_all(
+                MeshChannelScope(
+                    channel_id=choice.get("id") or _name_id(choice["channel"]),
+                    channel_name=choice["channel"],
+                    scope=choice["scope"],
+                )
+                for choice in choices
+            )
+
+    async def name_channels(self, channels: Sequence[ChannelKey]) -> None:
+        """Bring the names kept with the choices up to date with the radio's channels."""
+        names = {_channel_id(channel): channel.name for channel in channels}
+        async with self._sessions.begin() as session:
+            for row in await session.scalars(select(MeshChannelScope)):
+                row.channel_name = names.get(row.channel_id, row.channel_name)
 
     async def choose(self, channel: ChannelKey, scope: str) -> None:
         """Limit the channel's messages to a scope in the list; "" goes back to the radio's own setting.
@@ -122,6 +160,8 @@ class ChannelScopes:
         async with self._sessions.begin() as session:
             if scope and await session.get(MeshScope, scope) is None:
                 raise SendingRefusedError("That scope isn’t in the list any more.")
-            await session.execute(delete(MeshChannelScope).where(MeshChannelScope.channel_id == channel_id))
+            await session.execute(
+                delete(MeshChannelScope).where(MeshChannelScope.channel_id.in_((channel_id, _name_id(channel.name))))
+            )
             if scope:
-                session.add(MeshChannelScope(channel_id=channel_id, scope=scope))
+                session.add(MeshChannelScope(channel_id=channel_id, channel_name=channel.name, scope=scope))

@@ -152,8 +152,9 @@ class CompanionSource(ReconnectingSource):
             await self._read_nodes(radio)
             await self._read_channels(radio)
             await self._read_default_scope(radio)
-            await self._listener.learn_radio(self._describe_radio(radio))
+            # First, as learning of the radio may at once bring it something to do.
             self._radio = radio
+            await self._listener.learn_radio(self._describe_radio(radio))
             self._note_live()
             await self._read_messages(radio)
             while True:
@@ -194,6 +195,7 @@ class CompanionSource(ReconnectingSource):
             transport=self._config.transport,
             location=None if latitude is None or longitude is None else (latitude, longitude),
             shares_location=bool(this_radio.get("adv_loc_policy")),
+            default_scope=self._default_scope,
         )
 
     async def send(self, message: OutgoingMessage) -> None:
@@ -304,6 +306,7 @@ class CompanionSource(ReconnectingSource):
                 raise RadioRefusedError("The companion radio refused the default scope. Its firmware may be too old.")
             raise OutcomeUnknownError(_DEFAULT_SCOPE_UNANSWERED)
         self._default_scope = scope
+        await self._listener.learn_radio(self._describe_radio(radio))
 
     async def _transmit(self, radio: MeshCore, message: OutgoingMessage) -> None:
         target = message.target

@@ -49,7 +49,7 @@
       <BaseInlineConfirm
         v-else
         label="REMOVE?"
-        @confirm="emit('remove')"
+        @confirm="confirmRemoval"
         @cancel="confirming = false"
       />
     </div>
@@ -87,6 +87,12 @@ const emit = defineEmits<{ toggle: []; remove: [] }>()
 defineSlots<{ default?: () => unknown }>()
 
 const confirming = ref(false)
+
+function confirmRemoval(): void {
+  // The row may stay, when the removal is refused.
+  confirming.value = false
+  emit('remove')
+}
 
 /** The dot: green connected, red failing, grey while off, connecting or unknown. */
 const connected = computed(() => {

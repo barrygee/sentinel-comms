@@ -1,12 +1,7 @@
 <template>
   <div ref="pane" class="mesh-radio-pane" role="group" :aria-label="label" tabindex="-1">
     <p v-if="obstacle" class="mesh-radio-pane-obstacle" role="status">{{ obstacle }}</p>
-    <MeshSendingSignIn
-      v-else-if="!store.sending?.signedIn"
-      class="mesh-radio-pane-sign-in"
-      :api="api"
-      @signed-in="signedIn"
-    />
+    <MeshSendingSignIn v-else-if="!store.sending?.signedIn" :api="api" @signed-in="signedIn" />
     <div v-else class="mesh-radio-pane-content">
       <slot :read="read" />
     </div>
@@ -40,7 +35,7 @@ const obstacle = computed(() => {
   }
   return store.sending.loginSet
     ? ''
-    : 'Transmit is off. Set a username and password in Settings to turn it on.'
+    : 'Transmit is off. Set its username and password to turn it on.'
 })
 
 async function signedIn(): Promise<void> {
@@ -54,26 +49,25 @@ async function signedIn(): Promise<void> {
 </script>
 
 <style scoped>
+.mesh-radio-pane {
+  color: var(--mesh-ink, #ffffff);
+}
+
 /* It takes the focus only when the fields that had it are gone. */
 .mesh-radio-pane:focus {
-  outline: none;
+  /* The app-wide ring is !important. */
+  outline: none !important;
 }
 
 .mesh-radio-pane-obstacle {
   margin: 0;
-  padding: 0 24px 24px;
   font-size: 13px;
   line-height: 1.45;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 
-.mesh-radio-pane > .mesh-radio-pane-sign-in {
-  padding: 0 24px 24px;
-}
-
 .mesh-radio-pane-content {
   display: grid;
   gap: 20px;
-  padding: 0 24px 24px;
 }
 </style>
