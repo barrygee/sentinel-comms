@@ -16,12 +16,16 @@
       :disabled="!canEdit"
       :error="longitudeError"
     />
-    <p class="mesh-radio-location-note">{{ stateText }}</p>
+    <p v-if="!radio.connected" class="mesh-radio-location-note">
+      The radio keeps its location, so connect it to change this.
+    </p>
     <p v-if="changeError" class="mesh-radio-location-note" role="alert">{{ changeError }}</p>
     <div class="mesh-radio-location-actions">
-      <BaseButton type="submit" variant="ghost" :disabled="!canSave">SAVE TO RADIO</BaseButton>
+      <BaseButton type="submit" variant="ghost" :disabled="!canSave"
+        >SAVE LOCATION TO RADIO</BaseButton
+      >
       <BaseButton v-if="radio.location" variant="ghost" :disabled="!canEdit" @click="remove">
-        REMOVE LOCATION
+        CLEAR LOCATION
       </BaseButton>
     </div>
     <p class="mesh-radio-location-note" role="status">{{ outcome }}</p>
@@ -66,12 +70,6 @@ const outcome = ref('')
 const { isSaving, changeError, change } = useRadioChange()
 
 const name = computed(() => props.radio.name || props.radio.publicKey.slice(0, 8))
-const stateText = computed(() => {
-  if (!props.radio.connected) return 'The radio keeps its location, so connect it to change this.'
-  return props.radio.sharesLocation
-    ? 'The radio tells others its location.'
-    : 'The radio doesn’t tell others its location.'
-})
 const canEdit = computed(() => props.radio.connected && props.mayChange && !isSaving.value)
 const latitude = computed(() => parseCoordinate(latitudeText.value, MAX_LATITUDE))
 const longitude = computed(() => parseCoordinate(longitudeText.value, MAX_LONGITUDE))
@@ -116,7 +114,7 @@ async function changeLocation(location: MeshPosition | null): Promise<void> {
     () => commsMeshApi.setRadioLocation(props.radio.publicKey, location),
     'The location could not be saved.',
   )
-  if (isChanged) outcome.value = location ? 'Saved on the radio.' : 'Removed from the radio.'
+  if (isChanged) outcome.value = location ? 'Saved on the radio.' : 'Cleared from the radio.'
   // Also when it failed: the radio may have gone, or this browser been signed out.
   emit('changed')
 }

@@ -6,7 +6,17 @@
     >
       {{ caption }}
     </span>
+    <!-- Not disabled while saving: the keyboard would lose its place. -->
+    <SettingsDropdown
+      v-if="look === 'settings'"
+      class="mesh-scope-menu-choice"
+      :model-value="scope"
+      :options="options"
+      :accessible-name="accessibleName"
+      @update:model-value="choose"
+    />
     <MeshSelectMenu
+      v-else
       class="mesh-scope-menu-choice"
       :model-value="scope"
       :options="options"
@@ -35,7 +45,9 @@
 <script setup lang="ts">
 /** Chooses one scope, or none, or adds one to choose. The choice is saved at once. */
 import { computed, nextTick, ref } from 'vue'
+import SettingsDropdown from '@sentinel/ui/base/SettingsDropdown.vue'
 import MeshSelectMenu from '../MeshSelectMenu.vue'
+import { useMeshFormLook } from '../composables/useMeshFormLook'
 import { useRadioChange } from '../composables/useRadioChange'
 import MeshLogButton from '../log/MeshLogButton.vue'
 import MeshNewScopeForm from './MeshNewScopeForm.vue'
@@ -63,6 +75,7 @@ const emit = defineEmits<{
   changed: []
 }>()
 
+const look = useMeshFormLook()
 const { isSaving, changeError, change } = useRadioChange()
 const menuRef = ref<HTMLElement | null>(null)
 const isAdding = ref(false)
@@ -144,6 +157,11 @@ async function stopAdding(): Promise<void> {
 .mesh-scope-menu-choice {
   flex: 1;
   min-width: 0;
+}
+
+/* Scopes are lower case, so they are shown as they are written. */
+.mesh-scope-menu-choice :deep(:is(.settings-dropdown-text, .settings-dropdown-item)) {
+  text-transform: none;
 }
 
 .mesh-scope-menu-new {

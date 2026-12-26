@@ -168,9 +168,9 @@ describe('MeshLiveLog', () => {
 
   it('goes to the messages', async () => {
     const { log, button } = await mountLog()
-    await button('Messages').trigger('click')
+    await button('Channels').trigger('click')
     await flushPromises()
-    expect(button('Messages').attributes('aria-pressed')).toBe('true')
+    expect(button('Channels').attributes('aria-pressed')).toBe('true')
     expect(log.find('.mesh-conversation-list').exists()).toBe(true)
   })
 
@@ -196,7 +196,7 @@ describe('MeshLiveLog', () => {
 
   it('leaves a conversation open while the list is searched', async () => {
     const { log, button } = await mountLog()
-    await button('Messages').trigger('click')
+    await button('Channels').trigger('click')
     await flushPromises()
     const search = log.get('input[type="search"]')
     expect(search.attributes('aria-label')).toBe('Search conversations')

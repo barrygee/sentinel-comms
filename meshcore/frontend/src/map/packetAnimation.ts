@@ -49,9 +49,9 @@ export interface PulseRing {
 }
 
 /** How long a packet takes over each hop. Real hops are too quick, and too uneven, to follow. */
-export const LEG_DURATION_MS = 660
+export const LEG_DURATION_MS = 450
 /** How long a hop's trail takes to fade once the packet has made it. */
-export const TRAIL_FADE_MS = 420
+export const TRAIL_FADE_MS = 360
 /**
  * How long a packet still counts as being drawn once it has arrived, so that the names along
  * its path can be read. Where nothing may move, its route fades over this instead.

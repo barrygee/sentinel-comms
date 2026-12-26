@@ -57,7 +57,12 @@ describe('MeshNodeList', () => {
     const colours = () =>
       list.findAll('.mesh-symbol-icon').map((icon) => (icon.element as SVGElement).style.color)
     // Alice, a companion, then Hilltop, a repeater.
-    expect(colours()).toEqual(['rgb(0, 170, 255)', 'rgb(200, 255, 0)'])
+    expect(colours()).toEqual(['rgb(255, 255, 255)', 'rgb(255, 255, 255)'])
+    await list.setProps({ ground: 'mint' })
+    expect(colours()).toEqual(['rgb(0, 170, 255)', 'rgb(157, 194, 171)'])
+    await list.setProps({ ground: 'bright' })
+    // Black on that map, which would be lost on the dark panel.
+    expect(colours()).toEqual(['rgb(255, 255, 255)', 'rgb(255, 255, 255)'])
     await list.setProps({ ground: 'night' })
     expect(colours()).toEqual(['rgb(168, 168, 168)', 'rgb(168, 168, 168)'])
   })

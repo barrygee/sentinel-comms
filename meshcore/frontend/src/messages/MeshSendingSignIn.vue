@@ -5,6 +5,7 @@
     </p>
     <BaseTextField
       v-model="username"
+      v-bind="fieldLook"
       label="Username"
       maxlength="32"
       autocomplete="username"
@@ -15,6 +16,7 @@
     <BaseTextField
       ref="passwordField"
       v-model="password"
+      v-bind="fieldLook"
       label="Password"
       input-type="password"
       maxlength="128"
@@ -33,6 +35,7 @@
 import { computed, nextTick, ref, useId } from 'vue'
 import BaseTextField from '@sentinel/ui/base/BaseTextField.vue'
 import { MeshApiError, type MeshApi } from '../api/meshApi'
+import { useMeshFieldLook } from '../composables/useMeshFormLook'
 import MeshLogButton from '../log/MeshLogButton.vue'
 
 const props = defineProps<{ api: Pick<MeshApi, 'signInToSend'> }>()
@@ -42,6 +45,7 @@ const emit = defineEmits<{
 }>()
 
 const noteId = useId()
+const fieldLook = useMeshFieldLook()
 const username = ref('')
 const password = ref('')
 const signInError = ref('')

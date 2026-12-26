@@ -381,6 +381,26 @@ describe('comms store', () => {
       expect(store.meshTraffic).toBe(expected)
     })
 
+    it.each([
+      [1, 1],
+      [20_160, 20_160],
+      [0, 60],
+      [20_161, 60],
+      [1.5, 60],
+      ['90', 60],
+    ])('keeps mesh nodes on the map for a saved %j as %i minutes', async (saved, expected) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({ meshNodesShownMinutes: saved }),
+        }),
+      )
+      const store = useCommsStore()
+      await store.hydrateDefaultLayers()
+      expect(store.meshNodesShownMinutes).toBe(expected)
+    })
+
     it('adopts the saved mesh label fields: known ones, true or false, over the current ones', async () => {
       const saved = { role: true, name: false, key: 'yes', colour: true }
       vi.stubGlobal(

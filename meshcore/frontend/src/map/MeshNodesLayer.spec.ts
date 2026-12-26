@@ -6,7 +6,7 @@ import { MESH_LAYER } from './meshLayerIds'
 import { MeshNodesLayer } from './MeshNodesLayer'
 import { MESH_PALETTES } from './meshPalette'
 import { DEFAULT_MESH_LABEL_FIELDS, type MeshLabelFields } from './meshLabel'
-import { BARE_LABEL_IMAGE_ID, LABEL_IMAGE_ID } from './meshSymbolImages'
+import { BARE_LABEL_IMAGE_ID, LABEL_IMAGE_ID, OWN_LABEL_IMAGE_ID } from './meshSymbolImages'
 
 /**
  * The nodes on the map. What matters: each shows by role at its place, fades
@@ -27,6 +27,13 @@ function propertiesOf(node: MeshNode): GeoJSON.GeoJsonProperties {
   return map.featuresOf(MESH_LAYER.nodes)[0]!.properties
 }
 
+/** The layers drawn over the groups'. */
+const layersOfNodes = (map: FakeMeshMap) => {
+  const [groups, counts, ...others] = map.layers.keys()
+  expect([groups, counts]).toEqual([MESH_LAYER.nodeGroups, MESH_LAYER.nodeGroupCounts])
+  return others
+}
+
 /** The filter that names these nodes, whatever the zoom. */
 const naming = (...publicKeys: string[]) => ['in', ['get', 'publicKey'], ['literal', publicKeys]]
 
@@ -43,6 +50,8 @@ describe('MeshNodesLayer', () => {
         geometry: { type: 'Point', coordinates: [-1, 51] },
         properties: {
           publicKey: 'a',
+          isOwn: false,
+          grouped: false,
           name: 'NODE A',
           role: 'REPEATER',
           heard: 'JUST NOW',
@@ -114,7 +123,7 @@ describe('MeshNodesLayer', () => {
     const label = map.layers.get(MESH_LAYER.nodeNames)!
     // The well is 26 px, so its middle is 13 px and 6 px before the name, laid out at 28 px.
     expect(label.layout).toMatchObject({
-      'icon-image': LABEL_IMAGE_ID,
+      'icon-image': ['case', ['get', 'isOwn'], OWN_LABEL_IMAGE_ID, LABEL_IMAGE_ID],
       'icon-text-fit': 'both',
       'text-anchor': 'left',
       'text-size': 28,
@@ -179,14 +188,14 @@ describe('MeshNodesLayer', () => {
 
     it('is nothing but the symbols on the map with every other field off', () => {
       const { map } = drawnLayer({ name: false })
-      expect([...map.layers.keys()]).toEqual([MESH_LAYER.nodes])
+      expect(layersOfNodes(map)).toEqual([MESH_LAYER.nodes])
       pointAt(map, 'a')
       expect(map.setFilter).not.toHaveBeenCalled()
     })
 
     it('covers the symbols with solid labels without a well when the symbol is off', () => {
       const { map } = drawnLayer({ symbol: false })
-      expect([...map.layers.keys()]).toEqual([
+      expect(layersOfNodes(map)).toEqual([
         MESH_LAYER.nodes,
         MESH_LAYER.bareNodeNames,
         MESH_LAYER.hoveredBareNodeName,
@@ -205,6 +214,17 @@ describe('MeshNodesLayer', () => {
       )
     })
 
+    it('covers the symbols with solid labels where those have dots of their own', () => {
+      const { map, layer } = drawnLayer()
+      layer.draw(MESH_PALETTES.bright)
+      expect(layersOfNodes(map)).toEqual([
+        MESH_LAYER.nodes,
+        MESH_LAYER.nodeNames,
+        MESH_LAYER.hoveredNodeName,
+      ])
+      expect(map.layers.get(MESH_LAYER.nodeNames)!.paint).toMatchObject({ 'icon-opacity': 1 })
+    })
+
     it('leaves nothing of the old labels behind when it changes', () => {
       const { map, layer } = drawnLayer()
       layer.setLabelFields({ ...DEFAULT_MESH_LABEL_FIELDS, symbol: false })
@@ -213,7 +233,7 @@ describe('MeshNodesLayer', () => {
       expect(map.layers.has(MESH_LAYER.hoveredNodeName)).toBe(false)
       layer.setLabelFields(DEFAULT_MESH_LABEL_FIELDS)
       layer.draw(MESH_PALETTES.dark)
-      expect([...map.layers.keys()]).toEqual([
+      expect(layersOfNodes(map)).toEqual([
         MESH_LAYER.nodeNames,
         MESH_LAYER.hoveredNodeName,
         MESH_LAYER.nodes,
@@ -284,6 +304,7 @@ describe('MeshNodesLayer', () => {
     const { map, layer } = drawnLayer()
     map.loadNewStyle()
     pointAt(map, 'a')
+    layer.nameActive(new Set())
     expect(map.setFilter).not.toHaveBeenCalled()
     layer.draw(MESH_PALETTES.bright)
     expect(map.layers.get(MESH_LAYER.hoveredNodeName)).toMatchObject({
@@ -298,5 +319,128 @@ describe('MeshNodesLayer', () => {
     pointAt(map, 'b')
     map.fire('mouseleave', MESH_LAYER.nodes)
     expect(map.setFilter).toHaveBeenCalledOnce()
+  })
+
+  describe('nodes close together', () => {
+    const SUMMIT = { latitude: 54, longitude: -2 }
+    /** So close to the summit that no zoom below 11 tells them apart. */
+    const BESIDE = { latitude: 54.0001, longitude: -2.0001 }
+    const FAR = { latitude: 50, longitude: 1 }
+
+    function layerAt(zoom: number, labelFields: Partial<MeshLabelFields> = {}) {
+      const { map, layer } = drawnLayer(labelFields)
+      map.zoom = zoom
+      const counts = () =>
+        map.featuresOf(MESH_LAYER.nodeGroups).map(({ properties }) => properties!.count)
+      const grouped = () =>
+        map
+          .featuresOf(MESH_LAYER.nodes)
+          .filter(({ properties }) => properties!.grouped)
+          .map(({ properties }) => properties!.publicKey)
+      const show = (nodes: MeshNode[], own: string[] = []) =>
+        layer.setNodes(nodes, HEARD_AT, HEARD_AT, new Set(own))
+      return { map, layer, counts, grouped, show }
+    }
+
+    it('are one count, with a node by itself left as it is', () => {
+      const { map, counts, grouped, show } = layerAt(6)
+      show([meshNode('a', SUMMIT), meshNode('b', BESIDE), meshNode('c', FAR)])
+      expect(counts()).toEqual(['2'])
+      expect(grouped()).toEqual(['a', 'b'])
+      const { geometry } = map.featuresOf(MESH_LAYER.nodeGroups)[0]!
+      const [longitude, latitude] = (geometry as GeoJSON.Point).coordinates
+      expect(longitude).toBeCloseTo(-2.00005, 6)
+      expect(latitude).toBeCloseTo(54.00005, 6)
+      expect(map.layers.get(MESH_LAYER.nodeNames)).toMatchObject({
+        filter: ['!', ['get', 'grouped']],
+      })
+    })
+
+    it.each([
+      [99, '99'],
+      [100, '99+'],
+    ])('are counted, %i as %s', (count, written) => {
+      const { counts, show } = layerAt(6)
+      show(Array.from({ length: count }, (_, index) => meshNode(`n${index}`, SUMMIT)))
+      expect(counts()).toEqual([written])
+    })
+
+    it('come apart at zoom 11, where every node is drawn, and go back again', () => {
+      const { map, counts, grouped, show } = layerAt(10.9)
+      show([meshNode('a', SUMMIT), meshNode('b', BESIDE)])
+      expect(counts()).toEqual(['2'])
+      map.zoom = 11
+      map.fire('moveend')
+      expect([counts(), grouped()]).toEqual([[], []])
+      map.zoom = 8
+      map.fire('moveend')
+      expect(counts()).toEqual(['2'])
+    })
+
+    it('aren’t worked out again when the map only moves', () => {
+      const { map, show } = layerAt(6)
+      show([meshNode('a', SUMMIT)])
+      const before = map.featuresOf(MESH_LAYER.nodes)
+      map.fire('moveend')
+      expect(map.featuresOf(MESH_LAYER.nodes)).toBe(before)
+    })
+
+    it('never include the operator’s own radios', () => {
+      const { counts, show } = layerAt(6)
+      show([meshNode('a', SUMMIT), meshNode('b', BESIDE)], ['b'])
+      expect(counts()).toEqual([])
+    })
+
+    it('need more room once they are named, and more for each extra value', () => {
+      // About 90 px apart at zoom 9, over one edge of a 48 px square but in one of 150 px.
+      const apart = [meshNode('a', SUMMIT), meshNode('b', { ...SUMMIT, longitude: -1.88 })]
+      const groupsAt = (zoom: number, fields?: Partial<MeshLabelFields>) => {
+        const { counts, show } = layerAt(zoom, fields)
+        show(apart)
+        return counts().length
+      }
+      expect(groupsAt(9, { name: false })).toBe(0)
+      expect(groupsAt(9)).toBe(1)
+      const wider = [meshNode('a', SUMMIT), meshNode('b', { ...SUMMIT, longitude: -1.7 })]
+      const { counts, show } = layerAt(9)
+      show(wider)
+      expect(counts()).toEqual([])
+      const all = layerAt(9, { role: true, heard: true, key: true, position: true })
+      all.show(wider)
+      expect(all.counts()).toEqual(['2'])
+    })
+
+    it('are drawn by themselves while on an active path', () => {
+      const { map, layer } = layerAt(6)
+      layer.nameActive(new Set(['a']))
+      expect(map.filters.get(MESH_LAYER.nodes)).toEqual([
+        'any',
+        ['!', ['get', 'grouped']],
+        naming('a'),
+      ])
+    })
+
+    it('open up when their count is clicked, and show that it can be', () => {
+      const { map, layer } = layerAt(6)
+      const click = (features: Parameters<FakeMeshMap['fire']>[2]) =>
+        map.fire('click', MESH_LAYER.nodeGroups, features)
+      const count = { properties: {}, geometry: { type: 'Point' as const, coordinates: [-2, 54] } }
+      click({ features: [count] })
+      expect(map.easeTo).toHaveBeenLastCalledWith({ center: [-2, 54], zoom: 9, duration: 300 })
+      map.zoom = 8.5
+      click({ features: [count] })
+      expect(map.easeTo).toHaveBeenLastCalledWith(expect.objectContaining({ zoom: 10.5 }))
+      click({})
+      expect(map.easeTo).toHaveBeenCalledTimes(2)
+
+      map.fire('mouseenter', MESH_LAYER.nodeGroups)
+      expect(map.canvas.style.cursor).toBe('pointer')
+      map.fire('mouseleave', MESH_LAYER.nodeGroups)
+      expect(map.canvas.style.cursor).toBe('')
+
+      layer.detach()
+      click({ features: [count] })
+      expect(map.easeTo).toHaveBeenCalledTimes(2)
+    })
   })
 })

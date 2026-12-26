@@ -3,7 +3,8 @@
     <template v-if="route.meaning === 'ahead'">Still to come: </template>
     <template v-for="(stop, index) in route.stops" :key="index">
       <template v-if="index > 0"
-        ><span aria-hidden="true"> → </span><MeshHiddenText> to </MeshHiddenText></template
+        ><span class="mesh-route-path-arrow" aria-hidden="true"> → </span
+        ><MeshHiddenText> to </MeshHiddenText></template
       >
       <MeshRouteStopName :stop="stop" />
     </template>
@@ -22,5 +23,9 @@ defineProps<{ route: MeshRoute }>()
 <style scoped>
 .mesh-route-path {
   overflow-wrap: anywhere;
+}
+
+.mesh-route-path-arrow {
+  margin: 0 2px;
 }
 </style>

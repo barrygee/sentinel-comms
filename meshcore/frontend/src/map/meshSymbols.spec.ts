@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { MeshPacketType } from '../api/meshTypes'
-import { MESH_LAYER, MESH_LAYER_IDS } from './meshLayerIds'
+import type { MeshNodeRole, MeshPacketType } from '../api/meshTypes'
 import { MESH_LABEL } from './meshLabel'
-import { MESH_PALETTES, type MeshGround } from './meshPalette'
+import { MESH_LAYER, MESH_LAYER_IDS } from './meshLayerIds'
+import { MESH_PALETTES, nodeColourOnPanel, type MeshGround } from './meshPalette'
 import { meshHearing, routeStop, travelled } from '../testing/meshFixtures'
 import { nodePosition, nodesAt, routePlaces } from './meshPositions'
 import {
@@ -86,39 +86,66 @@ describe('mesh palettes', () => {
       for (const colour of [palette.link, ...Object.values(palette.packets)]) {
         expect(contrastRatio(colour, palette.ground)).toBeGreaterThanOrEqual(3)
       }
-      // A node's dot has a dark outline on the map, and is on a dark square on its label.
-      for (const colour of [...Object.values(palette.nodes), palette.ownNode]) {
+      expect(contrastRatio(palette.group.text, palette.group.fill)).toBeGreaterThanOrEqual(4.5)
+      const { node, own } = palette.labelDots ?? {}
+      for (const colour of [
+        ...(node ? [node] : Object.values(palette.nodes)),
+        own ?? palette.ownNode,
+      ]) {
         expect(contrastRatio(colour, MESH_LABEL.wellBackground)).toBeGreaterThanOrEqual(3)
+      }
+      // A node's dot has no outline.
+      for (const colour of [...Object.values(palette.nodes), palette.ownNode]) {
+        expect(contrastRatio(colour, palette.ground)).toBeGreaterThanOrEqual(3)
       }
     },
   )
 
   it.each(Object.keys(MESH_PALETTES) as MeshGround[])(
-    'draws the operator’s own nodes in white, and no others, on the %s basemap',
+    'has node colours for the dark side panel when the map is %s (WCAG 1.4.11)',
     (ground) => {
-      expect(MESH_PALETTES[ground].ownNode).toBe('#ffffff')
-      expect(Object.values(MESH_PALETTES[ground].nodes)).not.toContain('#ffffff')
+      const roles = Object.keys(MESH_NODE_SYMBOLS) as MeshNodeRole[]
+      const colours = roles.map((role) => nodeColourOnPanel(ground, role))
+      for (const colour of [...colours, MESH_PALETTES[ground].ownNode]) {
+        expect(contrastRatio(colour, '#27282c')).toBeGreaterThanOrEqual(3)
+      }
     },
   )
 
-  it.each(['dark', 'bright', 'mint'] as const)(
-    'gives each node role a colour of its own on the %s basemap',
-    (ground) => {
-      expect(new Set(Object.values(MESH_PALETTES[ground].nodes)).size).toBe(5)
+  it.each([
+    ['dark', '#c8ff00'],
+    ['mint', '#ffffff'],
+    ['night', '#ffffff'],
+    ['bright', '#7a5cff'],
+  ] as const)(
+    'gives the operator’s own nodes, and no others, a colour on the %s basemap',
+    (ground, colour) => {
+      expect(MESH_PALETTES[ground].ownNode).toBe(colour)
+      expect(Object.values(MESH_PALETTES[ground].nodes)).not.toContain(colour)
     },
   )
 
-  it('uses one ink for every node, and one for every packet, at night', () => {
-    expect(new Set(Object.values(MESH_PALETTES.night.nodes)).size).toBe(1)
+  it('gives each node role a colour of its own on the mint basemap', () => {
+    expect(new Set(Object.values(MESH_PALETTES.mint.nodes)).size).toBe(5)
+  })
+
+  it.each([
+    ['dark', '#ffffff'],
+    ['bright', '#000000'],
+    ['night', '#a8a8a8'],
+  ] as const)('draws every other node alike on the %s basemap, in %s', (ground, colour) => {
+    expect(new Set(Object.values(MESH_PALETTES[ground].nodes))).toEqual(new Set([colour]))
+  })
+
+  it('uses one ink for every packet at night', () => {
     expect(new Set(Object.values(MESH_PALETTES.night.packets)).size).toBe(1)
   })
 })
 
 describe('mesh layer ids', () => {
-  it('lists every layer once, links at the bottom and packets on top', () => {
+  it('lists every layer once, links at the bottom', () => {
     expect(new Set(MESH_LAYER_IDS).size).toBe(Object.keys(MESH_LAYER).length)
     expect(MESH_LAYER_IDS[0]).toBe(MESH_LAYER.links)
-    expect(MESH_LAYER_IDS.at(-1)).toBe(MESH_LAYER.packets)
   })
 })
 

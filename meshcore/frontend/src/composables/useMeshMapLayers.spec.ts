@@ -4,6 +4,7 @@ import { effectScope, nextTick, ref } from 'vue'
 import { DEFAULT_MESH_LABEL_FIELDS } from '../map/meshLabel'
 import type { MapEdges } from '../map/mapFraming'
 import { MESH_LAYER, MESH_LAYER_IDS } from '../map/meshLayerIds'
+import { MeshTrafficCanvas } from '../map/MeshTrafficCanvas'
 import { MESH_PALETTES, type MeshGround } from '../map/meshPalette'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import { MESH_ACTIVE_WINDOW_MS, useMeshStore } from '../stores/meshStore'
@@ -19,7 +20,7 @@ import {
   routeStop,
   travelled,
 } from '../testing/meshFixtures'
-import { useMeshMapLayers } from './useMeshMapLayers'
+import { useMeshMapLayers, type MeshMapLayersOptions } from './useMeshMapLayers'
 
 /**
  * The mesh store drawn on a host's map. What matters: the map follows the
@@ -31,14 +32,17 @@ const NODES = [
   meshNode('b', { longitude: 1, lastActiveAt: HEARD_AT - MESH_ACTIVE_WINDOW_MS - 1 }),
 ]
 
-function runLayers(coveredEdges?: () => MapEdges) {
+/** The packets drawn in the latest frame. */
+const framesDrawn = () => vi.mocked(MeshTrafficCanvas.prototype.draw).mock.lastCall?.[0] ?? []
+
+function runLayers(coveredEdges?: () => MapEdges, options: Partial<MeshMapLayersOptions> = {}) {
   const map = new FakeMeshMap()
   const store = useMeshStore()
   const visible = ref(true)
   const ground = ref<MeshGround>('dark')
   const scope = effectScope()
   const layers = scope.run(() =>
-    useMeshMapLayers({ visible, ground, ...(coveredEdges && { coveredEdges }) }),
+    useMeshMapLayers({ visible, ground, ...(coveredEdges && { coveredEdges }), ...options }),
   )!
   return { map, store, visible, ground, scope, ...layers }
 }
@@ -47,6 +51,7 @@ describe('useMeshMapLayers', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: HEARD_AT })
     setActivePinia(createPinia())
+    vi.spyOn(MeshTrafficCanvas.prototype, 'draw')
     vi.stubGlobal('matchMedia', () => ({ matches: false }))
     // jsdom has no canvas; the images have a spec of their own.
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
@@ -56,7 +61,7 @@ describe('useMeshMapLayers', () => {
     vi.unstubAllGlobals()
   })
 
-  it('draws what the store already knows, links under nodes under packets', () => {
+  it('draws what the store already knows, links under nodes', () => {
     const { map, store, onStyleLoaded } = runLayers()
     store.setNodes(NODES)
     store.setLinks([meshLink('a', 'b', 1)])
@@ -189,6 +194,85 @@ describe('useMeshMapLayers', () => {
     })
   })
 
+  it('leaves nodes not heard for the time chosen off the map, and their links, but never the operator’s own', async () => {
+    const nodesShownForMinutes = ref(60)
+    const ownKeys = ref(new Set<string>())
+    const { map, store, onStyleLoaded } = runLayers(undefined, { nodesShownForMinutes, ownKeys })
+    const heardAgo = (key: string, minutes: number) =>
+      meshNode(key, { longitude: 1, lastActiveAt: HEARD_AT - minutes * 60_000 })
+    store.setNodes([heardAgo('a', 0), heardAgo('b', 60)])
+    store.setLinks([meshLink('a', 'b', 1)])
+    onStyleLoaded(map.asMap)
+    const shown = () =>
+      map.featuresOf(MESH_LAYER.nodes).map(({ properties }) => properties!.publicKey)
+    const links = () => map.featuresOf(MESH_LAYER.links)
+    expect(shown()).toHaveLength(2)
+    expect(links()).toHaveLength(1)
+
+    vi.advanceTimersByTime(60_000)
+    store.tick()
+    await nextTick()
+    expect(shown()).toEqual([store.nodes.keys().next().value])
+    expect(links()).toEqual([])
+
+    nodesShownForMinutes.value = 120
+    await nextTick()
+    expect(shown()).toHaveLength(2)
+
+    nodesShownForMinutes.value = 60
+    ownKeys.value = new Set([[...store.nodes.keys()][1]!])
+    await nextTick()
+    expect(shown()).toHaveLength(2)
+  })
+
+  it('takes each node off the map as its time is up, but not while a packet is drawn through it', async () => {
+    const { map, store, onStyleLoaded } = runLayers(undefined, { nodesShownForMinutes: ref(1) })
+    const shown = () =>
+      map.featuresOf(MESH_LAYER.nodes).map(({ properties }) => properties!.publicKey)
+    const stops = [routeStop('a', [0, 0]), routeStop('b', [1, 0])]
+    const keys = stops.map(({ publicKey }) => publicKey!)
+    const [first, second, third] = [...keys, 'c'.repeat(64)] as [string, string, string]
+    const heardAt = (publicKey: string, lastActiveAt: number) => ({
+      ...meshNode(publicKey, { longitude: 1, lastActiveAt }),
+      publicKey,
+    })
+    // Their minute is up in a second.
+    const start = Date.now() - 59_000
+    store.setNodes([
+      heardAt(first, start - 5_000),
+      heardAt(second, start),
+      heardAt(third, start + 200),
+    ])
+    onStyleLoaded(map.asMap)
+    expect(shown()).toEqual([second, third])
+
+    store.receivePacket(meshPacket('aa', { route: ahead(...stops) }))
+    await vi.advanceTimersByTimeAsync(100)
+    expect(shown()).toEqual([first, second, third])
+    // A packet with hops still to come says nothing of when its nodes were last heard.
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(shown()).toEqual([])
+  })
+
+  it('takes nodes off the map one by one, to the millisecond', async () => {
+    const { map, store, onStyleLoaded } = runLayers(undefined, { nodesShownForMinutes: ref(1) })
+    // Their minute is up in a second.
+    const start = Date.now() - 59_000
+    const place = { longitude: 1 }
+    store.setNodes([
+      meshNode('a', { ...place, lastActiveAt: start }),
+      meshNode('b', { ...place, lastActiveAt: start + 200 }),
+    ])
+    onStyleLoaded(map.asMap)
+    const count = () => map.featuresOf(MESH_LAYER.nodes).length
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(count()).toBe(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(count()).toBe(1)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(count()).toBe(0)
+  })
+
   it('plays live packets, with uncertain hops while they are wanted', () => {
     const { map, store, onStyleLoaded } = runLayers()
     onStyleLoaded(map.asMap)
@@ -198,12 +282,12 @@ describe('useMeshMapLayers', () => {
     store.receivePacket(meshPacket('aa', { route: ahead(...stops) }))
     store.receivePacket(meshPacket('bb', { route: travelled(...stops) }))
     vi.advanceTimersByTime(100)
-    expect(map.featuresOf(MESH_LAYER.packets)).toHaveLength(1)
+    expect(framesDrawn()).toHaveLength(1)
 
     store.uncertainHopsShown = true
     store.receivePacket(meshPacket('cc', { route: ahead(...stops) }))
     vi.advanceTimersByTime(100)
-    expect(map.featuresOf(MESH_LAYER.packets)).toHaveLength(2)
+    expect(framesDrawn()).toHaveLength(2)
   })
 
   it('draws only the live packets the log wants', () => {
@@ -217,7 +301,7 @@ describe('useMeshMapLayers', () => {
     expect(vi.getTimerCount()).toBe(0)
     store.receivePacket(meshPacket('cc', { route, type: 'trace' }))
     vi.advanceTimersByTime(100)
-    expect(map.featuresOf(MESH_LAYER.packets)).toHaveLength(1)
+    expect(framesDrawn()).toHaveLength(1)
   })
 
   describe('what is asked of the map', () => {
@@ -240,7 +324,7 @@ describe('useMeshMapLayers', () => {
       expect(vi.getTimerCount()).toBe(0)
       map.endMove()
       vi.advanceTimersByTime(100)
-      expect(map.featuresOf(MESH_LAYER.packets)).toHaveLength(1)
+      expect(framesDrawn()).toHaveLength(1)
     })
 
     it('drops a replay whose map went while it moved', () => {

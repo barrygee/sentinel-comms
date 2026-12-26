@@ -22,7 +22,7 @@ export type MeshLogView = 'packets' | 'nodes' | 'messages'
 const MESH_LOG_VIEW_LABELS: Record<MeshLogView, string> = {
   packets: 'Packets',
   nodes: 'Nodes',
-  messages: 'Messages',
+  messages: 'Channels',
 }
 </script>
 

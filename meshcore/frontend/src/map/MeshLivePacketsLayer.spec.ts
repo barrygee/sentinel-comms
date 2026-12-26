@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { FakeMeshMap } from '../testing/fakeMeshMap'
 import {
   ahead,
@@ -8,8 +8,8 @@ import {
   routeStop,
   travelled,
 } from '../testing/meshFixtures'
-import { MESH_LAYER } from './meshLayerIds'
 import { MeshLivePacketsLayer } from './MeshLivePacketsLayer'
+import { MeshTrafficCanvas } from './MeshTrafficCanvas'
 import { MESH_PALETTES } from './meshPalette'
 import { LEG_DURATION_MS, LINGER_MS } from './packetAnimation'
 
@@ -28,6 +28,7 @@ const NORTH = routeStop('e', [1, 1])
 const oneHop = travelled(WEST, MIDDLE)
 
 let reducedMotion = false
+let drawOnCanvas: MockInstance<MeshTrafficCanvas['draw']>
 
 function drawnLayer() {
   const map = new FakeMeshMap()
@@ -36,23 +37,21 @@ function drawnLayer() {
   const layer = new MeshLivePacketsLayer(map.asMap, (publicKeys) =>
     activeNodes.push([...publicKeys]),
   )
-  layer.draw(MESH_PALETTES.dark)
-  const trails = () => map.featuresOf(MESH_LAYER.trails)
+  layer.setPalette(MESH_PALETTES.dark)
+  const frames = () => drawOnCanvas.mock.lastCall?.[0] ?? []
+  const trails = () => frames().flatMap((frame) => frame.trails)
+  const rings = () => frames().flatMap((frame) => frame.rings)
   /** Where the pulses are, each place once. */
-  const pulsing = () => [
-    ...new Set(
-      map
-        .featuresOf(MESH_LAYER.pulses)
-        .map(({ geometry }) => (geometry as GeoJSON.Point).coordinates.join()),
-    ),
-  ]
-  const packets = () => map.featuresOf(MESH_LAYER.packets)
-  return { map, layer, trails, pulsing, packets, activeNodes }
+  const pulsing = () => [...new Set(rings().map(({ at }) => at.join()))]
+  /** The packets on the move. */
+  const packets = () => frames().filter(({ packetAt }) => packetAt !== null)
+  return { map, layer, trails, rings, pulsing, packets, activeNodes }
 }
 
 describe('MeshLivePacketsLayer', () => {
   beforeEach(() => {
     vi.useFakeTimers()
+    drawOnCanvas = vi.spyOn(MeshTrafficCanvas.prototype, 'draw')
     // Fake timers start their clock at 0, where the first frame would count as too soon.
     vi.advanceTimersByTime(1_000)
     reducedMotion = false
@@ -70,15 +69,14 @@ describe('MeshLivePacketsLayer', () => {
     layer.play(meshPacket('aa', { route: oneHop, type: 'trace' }), true)
     vi.advanceTimersByTime(LEG_DURATION_MS / 2)
     expect(packets()).toHaveLength(1)
-    expect(packets()[0]!.properties).toEqual({ image: 'mesh-packet-trace' })
-    const [longitude] = (packets()[0]!.geometry as GeoJSON.Point).coordinates
+    expect(packets()[0]!.kind).toBe('trace')
+    const [longitude] = packets()[0]!.packetAt!
     expect(longitude).toBeGreaterThan(0.4)
     expect(longitude).toBeLessThan(0.6)
-    expect(trails()[0]!.properties).toEqual({
-      colour: MESH_PALETTES.dark.packets.trace,
-      certain: true,
-      opacity: 0.8,
-    })
+    expect(trails()).toEqual([
+      { from: [0, 0], to: packets()[0]!.packetAt, certain: true, opacity: 0.8 },
+    ])
+    expect(drawOnCanvas.mock.lastCall![1]).toBe(MESH_PALETTES.dark)
 
     vi.advanceTimersByTime(LEG_DURATION_MS + LINGER_MS)
     expect(trails()).toEqual([])
@@ -86,14 +84,12 @@ describe('MeshLivePacketsLayer', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('redraws thirty times a second at most', () => {
-    const { map, layer } = drawnLayer()
-    const redraws = vi.spyOn(map.sources, 'set')
+  it('redraws on every frame of the screen', () => {
+    const { layer } = drawnLayer()
     layer.play(meshPacket('aa', { route: travelled(WEST, MIDDLE, EAST) }), true)
     vi.advanceTimersByTime(1_000)
-    // Three sources a redraw.
-    expect(redraws.mock.calls.length / 3).toBeLessThanOrEqual(31)
-    expect(redraws.mock.calls.length / 3).toBeGreaterThan(15)
+    // The fake screen draws one every 16 ms.
+    expect(drawOnCanvas.mock.calls.length).toBeGreaterThan(55)
   })
 
   it('draws only the hops a second observer adds', () => {
@@ -103,12 +99,10 @@ describe('MeshLivePacketsLayer', () => {
     layer.play(meshPacket('aa', { route: travelled(WEST, MIDDLE, EAST) }), true)
     vi.advanceTimersByTime(LEG_DURATION_MS / 2)
     expect(packets()).toHaveLength(2)
-    expect(trails().map(({ geometry }) => (geometry as GeoJSON.LineString).coordinates[0])).toEqual(
-      [
-        [0, 0],
-        [1, 0],
-      ],
-    )
+    expect(trails().map(({ from }) => from)).toEqual([
+      [0, 0],
+      [1, 0],
+    ])
   })
 
   it('draws another packet’s hops over the same nodes', () => {
@@ -127,22 +121,18 @@ describe('MeshLivePacketsLayer', () => {
 
     layer.play(meshPacket('aa', { route: ahead(WEST, MIDDLE) }), true)
     vi.advanceTimersByTime(LEG_DURATION_MS / 2)
-    expect(trails()[0]!.properties).toMatchObject({ certain: false })
+    expect(trails()[0]!.certain).toBe(false)
   })
 
   it('pulses at the only place known, once a packet', () => {
-    const { map, layer } = drawnLayer()
+    const { layer, rings } = drawnLayer()
     layer.play(meshPacket('aa', { route: travelled(NOWHERE, WEST) }), true)
     layer.play(meshPacket('aa', { route: travelled(NOWHERE, WEST) }), true)
     vi.advanceTimersByTime(100)
-    const rings = map.featuresOf(MESH_LAYER.pulses)
-    expect(rings).toHaveLength(2)
-    expect(rings[0]).toMatchObject({
-      geometry: { coordinates: [0, 0] },
-      properties: { colour: MESH_PALETTES.dark.packets.advert, width: 2.5 },
-    })
-    expect(rings[0]!.properties!.radius).toBeGreaterThan(2)
-    expect(rings[0]!.properties!.opacity).toBeLessThan(0.9)
+    expect(rings()).toHaveLength(2)
+    expect(rings()[0]).toMatchObject({ at: [0, 0], width: 2.5 })
+    expect(rings()[0]!.radius).toBeGreaterThan(2)
+    expect(rings()[0]!.opacity).toBeLessThan(0.9)
   })
 
   it('pulses at each node as the packet gets there, once however many hear it', () => {
@@ -151,6 +141,8 @@ describe('MeshLivePacketsLayer', () => {
     vi.advanceTimersByTime(LEG_DURATION_MS / 2)
     expect(pulsing()).toEqual(['0,0'])
     vi.advanceTimersByTime(LEG_DURATION_MS)
+    expect(pulsing()).toEqual(['0,0', '1,0'])
+    vi.advanceTimersByTime(LEG_DURATION_MS / 2)
     expect(pulsing()).toEqual(['1,0'])
     vi.advanceTimersByTime(LEG_DURATION_MS)
     expect(pulsing()).toEqual([])
@@ -160,14 +152,6 @@ describe('MeshLivePacketsLayer', () => {
     expect(pulsing()).toEqual([])
     vi.advanceTimersByTime(LEG_DURATION_MS)
     expect(pulsing()).toEqual(['2,0'])
-  })
-
-  it('glows round its trails, each as strong as the trail', () => {
-    const { map } = drawnLayer()
-    expect(map.layers.get(MESH_LAYER.trailGlow)).toMatchObject({
-      source: MESH_LAYER.trails,
-      paint: { 'line-opacity': ['*', 0.2, ['get', 'opacity']] },
-    })
   })
 
   it('draws nothing for a route with no place known', () => {
@@ -181,6 +165,7 @@ describe('MeshLivePacketsLayer', () => {
     layer.play(meshPacket('aa', { route: oneHop }), true)
     vi.advanceTimersByTime(LEG_DURATION_MS / 2)
     layer.setVisible(false)
+    expect(packets()).toEqual([])
     expect(vi.getTimerCount()).toBe(0)
     layer.play(meshPacket('bb', { route: oneHop }), true)
     expect(vi.getTimerCount()).toBe(0)
@@ -206,7 +191,7 @@ describe('MeshLivePacketsLayer', () => {
     }
     vi.advanceTimersByTime(LEG_DURATION_MS / 2)
     expect(packets()).toHaveLength(60)
-    expect(packets().map(({ properties }) => properties!.image)).not.toContain('mesh-packet-trace')
+    expect(packets().map(({ kind }) => kind)).not.toContain('trace')
   })
 
   it('remembers the hops of the last three hundred packets', () => {
@@ -248,8 +233,8 @@ describe('MeshLivePacketsLayer', () => {
       for (let time = 0; time < 2; time += 1) {
         layer.replay(heardOn(ahead(WEST, MIDDLE)))
         vi.advanceTimersByTime(LEG_DURATION_MS / 2)
-        expect(trails()[0]!.properties).toMatchObject({ certain: false })
-        expect(packets()[0]!.properties).toEqual({ image: 'mesh-packet-trace' })
+        expect(trails()[0]!.certain).toBe(false)
+        expect(packets()[0]!.kind).toBe('trace')
         layer.stop()
       }
     })
@@ -261,7 +246,7 @@ describe('MeshLivePacketsLayer', () => {
       expect(packets()).toHaveLength(1)
       expect(pulsing()).toEqual(['0,0'])
       vi.advanceTimersByTime(LEG_DURATION_MS)
-      const places = packets().map(({ geometry }) => (geometry as GeoJSON.Point).coordinates)
+      const places = packets().map(({ packetAt }) => packetAt!)
       expect(places).toHaveLength(2)
       expect(places.filter(([, latitude]) => latitude! > 0.1)).toHaveLength(1)
     })
@@ -349,13 +334,29 @@ describe('MeshLivePacketsLayer', () => {
     })
   })
 
-  it('waits for its layers before drawing a packet', () => {
-    const map = new FakeMeshMap()
-    const layer = new MeshLivePacketsLayer(map.asMap, vi.fn())
+  it('waits for its colours before drawing a packet', () => {
+    const layer = new MeshLivePacketsLayer(new FakeMeshMap().asMap, vi.fn())
     layer.play(meshPacket('aa', { route: oneHop }), true)
     vi.advanceTimersByTime(50)
-    layer.draw(MESH_PALETTES.dark)
+    expect(drawOnCanvas).not.toHaveBeenCalled()
+    layer.setPalette(MESH_PALETTES.dark)
     vi.advanceTimersByTime(50)
-    expect(map.featuresOf(MESH_LAYER.packets)).toHaveLength(1)
+    expect(drawOnCanvas.mock.lastCall![0]).toHaveLength(1)
+  })
+
+  it('stops, and takes its canvas off the map, when it is let go', () => {
+    const { map, layer } = drawnLayer()
+    const canvases = () => map.canvas.parentElement!.querySelectorAll('canvas[aria-hidden]').length
+    const before = canvases()
+    layer.play(meshPacket('aa', { route: oneHop }), true)
+    layer.detach()
+    expect(vi.getTimerCount()).toBe(0)
+    expect(canvases()).toBe(before - 1)
+  })
+
+  it('stops quietly before it has any colours', () => {
+    const layer = new MeshLivePacketsLayer(new FakeMeshMap().asMap, vi.fn())
+    layer.stop()
+    expect(drawOnCanvas).not.toHaveBeenCalled()
   })
 })

@@ -12,6 +12,7 @@
 /** A group of the companion radio's settings, for a browser that has signed in to transmit. */
 import { computed, nextTick, ref } from 'vue'
 import type { MeshApi } from '../api/meshApi'
+import { provideSettingsLook } from '../composables/useMeshFormLook'
 import { useMeshMessages } from '../composables/useMeshMessages'
 import MeshSendingSignIn from '../messages/MeshSendingSignIn.vue'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
@@ -21,6 +22,9 @@ const props = defineProps<{
   /** What the group is, for assistive technology: its heading is the host's. */
   label: string
 }>()
+
+// A host shows these panes on its settings page.
+provideSettingsLook()
 
 const store = useMeshMessagesStore()
 const { read } = useMeshMessages(props.api)

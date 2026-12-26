@@ -1,5 +1,6 @@
-import type { Map } from 'maplibre-gl'
-import { onScopeDispose, ref, watch, type Ref } from 'vue'
+import type { Map as MapLibreMap } from 'maplibre-gl'
+import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
+import type { MeshNode } from '../api/meshTypes'
 import { centreOnPlace, framePlaces, type MapEdges } from '../map/mapFraming'
 import { MeshLinksLayer } from '../map/MeshLinksLayer'
 import { MeshLivePacketsLayer } from '../map/MeshLivePacketsLayer'
@@ -26,6 +27,8 @@ export interface MeshMapLayersOptions {
   labelFields?: Ref<Readonly<MeshLabelFields>>
   /** The public keys of the operator's own radios, drawn apart from other nodes. */
   ownKeys?: Ref<ReadonlySet<string>>
+  /** How long a node stays on the map after it was last heard. By default for as long as it is known. */
+  nodesShownForMinutes?: Ref<number>
   /** What covers each edge of the map (px), so a replayed route is framed clear of it. */
   coveredEdges?: () => MapEdges
 }
@@ -46,24 +49,52 @@ export function useMeshMapLayers({
   labelFonts = { latin: 'Noto Sans Regular', other: 'Noto Sans Regular' },
   labelFields = ref(DEFAULT_MESH_LABEL_FIELDS),
   ownKeys = ref(new Set<string>()),
+  nodesShownForMinutes = ref(Infinity),
   coveredEdges = () => NOTHING_COVERED,
 }: MeshMapLayersOptions): {
-  onStyleLoaded: (map: Map) => void
+  onStyleLoaded: (map: MapLibreMap) => void
   /** Let go of the map. Call it before the map is removed. */
   detach: () => void
 } {
   const store = useMeshStore()
   const log = useMeshLogStore()
   let layers: {
-    map: Map
+    map: MapLibreMap
     links: MeshLinksLayer
     nodes: MeshNodesLayer
     packets: MeshLivePacketsLayer
   } | null = null
 
+  /** The nodes a packet is being drawn through. */
+  const activeKeys = shallowRef<ReadonlySet<string>>(new Set())
+  /** When a node last heard at `lastActiveAt` leaves the map (Unix ms). */
+  const leavesAt = ({ lastActiveAt }: MeshNode) =>
+    lastActiveAt + nodesShownForMinutes.value * MS_PER_MINUTE
+  /** Those of them on the map for that alone, their time being up. */
+  const heldKeys = computed(() =>
+    [...activeKeys.value]
+      .filter((publicKey) => {
+        const node = store.nodes.get(publicKey)
+        return node !== undefined && leavesAt(node) < store.now
+      })
+      .join(),
+  )
+
+  /** The nodes heard recently enough to be on the map, those in use, and the operator's own radios. */
+  const shownNodes = computed<ReadonlyMap<string, MeshNode>>(() => {
+    return new Map(
+      [...store.nodes].filter(
+        ([publicKey, node]) =>
+          leavesAt(node) >= store.now ||
+          activeKeys.value.has(publicKey) ||
+          ownKeys.value.has(publicKey),
+      ),
+    )
+  })
+
   function drawNodes(): void {
     layers?.nodes.setNodes(
-      store.nodes.values(),
+      shownNodes.value.values(),
       store.now - MESH_ACTIVE_WINDOW_MS,
       store.now,
       ownKeys.value,
@@ -71,7 +102,28 @@ export function useMeshMapLayers({
   }
 
   function drawLinks(): void {
-    layers?.links.setLinks(store.links, store.nodes)
+    layers?.links.setLinks(store.links, shownNodes.value)
+  }
+
+  let leavingTimer: ReturnType<typeof setTimeout> | undefined
+
+  /** Draw the nodes and the links between them, and again as soon as the next node's time is up. */
+  function drawNodesAndLinks(): void {
+    drawNodes()
+    drawLinks()
+    clearTimeout(leavingTimer)
+    if (!layers) return
+    let nextLeavesAt = Infinity
+    for (const node of shownNodes.value.values()) {
+      if (leavesAt(node) >= store.now) nextLeavesAt = Math.min(nextLeavesAt, leavesAt(node))
+    }
+    const waitMs = nextLeavesAt + 1 - Date.now()
+    // Any later, and the redraw each minute comes first.
+    if (waitMs > MS_PER_MINUTE) return
+    leavingTimer = setTimeout(() => {
+      store.tick()
+      drawNodesAndLinks()
+    }, waitMs)
   }
 
   function applyVisibility(): void {
@@ -80,12 +132,15 @@ export function useMeshMapLayers({
     layers?.packets.setVisible(visible.value)
   }
 
-  function onStyleLoaded(map: Map): void {
+  function onStyleLoaded(map: MapLibreMap): void {
     layers ??= {
       map,
       links: new MeshLinksLayer(map),
       nodes: new MeshNodesLayer(map, labelFonts),
-      packets: new MeshLivePacketsLayer(map, (keys) => layers?.nodes.nameActive(keys)),
+      packets: new MeshLivePacketsLayer(map, (keys) => {
+        activeKeys.value = keys
+        layers?.nodes.nameActive(keys)
+      }),
     }
     drawAll()
   }
@@ -98,10 +153,9 @@ export function useMeshMapLayers({
     layers.nodes.setLabelFields(labelFields.value)
     layers.links.draw(palette)
     layers.nodes.draw(palette)
-    layers.packets.draw(palette)
+    layers.packets.setPalette(palette)
     applyVisibility()
-    drawLinks()
-    drawNodes()
+    drawNodesAndLinks()
   }
 
   function framePadding(): MapEdges {
@@ -127,16 +181,26 @@ export function useMeshMapLayers({
   }
 
   function detach(): void {
-    layers?.packets.stop()
+    clearTimeout(leavingTimer)
+    layers?.packets.detach()
     layers?.nodes.detach()
     layers = null
   }
 
-  // By the minute too, since what is faded and how long ago a node was heard change by themselves.
-  watch([() => store.nodes, () => Math.floor(store.now / MS_PER_MINUTE), ownKeys], drawNodes)
+  // By the minute too, since what is shown, what is faded and how long ago a node was heard change by
+  // themselves. Links go with their nodes, whose places may arrive after them.
+  watch(
+    [
+      () => store.nodes,
+      () => Math.floor(store.now / MS_PER_MINUTE),
+      ownKeys,
+      nodesShownForMinutes,
+      heldKeys,
+    ],
+    drawNodesAndLinks,
+  )
   watch(labelFields, drawAll)
-  // Links need their nodes' places, which may arrive after them.
-  watch([() => store.links, () => store.nodes], drawLinks)
+  watch(() => store.links, drawLinks)
   watch([visible, () => store.linksShown, () => store.retainedShown], applyVisibility)
   const stopListening = store.onLivePacket((packet) => {
     if (!log.accepts(packet)) return

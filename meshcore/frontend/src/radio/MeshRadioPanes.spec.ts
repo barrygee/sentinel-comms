@@ -7,7 +7,7 @@ import { MeshApiError, type MeshApi } from '../api/meshApi'
 import type { MeshSending } from '../api/meshTypes'
 import { deferred } from '../testing/deferred'
 import { meshSending } from '../testing/meshFixtures'
-import { clickOption } from '../testing/selectMenus'
+import { chooseSetting } from '../testing/selectMenus'
 import MeshScopes from './MeshScopes.vue'
 
 /**
@@ -181,7 +181,7 @@ describe('MeshScopes', () => {
     expect(channels().map((row) => row.get('span').text())).toEqual(['Public', '#test'])
     expect(chosen()).toEqual(['The radio’s own setting', 'northeast'])
     await channels()[0]!.get('[role="combobox"]').trigger('click')
-    await clickOption('yorkshire')
+    await chooseSetting(wrapper, 'yorkshire')
     expect(setChannelScope).toHaveBeenCalledExactlyOnceWith(0, 'Public', 'yorkshire')
     expect(chosen()).toEqual(['yorkshire', 'northeast'])
     expect(rows()[1]).toContain('yorkshireUsed by Public')
@@ -216,6 +216,22 @@ describe('MeshScopes', () => {
     await field('New scope').setValue(' North-Wales ')
     await submit()
     expect(addScope).toHaveBeenCalledExactlyOnceWith('north-wales')
+  })
+
+  it('turns capitals into lower case as they are typed, leaving the cursor where it was', async () => {
+    await show(MeshScopes)
+    const input = field('New scope').element
+    input.value = 'nOrth'
+    input.setSelectionRange(2, 2)
+    await field('New scope').trigger('input')
+    expect(input.value).toBe('north')
+    expect(input.selectionStart).toBe(2)
+    // A letter still being composed is not touched.
+    input.value = 'northÉ'
+    await field('New scope').trigger('input', { isComposing: true })
+    expect(input.value).toBe('northÉ')
+    await submit()
+    expect(addScope).toHaveBeenCalledExactlyOnceWith('northé')
   })
 
   it('makes one change at a time', async () => {
@@ -299,7 +315,7 @@ describe('MeshScopes', () => {
     const menu = () => wrapper.get('[aria-label="The radio’s default scope"]')
     async function choose(label: string): Promise<void> {
       await menu().trigger('click')
-      await clickOption(label)
+      await chooseSetting(wrapper, label)
     }
 
     it('is shown, and set on the radio', async () => {

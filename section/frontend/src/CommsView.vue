@@ -123,6 +123,7 @@ const meshMapLayers = useMeshMapLayers({
   ground: meshGround,
   labelFields: toRef(commsStore, 'meshLabelFields'),
   ownKeys: ownMeshKeys,
+  nodesShownForMinutes: toRef(commsStore, 'meshNodesShownMinutes'),
   labelFonts: { latin: 'Barlow Condensed Medium', other: 'Noto Sans Regular' },
   coveredEdges: commsMapCoveredEdges,
 })

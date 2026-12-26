@@ -3,13 +3,35 @@ import type { MeshNode } from '../api/meshTypes'
 import { DEFAULT_MESH_LABEL_FIELDS, MESH_LABEL, type MeshLabelFields } from './meshLabel'
 import { MESH_LAYER } from './meshLayerIds'
 import { MeshMapLayer } from './meshMapLayer'
-import { nodePosition } from './meshPositions'
+import { nodePosition, type MeshPosition } from './meshPositions'
 import { MESH_NODE_SYMBOLS } from './meshSymbols'
-import { BARE_LABEL_IMAGE_ID, LABEL_IMAGE_ID, nodeImageId } from './meshSymbolImages'
+import {
+  BARE_LABEL_IMAGE_ID,
+  LABEL_IMAGE_ID,
+  nodeImageId,
+  OWN_LABEL_IMAGE_ID,
+} from './meshSymbolImages'
+import { groupByCell } from './nodeGroups'
+import type { MeshPalette } from './meshPalette'
 import { ageLabel } from '../log/packetText'
 
 /** The zoom from which every node is named; further out only those on an active path or under the pointer are. */
 const NAMES_MIN_ZOOM = 9
+/** The zoom from which every node is drawn by itself, however close to another: one past the repeaters'. */
+const ALL_NODES_MIN_ZOOM = 11
+/** A count's filled middle, and the ring round it (px). */
+const GROUP_RADIUS_PX = 10
+const GROUP_RING_PX = 6
+/** The square whose nodes are counted together: far out so that counts sit clear of each other… */
+const COUNT_CELL_PX = 1.5 * 2 * (GROUP_RADIUS_PX + GROUP_RING_PX)
+/** …and once nodes are named, so that labels do, with room for each extra value on them. */
+const LABEL_CELL_PX = 150
+const LABEL_CELL_PER_FIELD_PX = 90
+/** The highest count written out: a longer one wouldn't fit. */
+const MAX_WRITTEN_COUNT = 99
+/** How much closer clicking a group goes. */
+const GROUP_CLICK_ZOOM_STEP = 2
+const GROUP_CLICK_DURATION_MS = 300
 const INACTIVE_OPACITY = 0.45
 /** Enough of a key to tell nodes apart, for one that gives no name. */
 const SHORT_KEY_DIGITS = 8
@@ -60,10 +82,22 @@ export interface MeshLabelFonts {
   other: string
 }
 
-/** Every node with a known position, by role, faded when not heard from lately. */
+/** A node on the map. */
+interface NodeFeature extends GeoJSON.Feature<GeoJSON.Point> {
+  properties: Record<string, unknown> & { isOwn: boolean }
+}
+
+/**
+ * Every node with a known position, by role, faded when not heard from lately. Those close
+ * together are one count until the map is near enough, as repeaters are; the operator's own
+ * radios never are, nor are nodes on a path being drawn.
+ */
 export class MeshNodesLayer extends MeshMapLayer {
   // The names have a source of their own: a tile waits for its labels' glyphs, and the symbols shouldn't.
-  protected readonly sourceIds = [MESH_LAYER.nodes, MESH_LAYER.nodeNames]
+  protected readonly sourceIds = [MESH_LAYER.nodeGroups, MESH_LAYER.nodes, MESH_LAYER.nodeNames]
+
+  private nodeFeatures: NodeFeature[] = []
+  private groupedAtZoom: number | null = null
 
   private labelFields: Readonly<MeshLabelFields> = DEFAULT_MESH_LABEL_FIELDS
 
@@ -74,11 +108,19 @@ export class MeshNodesLayer extends MeshMapLayer {
     super(map)
     map.on('mousemove', MESH_LAYER.nodes, this.onHover)
     map.on('mouseleave', MESH_LAYER.nodes, this.onLeave)
+    map.on('moveend', this.onMoveEnd)
+    map.on('click', MESH_LAYER.nodeGroups, this.onGroupClick)
+    map.on('mouseenter', MESH_LAYER.nodeGroups, this.onGroupEnter)
+    map.on('mouseleave', MESH_LAYER.nodeGroups, this.onGroupLeave)
   }
 
   detach(): void {
     this.map.off('mousemove', MESH_LAYER.nodes, this.onHover)
     this.map.off('mouseleave', MESH_LAYER.nodes, this.onLeave)
+    this.map.off('moveend', this.onMoveEnd)
+    this.map.off('click', MESH_LAYER.nodeGroups, this.onGroupClick)
+    this.map.off('mouseenter', MESH_LAYER.nodeGroups, this.onGroupEnter)
+    this.map.off('mouseleave', MESH_LAYER.nodeGroups, this.onGroupLeave)
   }
 
   /** Choose what the labels show, from the next `draw` on. */
@@ -96,7 +138,7 @@ export class MeshNodesLayer extends MeshMapLayer {
     now: number,
     ownKeys: ReadonlySet<string> = new Set(),
   ): void {
-    const features: GeoJSON.Feature[] = []
+    const features: NodeFeature[] = []
     for (const node of nodes) {
       const position = nodePosition(node)
       if (!position) continue
@@ -107,6 +149,7 @@ export class MeshNodesLayer extends MeshMapLayer {
         geometry: { type: 'Point', coordinates: position },
         properties: {
           publicKey: node.publicKey,
+          isOwn,
           name,
           isLatin: !NOT_LATIN.test(name),
           role: MESH_NODE_SYMBOLS[node.role].label.toUpperCase(),
@@ -120,15 +163,56 @@ export class MeshNodesLayer extends MeshMapLayer {
         },
       })
     }
-    this.setFeatures(MESH_LAYER.nodes, features)
-    this.setFeatures(MESH_LAYER.nodeNames, features)
+    this.nodeFeatures = features
+    this.drawFeatures()
   }
 
-  protected buildLayers(): LayerSpecification[] {
+  /** Draw the nodes, each by itself or in a group, as they fall at the map's zoom. */
+  private drawFeatures(): void {
+    const zoom = this.map.getZoom()
+    this.groupedAtZoom = zoom
+    const others = this.nodeFeatures.filter(({ properties }) => !properties.isOwn)
+    const groups =
+      zoom >= ALL_NODES_MIN_ZOOM
+        ? []
+        : groupByCell(
+            others,
+            ({ geometry }) => geometry.coordinates as MeshPosition,
+            zoom,
+            this.cellPxAt(zoom),
+          ).filter(({ members }) => members.length > 1)
+    const grouped = new Set(groups.flatMap(({ members }) => members))
+    const features = this.nodeFeatures.map((feature) => ({
+      ...feature,
+      properties: { ...feature.properties, grouped: grouped.has(feature) },
+    }))
+    this.setFeatures(MESH_LAYER.nodes, features)
+    this.setFeatures(MESH_LAYER.nodeNames, features)
+    this.setFeatures(
+      MESH_LAYER.nodeGroups,
+      groups.map(({ members: { length }, centre }) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: centre },
+        properties: {
+          count: length > MAX_WRITTEN_COUNT ? `${MAX_WRITTEN_COUNT}+` : String(length),
+        },
+      })),
+    )
+  }
+
+  private cellPxAt(zoom: number): number {
+    const { symbol: _symbol, name, ...others } = this.labelFields
+    const extraFields = Object.values(others).filter(Boolean).length
+    if (zoom < NAMES_MIN_ZOOM || (!name && extraFields === 0)) return COUNT_CELL_PX
+    return LABEL_CELL_PX + extraFields * LABEL_CELL_PER_FIELD_PX
+  }
+
+  protected buildLayers(palette: MeshPalette): LayerSpecification[] {
     const symbols = {
       id: MESH_LAYER.nodes,
       type: 'symbol',
       source: MESH_LAYER.nodes,
+      filter: this.drawnApartFilter,
       layout: {
         'icon-image': ['get', 'image'],
         'icon-allow-overlap': true,
@@ -138,11 +222,40 @@ export class MeshNodesLayer extends MeshMapLayer {
       paint: { 'icon-opacity': ['get', 'opacity'] },
     }
     // Under the symbols, so no node is hidden by another's label; but a label without a
-    // symbol goes over them, to cover the one it stands for.
-    const layers = this.labelFields.symbol
-      ? [...this.buildLabelLayers(), symbols]
-      : [symbols, ...this.buildLabelLayers()]
-    return layers as LayerSpecification[]
+    // symbol, or with its own, goes over them, to cover the one it stands for.
+    const coversSymbol = !this.labelFields.symbol || palette.labelDots !== null
+    const labels = this.buildLabelLayers(coversSymbol)
+    const layers = coversSymbol ? [symbols, ...labels] : [...labels, symbols]
+    return [...this.buildGroupLayers(palette), ...layers] as LayerSpecification[]
+  }
+
+  private buildGroupLayers({ group }: MeshPalette): object[] {
+    return [
+      {
+        id: MESH_LAYER.nodeGroups,
+        type: 'circle',
+        source: MESH_LAYER.nodeGroups,
+        paint: {
+          'circle-radius': GROUP_RADIUS_PX,
+          'circle-color': group.fill,
+          'circle-stroke-width': GROUP_RING_PX,
+          'circle-stroke-color': group.ring,
+        },
+      },
+      {
+        id: MESH_LAYER.nodeGroupCounts,
+        type: 'symbol',
+        source: MESH_LAYER.nodeGroups,
+        layout: {
+          'text-field': ['get', 'count'],
+          'text-font': [this.labelFonts.latin],
+          'text-size': ['case', ['>', ['length', ['get', 'count']], 2], 10, 13],
+          'text-allow-overlap': true,
+          'text-ignore-placement': true,
+        },
+        paint: { 'text-color': group.text },
+      },
+    ]
   }
 
   /** The labels' text: the name, then each value wanted after its caption. */
@@ -172,7 +285,7 @@ export class MeshNodesLayer extends MeshMapLayer {
     return parts.flat()
   }
 
-  private buildLabelLayers(): object[] {
+  private buildLabelLayers(coversSymbol: boolean): object[] {
     const text = this.labelText()
     // A symbol by itself needs no label: it is on the map already.
     if (text.length === 0) return []
@@ -204,7 +317,9 @@ export class MeshNodesLayer extends MeshMapLayer {
       // The label's first 26 px, which is the well if it has one, are centred on the node.
       'text-anchor': 'left',
       'text-offset': [textOffsetX, textOffsetY],
-      'icon-image': hasSymbol ? LABEL_IMAGE_ID : BARE_LABEL_IMAGE_ID,
+      'icon-image': hasSymbol
+        ? ['case', ['get', 'isOwn'], OWN_LABEL_IMAGE_ID, LABEL_IMAGE_ID]
+        : BARE_LABEL_IMAGE_ID,
       'icon-text-fit': 'both',
     }
     const paint = { 'text-color': MESH_LABEL.textColor }
@@ -214,12 +329,13 @@ export class MeshNodesLayer extends MeshMapLayer {
         type: 'symbol',
         source: MESH_LAYER.nodeNames,
         minzoom: NAMES_MIN_ZOOM,
+        filter: ['!', ['get', 'grouped']],
         layout: { ...layout, 'symbol-sort-key': ['-', ['get', 'order']] },
         paint: {
           ...paint,
           'text-opacity': ['get', 'opacity'],
-          // Without a well the pill stays solid, or the symbol under it would show through.
-          'icon-opacity': hasSymbol ? ['get', 'opacity'] : 1,
+          // Over a symbol the pill stays solid, or that would show through.
+          'icon-opacity': coversSymbol ? 1 : ['get', 'opacity'],
         },
       },
       {
@@ -258,12 +374,24 @@ export class MeshNodesLayer extends MeshMapLayer {
     return ['in', ['get', 'publicKey'], ['literal', publicKeys]]
   }
 
+  /** The nodes with a dot of their own: those in no group, and those on a path being drawn. */
+  private get drawnApartFilter(): FilterSpecification {
+    return [
+      'any',
+      ['!', ['get', 'grouped']],
+      ['in', ['get', 'publicKey'], ['literal', [...this.activeKeys]]],
+    ]
+  }
+
   private hoveredKey: string | null = null
   private activeKeys: ReadonlySet<string> = new Set()
 
-  /** Label these nodes at any zoom, in place of those named before. */
+  /** Draw and label these nodes at any zoom, grouped or not, in place of those before. */
   nameActive(publicKeys: ReadonlySet<string>): void {
     this.activeKeys = publicKeys
+    if (this.map.getLayer(MESH_LAYER.nodes)) {
+      this.map.setFilter(MESH_LAYER.nodes, this.drawnApartFilter)
+    }
     this.applyAlwaysNamed()
   }
 
@@ -284,4 +412,27 @@ export class MeshNodesLayer extends MeshMapLayer {
   }
 
   private readonly onLeave = (): void => this.nameHovered(null)
+
+  /** Groups are fixed to the ground, so only a new zoom changes them. */
+  private readonly onMoveEnd = (): void => {
+    if (this.map.getZoom() !== this.groupedAtZoom) this.drawFeatures()
+  }
+
+  private readonly onGroupClick = ({ features }: MapLayerMouseEvent): void => {
+    const group = features?.[0]
+    if (!group) return
+    this.map.easeTo({
+      center: (group.geometry as GeoJSON.Point).coordinates as MeshPosition,
+      zoom: Math.max(this.map.getZoom() + GROUP_CLICK_ZOOM_STEP, NAMES_MIN_ZOOM),
+      duration: GROUP_CLICK_DURATION_MS,
+    })
+  }
+
+  private readonly onGroupEnter = (): void => {
+    this.map.getCanvas().style.cursor = 'pointer'
+  }
+
+  private readonly onGroupLeave = (): void => {
+    this.map.getCanvas().style.cursor = ''
+  }
 }

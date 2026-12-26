@@ -2,7 +2,7 @@
   <MeshRadioPane v-slot="{ read }" :api="api" label="Scopes">
     <MeshPaneNote>
       A scope limits a channel’s messages to the repeaters set to pass it on. Add the ones used near
-      you, then choose one for each channel below. Scopes are always in lower case.
+      you, then choose one for each channel below.
     </MeshPaneNote>
     <MeshNewScopeForm
       ref="newScopeForm"

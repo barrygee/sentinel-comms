@@ -10,6 +10,7 @@ import CommsAprsKissServerControl from './settings/CommsAprsKissServerControl.vu
 import CommsAprsRetentionControl from './settings/CommsAprsRetentionControl.vue'
 import CommsMeshBrokersControl from './settings/CommsMeshBrokersControl.vue'
 import CommsMeshCompanionControl from './settings/CommsMeshCompanionControl.vue'
+import CommsMeshNodesShownControl from './settings/CommsMeshNodesShownControl.vue'
 import CommsMeshRetentionControl from './settings/CommsMeshRetentionControl.vue'
 import CommsMeshScopesControl from './settings/CommsMeshScopesControl.vue'
 import CommsMeshSendingControl from './settings/CommsMeshSendingControl.vue'
@@ -62,7 +63,7 @@ export function registerCommsSettings(): void {
       sectionLabel: 'COMMS',
       id: 'comms-mesh-scopes',
       label: 'Channels & Scopes',
-      desc: 'Which repeaters pass on each channel’s messages. Changes are saved at once',
+      desc: '',
       searchTerms:
         'mesh meshcore channel scope region repeater flood public default radio transmit companion',
       control: { component: CommsMeshScopesControl, layout: 'full' },
@@ -103,6 +104,18 @@ export function registerCommsSettings(): void {
       desc: 'Minutes to keep packets, links and messages, from 1 to 10080 (a week)',
       searchTerms: 'mesh meshcore history retention keep packets links messages minutes hours',
       control: { component: CommsMeshRetentionControl, inline: true, emits: ['stage', 'commit'] },
+      page: 'MESH',
+      groupLabel: 'MAP & HISTORY',
+    },
+    {
+      section: 'comms',
+      sectionLabel: 'COMMS',
+      id: 'comms-mesh-nodes-shown',
+      label: 'Mesh Nodes On The Map',
+      desc: 'How long a repeater, companion or other node stays on the map after it was last heard, from 1 minute to 14 days. Your own radios always stay',
+      searchTerms:
+        'mesh meshcore node repeater companion room sensor map persist keep hide age minutes hours days',
+      control: { component: CommsMeshNodesShownControl, inline: true, emits: ['stage', 'commit'] },
       page: 'MESH',
       groupLabel: 'MAP & HISTORY',
     },

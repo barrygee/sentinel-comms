@@ -33,8 +33,8 @@ import { MESH_SHAPE_SIZE } from '../map/meshSymbols'
 defineProps<{
   heading: string
   entries: MeshLegendEntry[]
-  /** The map's own colour, put behind each symbol so it looks as it does there. */
-  groundColour: string
+  /** The map's own colour, put behind each symbol whose colour is made for it. */
+  groundColour?: string
 }>()
 </script>
 

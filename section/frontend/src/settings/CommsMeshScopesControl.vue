@@ -22,10 +22,6 @@ const settingsStore = useSettingsStore()
 </script>
 
 <style scoped>
-.comms-mesh-scopes {
-  max-width: 420px;
-}
-
 /* The package's text is sized for a side panel; here it takes the settings page's sizes. */
 .comms-mesh-scopes
   :deep(:is(.mesh-pane-note, .mesh-radio-pane-obstacle, .mesh-sending-sign-in-note)) {
@@ -42,13 +38,8 @@ const settingsStore = useSettingsStore()
   letter-spacing: 0;
 }
 
-.comms-mesh-scopes
-  :deep(:is(.mesh-detail-section-heading, .ba-form-field__label, .mesh-log-button)) {
+.comms-mesh-scopes :deep(.mesh-detail-section-heading) {
   font-size: var(--settings-text-caption);
-}
-
-.comms-mesh-scopes :deep(input) {
-  font-size: var(--settings-text-value);
 }
 
 /* Red ink is dark already: any fainter and it is too hard to read on the settings page. */

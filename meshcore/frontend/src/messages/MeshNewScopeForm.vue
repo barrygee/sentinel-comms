@@ -1,9 +1,9 @@
 <template>
-  <form class="mesh-new-scope" @submit.prevent="submit">
+  <form class="mesh-new-scope" @input.capture="lowerCase" @submit.prevent="submit">
     <BaseTextField
       ref="nameField"
       v-model="name"
-      class="mesh-new-scope-name"
+      v-bind="fieldLook"
       label="New scope"
       placeholder="e.g. northeast"
       maxlength="31"
@@ -24,6 +24,7 @@
 /** Asks for the name of a scope to add. */
 import { ref } from 'vue'
 import BaseTextField from '@sentinel/ui/base/BaseTextField.vue'
+import { useMeshFieldLook } from '../composables/useMeshFormLook'
 import MeshLogButton from '../log/MeshLogButton.vue'
 
 const props = defineProps<{
@@ -34,8 +35,21 @@ const props = defineProps<{
   add: (name: string) => Promise<boolean>
 }>()
 
+const fieldLook = useMeshFieldLook()
 const name = ref('')
 const nameField = ref<{ focus: () => void } | null>(null)
+
+/** Scopes are lower case, so what is typed is too. Runs before the field reads it. */
+function lowerCase(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const lowered = input.value.toLowerCase()
+  // A letter still being composed (an accent, say) is left until it is submitted.
+  if (lowered === input.value || (event as InputEvent).isComposing) return
+  const { selectionStart, selectionEnd } = input
+  input.value = lowered
+  // Setting the text moves the cursor to the end.
+  input.setSelectionRange(selectionStart, selectionEnd)
+}
 
 async function submit(): Promise<void> {
   if (props.isSaving || name.value.trim() === '') return
@@ -49,11 +63,6 @@ defineExpose({ focus: () => nameField.value?.focus() })
 .mesh-new-scope {
   display: grid;
   gap: 12px;
-}
-
-/* It is saved in lower case, so it is shown so while it is typed. */
-.mesh-new-scope-name :deep(input:not(:placeholder-shown)) {
-  text-transform: lowercase;
 }
 
 .mesh-new-scope-actions {

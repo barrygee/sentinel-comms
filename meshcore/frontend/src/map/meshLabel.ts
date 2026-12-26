@@ -29,6 +29,7 @@ export const MESH_LABEL = {
   /** The pill's height, and the side of the square well at its start. */
   heightPx: 26,
   background: '#000000',
+  /** The square behind the symbol. */
   wellBackground: '#15171d',
   textColor: '#ffffff',
   /** What a value is, written small before it. */

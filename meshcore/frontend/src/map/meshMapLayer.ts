@@ -37,10 +37,6 @@ export abstract class MeshMapLayer {
     this.applyVisibility()
   }
 
-  protected get isShown(): boolean {
-    return this.shown
-  }
-
   protected setFeatures(sourceId: string, features: GeoJSON.Feature[]): void {
     const source = this.map.getSource<GeoJSONSource>(sourceId)
     source?.setData({ type: 'FeatureCollection', features })

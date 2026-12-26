@@ -24,7 +24,10 @@ const uncertainty = computed(() => {
 </script>
 
 <style scoped>
+/* A name moves to the next line whole, and breaks only when it is longer than one. */
 .mesh-route-stop-name {
+  display: inline-block;
+  max-width: 100%;
   overflow-wrap: anywhere;
 }
 </style>

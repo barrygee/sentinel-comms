@@ -136,23 +136,20 @@ describe('the radios', () => {
     const [base, van] = [radioNamed('Base'), radioNamed('Van')]
     expect(base.values()).toEqual(['', ''])
     expect(base.canType()).toBe(true)
-    expect(base.buttons()).toEqual(['SAVE TO RADIO'])
+    expect(base.buttons()).toEqual(['SAVE LOCATION TO RADIO'])
     expect(van.values()).toEqual(['54.978312', '-1.617812'])
     expect(van.canType()).toBe(false)
-    expect(van.isDisabled('SAVE TO RADIO')).toBe(true)
-    expect(van.isDisabled('REMOVE LOCATION')).toBe(true)
+    expect(van.isDisabled('SAVE LOCATION TO RADIO')).toBe(true)
+    expect(van.isDisabled('CLEAR LOCATION')).toBe(true)
     await van.save()
     expect(requests).toEqual([])
   })
 
-  it.each([
-    [{}, 'The radio doesn’t tell others its location.'],
-    [{ sharesLocation: true }, 'The radio tells others its location.'],
-    [{ connected: false }, 'The radio keeps its location, so connect it to change this.'],
-  ] satisfies [Partial<MeshRadio>, string][])('says how a radio is: %o', async (fields, text) => {
-    radios = [meshRadio(fields)]
+  it('says why one that is away can’t be changed', async () => {
+    const reason = 'connect it to change this'
     await show()
-    expect(radioNamed('Base').form.text()).toContain(text)
+    expect(radioNamed('Base').form.text()).not.toContain(reason)
+    expect(radioNamed('Van').form.text()).toContain(reason)
   })
 
   it('says when one used before was last connected', async () => {
@@ -261,7 +258,7 @@ describe('a location', () => {
   it('is saved on its own radio', async () => {
     await show()
     const base = radioNamed('Base')
-    expect(base.isDisabled('SAVE TO RADIO')).toBe(true)
+    expect(base.isDisabled('SAVE LOCATION TO RADIO')).toBe(true)
     await base.enter(' 54.978312', '-1.617812')
     await base.save()
     expect(requests).toEqual([
@@ -269,17 +266,17 @@ describe('a location', () => {
     ])
     expect(base.outcome()).toBe('Saved on the radio.')
     expect(base.values()).toEqual(['54.978312', '-1.617812'])
-    expect(base.buttons()).toEqual(['SAVE TO RADIO', 'REMOVE LOCATION'])
+    expect(base.buttons()).toEqual(['SAVE LOCATION TO RADIO', 'CLEAR LOCATION'])
   })
 
   it('is removed', async () => {
     radios = [meshRadio({ location: PLACE })]
     await show()
-    await radioNamed('Base').press('REMOVE LOCATION')
+    await radioNamed('Base').press('CLEAR LOCATION')
     expect(requests.map(({ body }) => body)).toEqual([
       { publicKey: BASE_KEY, latitude: null, longitude: null },
     ])
-    expect(radioNamed('Base').outcome()).toBe('Removed from the radio.')
+    expect(radioNamed('Base').outcome()).toBe('Cleared from the radio.')
     expect(radioNamed('Base').values()).toEqual(['', ''])
   })
 
@@ -294,7 +291,7 @@ describe('a location', () => {
     await base.enter(latitude, longitude)
     expect(base.form.text().includes('Enter a number')).toBe(reason !== '')
     expect(base.form.text()).toContain(reason)
-    expect(base.isDisabled('SAVE TO RADIO')).toBe(true)
+    expect(base.isDisabled('SAVE LOCATION TO RADIO')).toBe(true)
     await base.save()
     expect(requests).toEqual([])
   })

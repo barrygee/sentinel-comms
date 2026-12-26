@@ -5,10 +5,10 @@ import {
   BARE_LABEL_IMAGE_ID,
   LABEL_IMAGE_ID,
   nodeImageId,
-  packetImageId,
+  OWN_LABEL_IMAGE_ID,
   putMeshImages,
 } from './meshSymbolImages'
-import { MESH_NODE_SYMBOLS, MESH_PACKET_SYMBOLS } from './meshSymbols'
+import { MESH_NODE_SYMBOLS } from './meshSymbols'
 
 /**
  * The map's images of the symbols. What matters: there is one for every role
@@ -22,21 +22,14 @@ class FakePath {
 
 function fakeContext() {
   let fillStyle = ''
-  let strokeStyle = ''
   const painted: Record<string, string> = {}
   const rectangles: Record<string, number[]> = {}
   return {
     translate: vi.fn(),
     scale: vi.fn(),
-    lineJoin: '',
-    lineWidth: 0,
     set fillStyle(colour: string) {
       fillStyle = colour
     },
-    set strokeStyle(colour: string) {
-      strokeStyle = colour
-    },
-    stroke: () => (painted.outline = strokeStyle),
     fill: ({ path }: FakePath) => Object.assign(painted, { path, fill: fillStyle }),
     fillRect: (left: number, top: number, width: number, height: number) =>
       (rectangles[fillStyle] = [left, top, width, height]),
@@ -60,30 +53,21 @@ describe('putMeshImages', () => {
     vi.unstubAllGlobals()
   })
 
-  it('draws every node role and packet kind in its own colour, and the operator’s own radios in another', () => {
+  it('draws every node role in its own colour, and the operator’s own radios in another', () => {
     const map = new FakeMeshMap()
     const palette = MESH_PALETTES.dark
     putMeshImages(map.asMap, palette)
-    expect(map.images.size).toBe(19)
+    expect(map.images.size).toBe(13)
     // A clear square of 26 px, at twice the size.
     const node = {
       width: 52,
       height: 52,
       path: MESH_NODE_SYMBOLS.sensor.path,
       fill: palette.nodes.sensor,
-      outline: 'rgba(0, 0, 0, 0.75)',
     }
     expect(map.images.get(nodeImageId('sensor'))).toEqual(node)
     expect(map.images.get(nodeImageId('repeater'))).toMatchObject({ fill: palette.nodes.repeater })
     expect(map.images.get(nodeImageId('sensor', true))).toEqual({ ...node, fill: palette.ownNode })
-    // 14 px and a 1.5 px outline each side, at twice the size.
-    expect(map.images.get(packetImageId('trace'))).toEqual({
-      width: 34,
-      height: 34,
-      path: MESH_PACKET_SYMBOLS.trace.path,
-      fill: palette.packets.trace,
-      outline: palette.outline,
-    })
     expect(map.addImage.mock.calls.every(([, , options]) => options?.pixelRatio === 2)).toBe(true)
   })
 
@@ -98,6 +82,19 @@ describe('putMeshImages', () => {
     })
     const [, , options] = map.addImage.mock.calls.find(([id]) => id === LABEL_IMAGE_ID)!
     expect(options).toEqual({ pixelRatio: 2, stretchX: [[64, 68]], content: [64, 8.2, 68, 41.8] })
+  })
+
+  it('puts dots that can be seen on the labels of a map whose own are black', () => {
+    const map = new FakeMeshMap()
+    putMeshImages(map.asMap, MESH_PALETTES.dark)
+    expect(map.images.get(OWN_LABEL_IMAGE_ID)).toEqual(map.images.get(LABEL_IMAGE_ID))
+    putMeshImages(map.asMap, MESH_PALETTES.bright)
+    const rectangles = { '#000000': [0, 0, 88, 52], '#15171d': [0, 0, 52, 52] }
+    const { path } = MESH_NODE_SYMBOLS.none
+    const label = { width: 88, height: 52, rectangles, path }
+    expect(map.images.get(LABEL_IMAGE_ID)).toEqual({ ...label, fill: '#ffffff' })
+    expect(map.images.get(OWN_LABEL_IMAGE_ID)).toEqual({ ...label, fill: '#7a5cff' })
+    expect(map.images.get(nodeImageId('none'))).toMatchObject({ fill: '#000000' })
   })
 
   it('draws the label for a node without a symbol as a pill without a well', () => {
@@ -117,7 +114,7 @@ describe('putMeshImages', () => {
     const map = new FakeMeshMap()
     putMeshImages(map.asMap, MESH_PALETTES.dark)
     putMeshImages(map.asMap, MESH_PALETTES.night)
-    expect(map.images.size).toBe(19)
+    expect(map.images.size).toBe(13)
     expect(map.images.get(nodeImageId('room'))).toMatchObject({
       fill: MESH_PALETTES.night.nodes.room,
     })

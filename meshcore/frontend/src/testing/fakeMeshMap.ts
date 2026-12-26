@@ -1,7 +1,9 @@
 import type { LayerSpecification, Map as MapLibreMap } from 'maplibre-gl'
 import { vi } from 'vitest'
 
-type LayerHandler = (event: { features?: { properties: Record<string, unknown> }[] }) => void
+type LayerHandler = (event: {
+  features?: { properties: Record<string, unknown>; geometry?: GeoJSON.Geometry }[]
+}) => void
 
 /** The parts of a MapLibre map the mesh draws on, keeping what it is given. */
 export class FakeMeshMap {
@@ -39,18 +41,28 @@ export class FakeMeshMap {
     if (this.images.has(id)) throw new Error(`Image ${id} already exists`)
     this.images.set(id, image)
   })
-  readonly on = (type: string, layerId: string, handler: LayerHandler) =>
+  // As on a real map, a handler is for one layer or, without its id, for the whole map.
+  readonly on = (type: string, ...rest: [string, LayerHandler] | [LayerHandler]) => {
+    const [layerId, handler] = rest.length === 2 ? rest : ['', rest[0]]
     this.handlers.set(`${type} ${layerId}`, handler)
-  readonly off = (type: string, layerId: string, handler: LayerHandler) => {
+  }
+  readonly off = (type: string, ...rest: [string, LayerHandler] | [LayerHandler]) => {
+    const [layerId, handler] = rest.length === 2 ? rest : ['', rest[0]]
     if (this.handlers.get(`${type} ${layerId}`) === handler) {
       this.handlers.delete(`${type} ${layerId}`)
     }
   }
 
+  readonly canvas = document.body.appendChild(document.createElement('canvas'))
+  readonly getCanvas = () => this.canvas
+  centreLongitude = 0
+  readonly getCenter = () => ({ lng: this.centreLongitude, lat: 0 })
+
   // A 400 by 300 view, where a place's coordinates are its pixels.
   readonly getContainer = () => ({ clientWidth: 400, clientHeight: 300 })
   readonly project = ([x, y]: [number, number]) => ({ x, y })
-  readonly getZoom = () => 5
+  zoom = 5
+  readonly getZoom = () => this.zoom
   readonly fitBounds = vi.fn()
   readonly easeTo = vi.fn()
   readonly isMoving = () => this.fitBounds.mock.calls.length > 0
@@ -72,8 +84,8 @@ export class FakeMeshMap {
     this.visibility.clear()
   }
 
-  /** Point at a layer's features, as MapLibre reports it. */
-  fire(type: string, layerId: string, event: Parameters<LayerHandler>[0] = {}): void {
+  /** Report an event, such as the pointer over a layer's features. */
+  fire(type: string, layerId = '', event: Parameters<LayerHandler>[0] = {}): void {
     this.handlers.get(`${type} ${layerId}`)?.(event)
   }
 

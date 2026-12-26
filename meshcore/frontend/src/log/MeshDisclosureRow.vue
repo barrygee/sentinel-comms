@@ -44,7 +44,7 @@ const bodyId = useId()
   gap: 12px;
   width: 100%;
   min-height: 44px;
-  padding: 13px 20px 13px 24px;
+  padding: var(--mesh-row-padding, 13px) 20px var(--mesh-row-padding, 13px) 24px;
   border: 0;
   background: none;
   color: var(--mesh-ink, #ffffff);

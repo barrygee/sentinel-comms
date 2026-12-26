@@ -39,9 +39,12 @@ const typeLabel = computed(() => {
 </script>
 
 <style scoped>
-/* Four lines need a little more air than a title and its second line. */
+/* Four parts, two of which can wrap, need more air than a title and its second line. */
 .mesh-packet-row {
-  --mesh-row-gap: 4px;
+  --mesh-row-gap: 10px;
+  --mesh-row-padding: 18px;
+
+  contain-intrinsic-size: auto 160px;
 }
 
 .mesh-packet-row-heading {
@@ -82,10 +85,13 @@ const typeLabel = computed(() => {
   font-weight: 600;
 }
 
+/* Quieter than the message, and open enough to follow over several lines. */
 .mesh-packet-row-path {
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 400;
-  line-height: 1.45;
+  letter-spacing: 0.04em;
+  line-height: 1.8;
+  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 
 .mesh-packet-row-counts {

@@ -2,7 +2,7 @@
   <div class="mesh-legend-section">
     <BaseAccordionSection
       v-model:expanded="expanded"
-      title="Legend"
+      title="Information"
       :body-id="bodyId"
       body-class="mesh-legend-section-body"
     >

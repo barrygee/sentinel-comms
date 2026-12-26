@@ -321,6 +321,11 @@ const DEFAULT_APRS_RETENTION_MINUTES = 5
 const DEFAULT_APRS_CHANNEL_MHZ = 144.8
 /** Fallback mesh history shown in Settings until the DB value hydrates (minutes). */
 const DEFAULT_MESH_RETENTION_MINUTES = 24 * 60
+/** Two weeks: how long the backend remembers a mesh node for, so the most to show one for. */
+export const MAX_MESH_NODES_SHOWN_MINUTES = 14 * 24 * 60
+const DEFAULT_MESH_NODES_SHOWN_MINUTES = 60
+export const isMeshNodesShownMinutes = (value: unknown): value is number =>
+  Number.isInteger(value) && Number(value) >= 1 && Number(value) <= MAX_MESH_NODES_SHOWN_MINUTES
 /** Which mesh traffic is shown: only what is heard while the page is open, or what was kept as well. */
 export type MeshTraffic = 'live' | 'retained'
 export const isMeshTraffic = (value: unknown): value is MeshTraffic =>
@@ -424,6 +429,15 @@ export const useCommsStore = defineStore('comms', () => {
     meshRetentionMinutes.value = minutes
   }
 
+  /** How long a mesh node stays on the map after it was last heard. */
+  const meshNodesShownMinutes = usePersistedRef<number>(
+    'sentinel_comms_meshNodesShownMinutes',
+    DEFAULT_MESH_NODES_SHOWN_MINUTES,
+  )
+  function setMeshNodesShownMinutes(minutes: number): void {
+    meshNodesShownMinutes.value = minutes
+  }
+
   // Kept in the browser too, so the map opens on the right traffic before the settings are read.
   const meshTraffic = usePersistedRef<MeshTraffic>('sentinel_comms_meshTraffic', 'retained')
   function setMeshTraffic(traffic: MeshTraffic): void {
@@ -511,6 +525,9 @@ export const useCommsStore = defineStore('comms', () => {
         defaultLayers.value = narrowToOneLayer(data.defaultLayers as unknown[])
       }
       if (isMeshTraffic(data?.meshTraffic)) setMeshTraffic(data.meshTraffic)
+      if (isMeshNodesShownMinutes(data?.meshNodesShownMinutes)) {
+        setMeshNodesShownMinutes(data.meshNodesShownMinutes)
+      }
       adoptMeshLabelFields(data?.meshLabelFields)
     } catch {
       /* offline / transient — keep the default */
@@ -593,6 +610,8 @@ export const useCommsStore = defineStore('comms', () => {
     setAprsReceiverPosition,
     meshRetentionMinutes,
     setMeshRetentionMinutes,
+    meshNodesShownMinutes,
+    setMeshNodesShownMinutes,
     meshTraffic,
     meshLabelFields,
     setMeshLabelFields,

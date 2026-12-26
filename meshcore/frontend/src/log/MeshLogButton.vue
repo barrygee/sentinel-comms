@@ -1,11 +1,21 @@
 <template>
-  <button type="button" class="mesh-log-button">
+  <BaseButton v-if="look === 'settings'" variant="ghost">
+    <slot />
+  </BaseButton>
+  <button v-else type="button" class="mesh-log-button">
     <slot />
   </button>
 </template>
 
 <script setup lang="ts">
-/** A small text button in the log. `aria-pressed`, `disabled` and `click` fall through to it. */
+/**
+ * A small text button in the log, or the settings page's own button on that page.
+ * `aria-pressed`, `disabled` and `click` fall through to it.
+ */
+import BaseButton from '@sentinel/ui/base/BaseButton.vue'
+import { useMeshFormLook } from '../composables/useMeshFormLook'
+
+const look = useMeshFormLook()
 </script>
 
 <style scoped>
