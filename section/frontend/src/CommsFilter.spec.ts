@@ -5,8 +5,6 @@ import { axe } from 'jest-axe'
 import CommsFilter from './CommsFilter.vue'
 import MeshLiveLog from '@sentinel/meshcore/log/MeshLiveLog.vue'
 import { useThemeStore } from '@sentinel/shell-api/stores/theme'
-import MeshScopes from '@sentinel/meshcore/radio/MeshScopes.vue'
-import { commsMeshApi } from './composables/commsMesh'
 import { useCommsStore, type AprsStation } from './stores/comms'
 import { useRepeatersStore } from './stores/repeaters'
 import { provideFakeRadio } from '@sentinel/shell-api/testing/fakeRadio'
@@ -1002,15 +1000,6 @@ describe('CommsFilter — MESH', () => {
     })
     expect(wrapper.find('.bfp-group-heading').exists()).toBe(false)
     expect(wrapper.text()).toContain('No MeshCore source is set.')
-  })
-
-  it('shows the scopes in place of the log', () => {
-    useCommsStore().selectLayer('mesh')
-    useCommsStore().setMeshPane('scopes')
-    const wrapper = mount(CommsFilter, { props: { meshStatus: null } })
-    expect(wrapper.findComponent(MeshScopes).props('api')).toBe(commsMeshApi)
-    expect(wrapper.get('h2').text()).toBe('SCOPES')
-    expect(wrapper.findComponent(MeshLiveLog).exists()).toBe(false)
   })
 
   it('draws the log’s legend for the map’s theme', async () => {

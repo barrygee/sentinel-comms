@@ -60,6 +60,7 @@ import { useDocumentEvent } from '@sentinel/ui/composables/useDocumentEvent'
 import { useMeshStatus } from '@sentinel/meshcore/composables/useMeshStatus'
 import { useMeshStore } from '@sentinel/meshcore/stores/meshStore'
 import { useMeshFeed } from '@sentinel/meshcore/composables/useMeshFeed'
+import { useMeshRadios } from '@sentinel/meshcore/composables/useMeshRadios'
 import { useMeshMapLayers } from '@sentinel/meshcore/composables/useMeshMapLayers'
 import { MESH_LAYER_IDS } from '@sentinel/meshcore/map/meshLayerIds'
 import { commsMeshApi, meshGroundFor } from './composables/commsMesh'
@@ -94,6 +95,8 @@ const settingsStore = useSettingsStore()
 const mapRef = ref<InstanceType<typeof MapLibreMap> | null>(null)
 const { ready: searchPaneReady } = useSidebarPaneTarget('search')
 
+const OWN_RADIOS_POLL_MS = 60_000
+
 // The MeshCore live map (ADR 0012): its sources' status is read while MESH is
 // the layer on show, for the no-source card and the live log.
 const meshShown = computed(() => commsStore.activeLayer === 'mesh')
@@ -109,11 +112,17 @@ watch(
   { immediate: true },
 )
 useMeshFeed(commsMeshApi, meshFeedWanted)
+// The operator's own radios are drawn apart; one just connected shows within the minute.
+const { known: meshRadios } = useMeshRadios(commsMeshApi, meshFeedWanted, OWN_RADIOS_POLL_MS)
+const ownMeshKeys = computed(
+  () => new Set(meshRadios.value?.radios.map(({ publicKey }) => publicKey)),
+)
 const meshGround = computed(() => meshGroundFor(themeStore.mapTheme))
 const meshMapLayers = useMeshMapLayers({
   visible: meshShown,
   ground: meshGround,
   labelFields: toRef(commsStore, 'meshLabelFields'),
+  ownKeys: ownMeshKeys,
   labelFonts: { latin: 'Barlow Condensed Medium', other: 'Noto Sans Regular' },
   coveredEdges: commsMapCoveredEdges,
 })

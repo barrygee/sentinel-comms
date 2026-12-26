@@ -13,8 +13,7 @@ import { useMeshPacketLog } from './useMeshPacketLog'
 
 /**
  * What keeps the log filled. What matters: it reads again whenever something
- * may have been missed, only the newest read counts, and it never leaves the
- * map paused behind it.
+ * may have been missed, and only the newest read counts.
  */
 
 const page = (...hashes: string[]): MeshPacketPage => ({
@@ -84,7 +83,7 @@ describe('useMeshPacketLog', () => {
     expect(runLog({ state: 'reconnecting' }).listPackets).toHaveBeenCalledOnce()
   })
 
-  it('reads again for new filters and windows', async () => {
+  it('reads again for new filters', async () => {
     const { listPackets, log } = runLog()
     log.filterByNode('sender', 'alice')
     await nextTick()
@@ -92,9 +91,7 @@ describe('useMeshPacketLog', () => {
     log.toggleKind('trace')
     await nextTick()
     expect(listPackets.mock.lastCall![0]).toMatchObject({ types: ['trace'] })
-    log.setWindow(6)
-    await nextTick()
-    expect(listPackets).toHaveBeenCalledTimes(4)
+    expect(listPackets).toHaveBeenCalledTimes(3)
   })
 
   it('takes only the newest read, whichever ends last', async () => {
@@ -153,13 +150,11 @@ describe('useMeshPacketLog', () => {
     expect(hashesOf(log)).toEqual(['read'])
   })
 
-  it('stops listening and resumes the map when it goes', async () => {
+  it('stops listening when it goes', async () => {
     const { mesh, log, scope } = runLog()
-    log.pause()
     scope.stop()
     await flushPromises()
     mesh.receivePacket(meshPacket('late', { receivedAt: Date.now() }))
-    expect(log.isPaused).toBe(false)
     expect(hashesOf(log)).toEqual([])
   })
 })

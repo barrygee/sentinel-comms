@@ -38,6 +38,7 @@ class KnownRadios:
                     latitude=latitude,
                     longitude=longitude,
                     shares_location=radio.shares_location,
+                    default_scope=radio.default_scope,
                     last_connected_ms=connected_at_ms,
                 )
             )

@@ -10,11 +10,14 @@ same database as COMMS's own. The router is mounted under
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from contextvars import ContextVar
 from typing import Any
 
 from backend.database import AsyncSessionLocal, engine
 from backend.platform.bus import bus
+from backend.platform.settings_client import write_setting
 from backend.utils import domain_settings_map
 from pydantic import ValidationError
 from sentinel_meshcore.api.router import create_meshcore_router
@@ -29,6 +32,13 @@ _SETTING_FIELDS: dict[str, str] = {
     "meshBrokers": "brokers",
     "meshChannelKeys": "channelKeys",
     "meshRetentionMinutes": "retentionMinutes",
+}
+
+# The COMMS settings that mirror the choices kept in the mesh tables, and the part of the document each holds.
+_MIRRORED_FIELDS: dict[str, str] = {
+    "meshScopes": "scopes",
+    "meshChannelScopes": "channelScopes",
+    "meshRadios": "radios",
 }
 
 container = MeshcoreContainer(engine)
@@ -67,7 +77,72 @@ async def reload_settings() -> None:
     await container.forget_removed_sources()
 
 
+# What each mirrored setting was last given or taken from, so that saving one isn't taken for an edit of it.
+_mirrored: dict[str, Any] = {}
+_mirroring = asyncio.Lock()
+# True in the task that is saving them: each write announces itself to this very module.
+_is_saving: ContextVar[bool] = ContextVar("comms_mesh_is_saving", default=False)
+
+
+async def save_choices() -> None:
+    """Write the scopes and the radios' own settings to the ``comms.mesh*`` settings, where they changed."""
+    async with _mirroring, AsyncSessionLocal() as db:
+        saving = _is_saving.set(True)
+        try:
+            document = await container.operator_settings.document()
+            for setting_key, field_name in _MIRRORED_FIELDS.items():
+                value = document[field_name]
+                previous = _mirrored.get(setting_key)
+                if previous == value:
+                    continue
+                # First, as writing it announces it.
+                _mirrored[setting_key] = value
+                try:
+                    await write_setting(db, "comms", setting_key, value)
+                except Exception:
+                    _mirrored[setting_key] = previous
+                    raise
+        finally:
+            _is_saving.reset(saving)
+
+
+async def take_edited_choices() -> None:
+    """Carry out what was edited in the settings, by hand in the config file or by an upload of one.
+
+    A setting that is null was never written, so what the mesh tables hold is saved to it instead.
+    """
+    async with AsyncSessionLocal() as db:
+        settings_map = await domain_settings_map("comms", db)
+    edited: dict[str, Any] = {}
+    for setting_key, field_name in _MIRRORED_FIELDS.items():
+        value = settings_map.get(f"comms.{setting_key}")
+        if value is not None and value != _mirrored.get(setting_key):
+            edited[field_name] = value
+        _mirrored[setting_key] = value
+    if edited:
+        await container.operator_settings.apply(edited)
+    elif None not in (settings_map.get(f"comms.{setting_key}") for setting_key in _MIRRORED_FIELDS):
+        return
+    await save_choices()
+
+
+async def _save_choices_safely() -> None:
+    """A choice is made and in use even when the settings can't be written just now."""
+    try:
+        await save_choices()
+    except Exception:
+        logger.warning("COMMS: could not save the MeshCore choices to the settings", exc_info=True)
+
+
+container.operator_settings.on_change = _save_choices_safely
+
+
 async def _on_settings_changed(payload: dict) -> None:
+    if set(_MIRRORED_FIELDS) & set(payload.get("keys", ())) and not _is_saving.get():
+        try:
+            await take_edited_choices()
+        except Exception:
+            logger.warning("COMMS: could not carry out the edited MeshCore choices", exc_info=True)
     if {"enabled", *_SETTING_FIELDS} & set(payload.get("keys", ())):
         try:
             await reload_settings()

@@ -3,6 +3,7 @@
     <BaseTextField
       ref="nameField"
       v-model="name"
+      class="mesh-new-scope-name"
       label="New scope"
       placeholder="e.g. northeast"
       maxlength="31"
@@ -38,7 +39,7 @@ const nameField = ref<{ focus: () => void } | null>(null)
 
 async function submit(): Promise<void> {
   if (props.isSaving || name.value.trim() === '') return
-  if (await props.add(name.value)) name.value = ''
+  if (await props.add(name.value.trim().toLowerCase())) name.value = ''
 }
 
 defineExpose({ focus: () => nameField.value?.focus() })
@@ -48,6 +49,11 @@ defineExpose({ focus: () => nameField.value?.focus() })
 .mesh-new-scope {
   display: grid;
   gap: 12px;
+}
+
+/* It is saved in lower case, so it is shown so while it is typed. */
+.mesh-new-scope-name :deep(input:not(:placeholder-shown)) {
+  text-transform: lowercase;
 }
 
 .mesh-new-scope-actions {

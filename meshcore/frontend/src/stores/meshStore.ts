@@ -49,7 +49,7 @@ export const useMeshStore = defineStore('mesh', () => {
     return retainedShown.value ? windowStart : Math.max(windowStart, openedAt)
   }
 
-  /** Whether the links between nodes are drawn. */
+  /** Whether the links between nodes are drawn, when retained traffic is shown. */
   const linksShown = ref(true)
   /** Whether hops that are only a best guess, or still to come, are drawn. */
   const uncertainHopsShown = ref(true)

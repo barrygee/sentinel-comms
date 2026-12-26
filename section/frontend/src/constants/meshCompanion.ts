@@ -3,6 +3,7 @@
  * defaults and checks. The client-side twin of `backend/platform/mesh_companion.py`,
  * so a mistake is explained beside its field before anything is saved.
  */
+import type { MeshRadio } from '@sentinel/meshcore/api/meshTypes'
 import { MESH_HOST_PATTERN } from './meshBrokers'
 
 /** How the radio is reached: Bluetooth, a USB serial device, or a network address. */
@@ -109,4 +110,19 @@ export function meshCompanionErrors(companion: MeshCompanion, pin: string): Mesh
     }
   }
   return errors
+}
+
+/**
+ * Which of the radios known (the latest first) the companion is: the connected one, or else the
+ * last to have connected the same way, and over Bluetooth under the same name.
+ */
+export function knownCompanionRadio(
+  companion: MeshCompanion,
+  radios: readonly MeshRadio[],
+): MeshRadio | null {
+  const isCompanion = ({ transport, name }: MeshRadio): boolean =>
+    transport === companion.transport &&
+    // The firmware puts "MeshCore-" before the radio's name.
+    (transport !== 'ble' || (name !== '' && companion.bleName.endsWith(name)))
+  return radios.find(({ connected }) => connected) ?? radios.find(isCompanion) ?? null
 }

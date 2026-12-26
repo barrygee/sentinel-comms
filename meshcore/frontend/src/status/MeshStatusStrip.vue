@@ -36,8 +36,8 @@ const STREAM_LABELS: Record<MeshStreamState, string> = {
 }
 const streamLabel = computed(() => {
   if (!store.streamState) return ''
-  // The log that paused or filtered the map may be out of sight, so say so here.
-  const label = log.isPaused ? 'Paused' : STREAM_LABELS[store.streamState]
+  // The log that filtered the map may be out of sight, so say so here.
+  const label = STREAM_LABELS[store.streamState]
   return log.activeFilterCount > 0 ? `${label}, filtered` : label
 })
 

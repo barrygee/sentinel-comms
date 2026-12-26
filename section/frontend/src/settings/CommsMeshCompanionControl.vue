@@ -22,10 +22,19 @@
           @change="update"
           @pin="setPin"
           @cancel="revert"
-        />
+        >
+          <MeshRadioLocationSection :radio="companionRadio" :known="known" @changed="readRadios" />
+        </MeshCompanionForm>
       </MeshSourceRow>
       <p v-else-if="saved" class="sdr-devices-note">Radio removed — APPLY TO SAVE</p>
       <p v-else class="sdr-devices-empty">No companion radio yet.</p>
+      <MeshPastRadioRow
+        v-for="radio in pastRadios"
+        :key="radio.publicKey"
+        :radio="radio"
+        :known="known!"
+        @changed="readRadios"
+      />
     </div>
     <p v-if="saveError" class="mesh-companion-save-error" role="alert">{{ saveError }}</p>
     <BaseButton v-if="!companion" variant="ghost" class="sdr-devices-add-btn" @click="add"
@@ -38,18 +47,22 @@
 /**
  * Settings › COMMS › MESH › Companion Radio — the operator's own MeshCore radio,
  * over Bluetooth, USB or the network, with its connection's state. There is at
- * most one. Every change waits for APPLY CHANGES (`useMeshCompanionEdits`).
+ * most one in use. Every change waits for APPLY CHANGES (`useMeshCompanionEdits`), but for the
+ * radio's location, which the radio keeps itself. Radios used before are listed with theirs.
  */
 import { computed } from 'vue'
 import BaseButton from '@sentinel/ui/base/BaseButton.vue'
 import { useSettingsStore } from '@sentinel/shell-api/stores/settings'
+import { useMeshRadios } from '@sentinel/meshcore/composables/useMeshRadios'
 import { useMeshStatus } from '@sentinel/meshcore/composables/useMeshStatus'
 import { COMPANION_SOURCE_ID } from '@sentinel/meshcore/api/meshTypes'
 import MeshCompanionForm from './MeshCompanionForm.vue'
+import MeshPastRadioRow from './MeshPastRadioRow.vue'
+import MeshRadioLocationSection from './MeshRadioLocationSection.vue'
 import MeshSourceRow from './MeshSourceRow.vue'
 import { commsMeshApi } from '../composables/commsMesh'
 import { useMeshCompanionEdits } from '../composables/useMeshCompanionEdits'
-import { meshCompanionPlace } from '../constants/meshCompanion'
+import { knownCompanionRadio, meshCompanionPlace } from '../constants/meshCompanion'
 import { MESH_SETTINGS_STATUS_POLL_MS } from '../constants/meshSettings'
 import '@sentinel/shell-api/settings/styles/deviceList.css'
 
@@ -82,6 +95,19 @@ const {
   stage: (apply) => emit('stage', apply),
   savePin: commsMeshApi.saveRadioPin,
 })
+
+const { known, read: readRadios } = useMeshRadios(
+  commsMeshApi,
+  computed(() => settingsStore.open),
+  MESH_SETTINGS_STATUS_POLL_MS,
+)
+/** The known radio that the saved companion is, as far as can be told while it is away. */
+const companionRadio = computed(() =>
+  saved.value ? knownCompanionRadio(saved.value, known.value?.radios ?? []) : null,
+)
+const pastRadios = computed(() =>
+  (known.value?.radios ?? []).filter((radio) => radio !== companionRadio.value),
+)
 </script>
 
 <style scoped>

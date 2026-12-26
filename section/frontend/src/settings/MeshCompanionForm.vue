@@ -107,6 +107,8 @@
         @update:model-value="change({ enabled: $event === 'on' })"
       />
     </BaseFormField>
+    <!-- What the radio keeps itself, saved on its own. -->
+    <slot />
     <div class="sdr-devices-form-actions">
       <BaseButton type="button" variant="ghost" class="sdr-devices-btn" @click="emit('cancel')">
         CANCEL
@@ -148,6 +150,7 @@ const STATUS_OPTIONS = [
   { value: 'off', label: 'DISABLED' },
 ] as const
 
+defineSlots<{ default?: () => unknown }>()
 const props = defineProps<{
   companion: MeshCompanion
   /** The radio as saved, or null for a new one. */

@@ -28,7 +28,7 @@ function mountList(nodes = NODES) {
   const mesh = useMeshStore()
   mesh.setNodes(nodes)
   mesh.now = HEARD_AT
-  const list = mount(MeshNodeList, { props: { searchText: '' } })
+  const list = mount(MeshNodeList, { props: { searchText: '', ground: 'dark' } })
   const headers = () => list.findAll('.mesh-disclosure-row-header')
   const button = (name: string) => list.findAll('button').find((found) => found.text() === name)
   return {
@@ -52,6 +52,16 @@ describe('MeshNodeList', () => {
     expect(headers()[1]!.text()).toContain('Repeater · active just now')
   })
 
+  it('shows each node’s dot in the colour it has on the map', async () => {
+    const { list } = mountList()
+    const colours = () =>
+      list.findAll('.mesh-symbol-icon').map((icon) => (icon.element as SVGElement).style.color)
+    // Alice, a companion, then Hilltop, a repeater.
+    expect(colours()).toEqual(['rgb(0, 170, 255)', 'rgb(200, 255, 0)'])
+    await list.setProps({ ground: 'night' })
+    expect(colours()).toEqual(['rgb(168, 168, 168)', 'rgb(168, 168, 168)'])
+  })
+
   it('finds nodes, and says when there are none', async () => {
     const { list, names } = mountList()
     const status = () => list.get('[role="status"]').text()
@@ -64,6 +74,15 @@ describe('MeshNodeList', () => {
     useMeshStore().setNodes([])
     await list.vm.$nextTick()
     expect(status()).toBe('No nodes heard yet.')
+  })
+
+  it('finds a node without a name by the start of its key', async () => {
+    const { list, names } = mountList([
+      meshNode('ab12', { name: null }),
+      meshNode('cd34', { name: null }),
+    ])
+    await list.setProps({ searchText: 'AB' })
+    expect(names()).toEqual(['ab12'])
   })
 
   it('opens one node at a time, with what is known of it', async () => {

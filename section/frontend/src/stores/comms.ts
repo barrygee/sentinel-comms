@@ -275,9 +275,6 @@ export function isCommsLayer(value: unknown): value is CommsLayer {
   return (COMMS_LAYERS as readonly unknown[]).includes(value)
 }
 
-/** The MESH layer's panes: its live log, and the scopes for its channels. */
-export type MeshPane = 'traffic' | 'scopes'
-
 const LS_APRS_LABEL_FIELDS_KEY = 'aprsLabelFields_v1'
 
 /** Icon + callsign only, matching what the map showed before the fields were
@@ -413,12 +410,6 @@ export const useCommsStore = defineStore('comms', () => {
   const aprsTypesExpanded = ref(true)
   function setAprsTypesExpanded(expanded: boolean): void {
     aprsTypesExpanded.value = expanded
-  }
-
-  /** What the MESH pane shows. Not persisted: a visit starts on the traffic. */
-  const meshPane = ref<MeshPane>('traffic')
-  function setMeshPane(pane: MeshPane): void {
-    meshPane.value = pane
   }
 
   const aprsLayerVisible = ref(false)
@@ -624,8 +615,6 @@ export const useCommsStore = defineStore('comms', () => {
     setAprsLayerVisible,
     repeatersLayerVisible,
     setRepeatersLayerVisible,
-    meshPane,
-    setMeshPane,
     meshLayerVisible,
     setMeshLayerVisible,
     activeLayer,

@@ -39,6 +39,8 @@ class ReportedRadio:
     location: tuple[float, float] | None
     # Whether it tells others its location when it announces itself.
     shares_location: bool
+    # The scope it falls back on, as in ReadyRadio.
+    default_scope: str | None = None
 
 
 class RadioListener(Protocol):
@@ -51,7 +53,7 @@ class RadioListener(Protocol):
         """Take the nodes it knows."""
 
     async def learn_radio(self, radio: ReportedRadio) -> None:
-        """Take what the radio is, on connecting and when its location changes."""
+        """Take what the radio is, on connecting and when its location or default scope changes."""
 
     def learn_channels(self, channels: Sequence[ChannelKey]) -> None:
         """Take the channels it can read, in place of any it gave before."""

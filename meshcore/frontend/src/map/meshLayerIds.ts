@@ -7,9 +7,10 @@ export const MESH_LAYER = {
   // Labels without a symbol go over the nodes, to cover the one each stands for.
   bareNodeNames: 'mesh-bare-node-names',
   hoveredBareNodeName: 'mesh-hovered-bare-node-name',
+  trailGlow: 'mesh-packet-trail-glow',
   trails: 'mesh-packet-trails',
   uncertainTrails: 'mesh-packet-uncertain-trails',
-  marks: 'mesh-packet-marks',
+  pulses: 'mesh-packet-pulses',
   packets: 'mesh-packets',
 } as const
 

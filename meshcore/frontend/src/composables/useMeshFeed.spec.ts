@@ -100,12 +100,20 @@ describe('useMeshFeed', () => {
     expect(api.listPackets).toHaveBeenCalledTimes(2)
   })
 
-  it('reads only the links since opening when kept traffic is hidden, at once', async () => {
+  it('reads no links while kept traffic is hidden, and reads them once it is shown', async () => {
     const { api, active, store } = runFeed()
     store.retainedShown = false
     await nextTick()
-    expect(api.listLinks).toHaveBeenCalledExactlyOnceWith({ since: HEARD_AT })
+    handlers.onConnected()
+    expect(api.listNodes).toHaveBeenCalledOnce()
+    expect(api.listLinks).not.toHaveBeenCalled()
+    store.retainedShown = true
+    await nextTick()
+    expect(api.listLinks).toHaveBeenCalledExactlyOnceWith({
+      since: HEARD_AT - MESH_ACTIVE_WINDOW_MS,
+    })
     active.value = false
+    store.retainedShown = false
     await nextTick()
     store.retainedShown = true
     await nextTick()

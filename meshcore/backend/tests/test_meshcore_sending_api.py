@@ -436,10 +436,8 @@ class TestScopes:
         for name in ("Wales", " #northeast ", "northeast", "Northeast"):
             assert (await add_scope(client, name)).status_code == 204
         names, _ = await scopes_shown(client)
-        # Capitals count, so these are two regions; they don't put one after "Wales".
-        assert set(names) == {"northeast", "Northeast", "Wales"}
-        assert len(names) == 3
-        assert names[-1] == "Wales"
+        # In lower case however they were typed, so "Northeast" is no scope of its own.
+        assert names == ["northeast", "wales"]
 
     @pytest.mark.parametrize("name", ["#", " ", "north east", "a/b", "é" * 15 + "a"])
     async def test_a_name_no_region_can_have_is_refused(self, client, name):
@@ -513,7 +511,7 @@ class TestDefaultScope:
     async def test_is_shown_and_given_to_the_radio(self, client, connection):
         connection.radio = dataclasses.replace(RADIO, default_scope="kent")
         assert (await client.get("/sending")).json()["radio"]["defaultScope"] == "kent"
-        for scope in (" #wales ", "", "é" * 14 + "a"):
+        for scope in (" #Wales ", "", "é" * 14 + "a"):
             assert (await self.set_default(client, scope)).status_code == 204
         assert connection.default_scopes == ["wales", "", "é" * 14 + "a"]
 

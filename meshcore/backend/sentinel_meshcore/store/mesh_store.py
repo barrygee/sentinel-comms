@@ -7,7 +7,7 @@ import json
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import Connection, delete, func, inspect, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from sentinel_meshcore.config import COMPANION_SOURCE_ID
@@ -76,6 +76,19 @@ def _packet_ends(payload: Payload) -> tuple[str | None, str | None]:
             return None, None
 
 
+# Columns added to a table after its first release: create_all leaves a table that exists alone.
+_ADDED_COLUMNS = (
+    ("mesh_radios", "default_scope", "VARCHAR"),
+    ("mesh_channel_scopes", "channel_name", "VARCHAR NOT NULL DEFAULT ''"),
+)
+
+
+def _add_missing_columns(connection: Connection) -> None:
+    for table, column, definition in _ADDED_COLUMNS:
+        if column not in {present["name"] for present in inspect(connection).get_columns(table)}:
+            connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
 class MeshStore:
     """The live map's memory, in whatever database its host hands it."""
 
@@ -89,6 +102,7 @@ class MeshStore:
         """Create the tables that don't exist yet."""
         async with self._engine.begin() as connection:
             await connection.run_sync(MeshBase.metadata.create_all)
+            await connection.run_sync(_add_missing_columns)
             # Handed to the radio when this last stopped, so nobody knows what became of them.
             await connection.execute(update(MeshMessage).where(MeshMessage.status == "queued").values(status="unknown"))
 

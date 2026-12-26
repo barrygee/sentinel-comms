@@ -1,6 +1,10 @@
 <template>
   <div class="mesh-legend">
-    <MeshLegendGroup heading="Nodes" :entries="nodeEntries" :ground-colour="palette.ground" />
+    <MeshLegendGroup
+      heading="Nodes"
+      :entries="nodeEntries"
+      :ground-colour="MESH_LABEL.wellBackground"
+    />
     <MeshLegendGroup heading="Packets" :entries="packetEntries" :ground-colour="palette.ground" />
     <p class="mesh-legend-note">
       A solid trail is a hop the packet made. A dashed one is a best guess, or a hop still to come.
@@ -12,6 +16,8 @@
 <script setup lang="ts">
 /** What the symbols on the map stand for, in the colours the map draws them in. */
 import { computed } from 'vue'
+import type { MeshNodeRole } from '../api/meshTypes'
+import { MESH_LABEL } from '../map/meshLabel'
 import { MESH_PALETTES, type MeshGround } from '../map/meshPalette'
 import { MESH_NODE_SYMBOLS, MESH_PACKET_SYMBOLS, type MeshPacketKind } from '../map/meshSymbols'
 import MeshLegendGroup, { type MeshLegendEntry } from './MeshLegendGroup.vue'
@@ -23,9 +29,13 @@ const props = defineProps<{
 
 const palette = computed(() => MESH_PALETTES[props.ground])
 
-const nodeEntries = computed<MeshLegendEntry[]>(() =>
-  Object.values(MESH_NODE_SYMBOLS).map((symbol) => ({ ...symbol, colour: palette.value.node })),
-)
+const nodeEntries = computed<MeshLegendEntry[]>(() => [
+  ...(Object.keys(MESH_NODE_SYMBOLS) as MeshNodeRole[]).map((role) => ({
+    ...MESH_NODE_SYMBOLS[role],
+    colour: palette.value.nodes[role],
+  })),
+  { ...MESH_NODE_SYMBOLS.companion, label: 'Your radio', colour: palette.value.ownNode },
+])
 const packetEntries = computed<MeshLegendEntry[]>(() =>
   Object.entries(MESH_PACKET_SYMBOLS).map(([kind, symbol]) => ({
     ...symbol,

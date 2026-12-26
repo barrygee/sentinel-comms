@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from sentinel_meshcore.config import BrokerConfig, CompanionConfig, MeshcoreConfig, SourceConfig
 from sentinel_meshcore.live.broadcaster import LiveBroadcaster
 from sentinel_meshcore.observation import PacketObservation
+from sentinel_meshcore.operator_settings import OperatorSettings
 from sentinel_meshcore.packet.channels import ChannelKey, ChannelKeyring, split_sender
 from sentinel_meshcore.packet.decoder import decode_packet
 from sentinel_meshcore.packet.reader import MalformedPacketError
@@ -38,6 +39,7 @@ from sentinel_meshcore.status import SourceStatus
 from sentinel_meshcore.store.known_radios import KnownRadios
 from sentinel_meshcore.store.mesh_reader import MeshReader
 from sentinel_meshcore.store.mesh_store import MeshStore, ReadableMessage, RecordedPacket
+from sentinel_meshcore.store.radio_changes import RadioChanges
 from sentinel_meshcore.store.source_passwords import SourcePasswords
 from sentinel_meshcore.store.tables import MeshNode
 from sentinel_meshcore.topology.directory import KnownNode, NodeDirectory
@@ -83,15 +85,23 @@ class MeshcoreContainer:
         self._passwords = SourcePasswords(engine)
         self._known_radios = KnownRadios(engine)
         self._sources = SourceSupervisor(self._wanted_sources, self._make_source)
+        self._scopes = ChannelScopes(engine)
+        radio_changes = RadioChanges(engine)
+        # The scopes and the radios' own settings, for a host that keeps them with its settings.
+        self.operator_settings = OperatorSettings(
+            self._scopes, self._known_radios, radio_changes, self._companion_source
+        )
         # Sends the operator's messages, and holds the login that needs.
         self.sender = MessageSender(
             SendingLogin(engine),
-            ChannelScopes(engine),
+            self._scopes,
             self._known_radios,
+            radio_changes,
             self._store,
             self.reader,
             self._companion_source,
             self._channel_label,
+            self.operator_settings.notify,
         )
         self._listening = True
         self._prune_task: asyncio.Task[None] | None = None
@@ -184,6 +194,7 @@ class MeshcoreContainer:
         """Stop listening and the background work, and end the live streams."""
         self.live.end_all()
         await self._sources.stop()
+        await self.operator_settings.stop()
         if self._prune_task is None:
             return
         self._prune_task.cancel()
@@ -223,6 +234,10 @@ class MeshcoreContainer:
     async def learn_radio(self, radio: ReportedRadio) -> None:
         """Remember the companion radio, for when it is away."""
         await self._known_radios.record(radio, int(time.time() * 1000))
+        await self._scopes.name_channels(
+            [ChannelKey(self._channel_label(channel), channel.key) for channel in self._radio_channels]
+        )
+        self.operator_settings.give_waiting_changes()
 
     def learn_channels(self, channels: Sequence[ChannelKey]) -> None:
         """Read the companion radio's channels too, until another radio is configured."""

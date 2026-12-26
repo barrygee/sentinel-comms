@@ -10,8 +10,8 @@ import CommsAprsKissServerControl from './settings/CommsAprsKissServerControl.vu
 import CommsAprsRetentionControl from './settings/CommsAprsRetentionControl.vue'
 import CommsMeshBrokersControl from './settings/CommsMeshBrokersControl.vue'
 import CommsMeshCompanionControl from './settings/CommsMeshCompanionControl.vue'
-import CommsMeshRadioLocationsControl from './settings/CommsMeshRadioLocationsControl.vue'
 import CommsMeshRetentionControl from './settings/CommsMeshRetentionControl.vue'
+import CommsMeshScopesControl from './settings/CommsMeshScopesControl.vue'
 import CommsMeshSendingControl from './settings/CommsMeshSendingControl.vue'
 import CommsMeshTrafficControl from './settings/CommsMeshTrafficControl.vue'
 import CommsRepeatersUpdateControl from './settings/CommsRepeatersUpdateControl.vue'
@@ -20,8 +20,8 @@ import RepeaterLabelFieldsControl from './settings/RepeaterLabelFieldsControl.vu
 
 /**
  * COMMS's Settings section (F3), a page for each of its layers in the FILTER rail's order.
- * MESH has a box each for the companion radio, transmitting and the MQTT brokers, then one for
- * what is shown and kept. APRS holds its own data sources (the SDR and its channel, or a KISS
+ * MESH has a box each for the companion radio, transmitting, the channels' scopes and the MQTT
+ * brokers, then one for what is shown and kept. APRS holds its own data sources (the SDR and its channel, or a KISS
  * TNC) beside its labels and retention. REPEATERS has its labels, the one-off list download and
  * the directory file.
  */
@@ -34,25 +34,13 @@ export function registerCommsSettings(): void {
       sectionLabel: 'COMMS',
       id: 'comms-mesh-companion',
       label: 'Companion Radio',
-      desc: 'Your own MeshCore radio, over Bluetooth, USB or your network. Sentinel shows what it hears, and sends only the messages you write',
+      desc: 'Your own MeshCore radio, over Bluetooth, USB or your network. Sentinel shows what it hears, and sends only the messages you write. Each radio’s location is in its own settings',
       searchTerms:
-        'mesh meshcore companion radio bluetooth ble usb serial heltec lora pin pair t096 node',
+        'mesh meshcore companion radio bluetooth ble usb serial heltec lora pin pair t096 node location position latitude longitude coordinates place gps',
       control: { component: CommsMeshCompanionControl, emits: ['stage'], layout: 'full' },
       page: 'MESH',
       // Its box is headed with the same words.
       hideLabel: true,
-      groupLabel: 'COMPANION RADIO',
-    },
-    {
-      section: 'comms',
-      sectionLabel: 'COMMS',
-      id: 'comms-mesh-radio-locations',
-      label: 'Radio Locations',
-      desc: 'Where each of your mesh radios is, in degrees (south and west are negative). The radio keeps its own, so it can be changed only while that radio is connected',
-      searchTerms:
-        'mesh meshcore radio location position latitude longitude coordinates companion place map gps',
-      control: { component: CommsMeshRadioLocationsControl, layout: 'full' },
-      page: 'MESH',
       groupLabel: 'COMPANION RADIO',
     },
     {
@@ -68,6 +56,20 @@ export function registerCommsSettings(): void {
       // Its box is headed with the same words.
       hideLabel: true,
       groupLabel: 'TRANSMIT',
+    },
+    {
+      section: 'comms',
+      sectionLabel: 'COMMS',
+      id: 'comms-mesh-scopes',
+      label: 'Channels & Scopes',
+      desc: 'Which repeaters pass on each channel’s messages. Changes are saved at once',
+      searchTerms:
+        'mesh meshcore channel scope region repeater flood public default radio transmit companion',
+      control: { component: CommsMeshScopesControl, layout: 'full' },
+      page: 'MESH',
+      // Its box is headed with the same words.
+      hideLabel: true,
+      groupLabel: 'CHANNELS & SCOPES',
     },
     {
       section: 'comms',

@@ -27,6 +27,9 @@ function propertiesOf(node: MeshNode): GeoJSON.GeoJsonProperties {
   return map.featuresOf(MESH_LAYER.nodes)[0]!.properties
 }
 
+/** The filter that names these nodes, whatever the zoom. */
+const naming = (...publicKeys: string[]) => ['in', ['get', 'publicKey'], ['literal', publicKeys]]
+
 const pointAt = (map: FakeMeshMap, publicKey: string) =>
   map.fire('mousemove', MESH_LAYER.nodes, { features: [{ properties: { publicKey } }] })
 
@@ -65,6 +68,20 @@ describe('MeshNodesLayer', () => {
       image: 'mesh-node-companion',
       order: 0,
     })
+  })
+
+  it('draws the operator’s own nodes apart, above the rest', () => {
+    const { map, layer } = drawnLayer()
+    layer.setNodes([meshNode('a'), meshNode('b')], HEARD_AT, HEARD_AT, new Set(['b']))
+    expect(map.featuresOf(MESH_LAYER.nodes).map(({ properties }) => properties)).toMatchObject([
+      { image: 'mesh-node-repeater', order: 1 },
+      { image: 'mesh-own-node-repeater', order: 2 },
+    ])
+  })
+
+  it('draws the dots at one size however far out', () => {
+    const { map } = drawnLayer()
+    expect(map.layers.get(MESH_LAYER.nodes)!.layout).not.toHaveProperty('icon-size')
   })
 
   it.each([
@@ -182,11 +199,10 @@ describe('MeshNodesLayer', () => {
       })
       expect(label.paint).toMatchObject({ 'icon-opacity': 1, 'text-opacity': ['get', 'opacity'] })
       pointAt(map, 'a')
-      expect(map.setFilter).toHaveBeenCalledExactlyOnceWith(MESH_LAYER.hoveredBareNodeName, [
-        '==',
-        ['get', 'publicKey'],
-        'a',
-      ])
+      expect(map.setFilter).toHaveBeenCalledExactlyOnceWith(
+        MESH_LAYER.hoveredBareNodeName,
+        naming('a'),
+      )
     })
 
     it('leaves nothing of the old labels behind when it changes', () => {
@@ -214,11 +230,47 @@ describe('MeshNodesLayer', () => {
     const { map } = drawnLayer()
     pointAt(map, 'a')
     pointAt(map, 'a')
-    expect(map.setFilter.mock.calls).toEqual([
-      [MESH_LAYER.hoveredNodeName, ['==', ['get', 'publicKey'], 'a']],
-    ])
+    expect(map.setFilter.mock.calls).toEqual([[MESH_LAYER.hoveredNodeName, naming('a')]])
     map.fire('mouseleave', MESH_LAYER.nodes)
-    expect(map.filters.get(MESH_LAYER.hoveredNodeName)).toEqual(['==', ['get', 'publicKey'], ''])
+    expect(map.filters.get(MESH_LAYER.hoveredNodeName)).toEqual(naming())
+  })
+
+  it('names the nodes on an active path too, until the path has gone', () => {
+    const { map, layer } = drawnLayer()
+    const named = () => map.filters.get(MESH_LAYER.hoveredNodeName)
+    layer.nameActive(new Set(['a', 'b']))
+    expect(named()).toEqual(naming('a', 'b'))
+    pointAt(map, 'c')
+    expect(named()).toEqual(naming('a', 'b', 'c'))
+    layer.nameActive(new Set())
+    expect(named()).toEqual(naming('c'))
+  })
+
+  it('names an active path’s nodes far out, a row apart where two would share a place', () => {
+    const { map } = drawnLayer()
+    const label = map.layers.get(MESH_LAYER.hoveredNodeName)!
+    expect(label.minzoom).toBeUndefined()
+    const layout = label.layout as Record<string, unknown>
+    expect(layout).toMatchObject({ 'text-allow-overlap': true, 'icon-allow-overlap': true })
+    const places = layout['text-variable-anchor-offset'] as [
+      string,
+      [number, number],
+      string,
+      [number, number],
+      string,
+      [number, number],
+    ]
+    const [first, usual, second, above, third, below] = places
+    expect([first, second, third]).toEqual(['left', 'bottom-left', 'top-left'])
+    expect(usual).toEqual(layout['text-offset'])
+    // MapLibre sets text anchored by its bottom half a line (8.4 px) and 7/24 of a text size (28 px)
+    // above the place given, less its 2 px margin; below is the same the other way up.
+    const rowPx = (offset: [number, number]) =>
+      Math.abs(offset[1] - usual[1]) * 28 + 8.4 + 2 - 28 * (7 / 24)
+    expect(rowPx(above)).toBeCloseTo(26 + 4)
+    expect(rowPx(below)).toBeCloseTo(26 + 4)
+    expect(above[1]).toBeLessThan(usual[1])
+    expect(below[1]).toBeGreaterThan(usual[1])
   })
 
   it('names none when the pointer is over no node', () => {
@@ -235,7 +287,7 @@ describe('MeshNodesLayer', () => {
     expect(map.setFilter).not.toHaveBeenCalled()
     layer.draw(MESH_PALETTES.bright)
     expect(map.layers.get(MESH_LAYER.hoveredNodeName)).toMatchObject({
-      filter: ['==', ['get', 'publicKey'], 'a'],
+      filter: naming('a'),
     })
   })
 

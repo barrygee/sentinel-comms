@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { MeshPacketType } from '../api/meshTypes'
 import { MESH_LAYER, MESH_LAYER_IDS } from './meshLayerIds'
+import { MESH_LABEL } from './meshLabel'
 import { MESH_PALETTES, type MeshGround } from './meshPalette'
 import { meshHearing, routeStop, travelled } from '../testing/meshFixtures'
-import { nodePosition, routePlaces } from './meshPositions'
+import { nodePosition, nodesAt, routePlaces } from './meshPositions'
 import {
   MESH_NODE_SYMBOLS,
   MESH_PACKET_SYMBOLS,
@@ -14,8 +15,8 @@ import {
 } from './meshSymbols'
 
 /**
- * What the mesh is drawn as. What matters: nothing is told by colour alone, so
- * the shapes must differ, and what is drawn can be made out on each basemap.
+ * What the mesh is drawn as. What matters: a moving packet has no
+ * words beside it, so the kinds' shapes must differ, and what is drawn can be made out on each basemap.
  */
 
 const pathsOf = (symbols: Record<string, { path: string }>) =>
@@ -37,8 +38,9 @@ function contrastRatio(first: string, second: string): number {
 }
 
 describe('mesh symbols', () => {
-  it('gives every node role, and every kind of packet, a shape of its own', () => {
-    expect(new Set(pathsOf(MESH_NODE_SYMBOLS)).size).toBe(5)
+  it('draws every node as a dot, and gives every kind of packet a shape of its own', () => {
+    expect(pathsOf(MESH_NODE_SYMBOLS)).toHaveLength(5)
+    expect(new Set(pathsOf(MESH_NODE_SYMBOLS)).size).toBe(1)
     expect(new Set(pathsOf(MESH_PACKET_SYMBOLS)).size).toBe(7)
   })
 
@@ -81,13 +83,33 @@ describe('mesh palettes', () => {
     'can be made out on the %s basemap (WCAG 1.4.11)',
     (ground) => {
       const palette = MESH_PALETTES[ground]
-      for (const colour of [palette.node, palette.link, ...Object.values(palette.packets)]) {
+      for (const colour of [palette.link, ...Object.values(palette.packets)]) {
         expect(contrastRatio(colour, palette.ground)).toBeGreaterThanOrEqual(3)
+      }
+      // A node's dot has a dark outline on the map, and is on a dark square on its label.
+      for (const colour of [...Object.values(palette.nodes), palette.ownNode]) {
+        expect(contrastRatio(colour, MESH_LABEL.wellBackground)).toBeGreaterThanOrEqual(3)
       }
     },
   )
 
-  it('uses one ink for every packet at night', () => {
+  it.each(Object.keys(MESH_PALETTES) as MeshGround[])(
+    'draws the operator’s own nodes in white, and no others, on the %s basemap',
+    (ground) => {
+      expect(MESH_PALETTES[ground].ownNode).toBe('#ffffff')
+      expect(Object.values(MESH_PALETTES[ground].nodes)).not.toContain('#ffffff')
+    },
+  )
+
+  it.each(['dark', 'bright', 'mint'] as const)(
+    'gives each node role a colour of its own on the %s basemap',
+    (ground) => {
+      expect(new Set(Object.values(MESH_PALETTES[ground].nodes)).size).toBe(5)
+    },
+  )
+
+  it('uses one ink for every node, and one for every packet, at night', () => {
+    expect(new Set(Object.values(MESH_PALETTES.night.nodes)).size).toBe(1)
     expect(new Set(Object.values(MESH_PALETTES.night.packets)).size).toBe(1)
   })
 })
@@ -112,6 +134,19 @@ describe('nodePosition', () => {
     ['no longitude', { latitude: 1, longitude: null }],
   ])('is null with %s', (_label, place) => {
     expect(nodePosition(place)).toBeNull()
+  })
+})
+
+describe('nodesAt', () => {
+  it('names the known nodes at the places given, and no others', () => {
+    const route = travelled(
+      routeStop('a', [1, 2]),
+      routeStop('b', [3, 4]),
+      routeStop('c', null),
+      routeStop(null, [1, 2]),
+    )
+    expect(nodesAt(route, [[1, 2]])).toEqual(['a'])
+    expect(nodesAt(route, [])).toEqual([])
   })
 })
 

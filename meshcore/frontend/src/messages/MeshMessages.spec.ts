@@ -8,6 +8,7 @@ import type { MeshMessage, MeshSending } from '../api/meshTypes'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 import { deferred } from '../testing/deferred'
 import { ALICE_KEY, meshMessage, meshSending } from '../testing/meshFixtures'
+import { clickOption, openOptions, optionLabel } from '../testing/selectMenus'
 import MeshMessages from './MeshMessages.vue'
 
 /**
@@ -212,9 +213,8 @@ describe('a conversation', () => {
 describe('a channel’s scope', () => {
   const choice = () => wrapper.get('[role="combobox"]')
   async function choose(label: string): Promise<void> {
-    const option = wrapper.findAll('[role="option"]').find((found) => found.text() === label)!
-    await option.trigger('mousedown')
-    await flushPromises()
+    await choice().trigger('click')
+    await clickOption(label)
   }
 
   it('is chosen from the list, for that channel, and shown', async () => {
@@ -226,11 +226,31 @@ describe('a channel’s scope', () => {
     await press('#test')
     expect(choice().attributes('aria-label')).toBe('Scope of #test')
     expect(choice().text()).toBe('The radio’s own setting')
-    const labels = wrapper.findAll('[role="option"]').map((option) => option.text())
-    expect(labels).toEqual(['The radio’s own setting', 'northeast', 'yorkshire', 'Add a scope…'])
+    await choice().trigger('click')
+    expect(openOptions().map(optionLabel)).toEqual([
+      'The radio’s own setting',
+      'northeast',
+      'yorkshire',
+      'Add a scope…',
+    ])
+    await choice().trigger('click')
     await choose('northeast')
     expect(setChannelScope).toHaveBeenCalledExactlyOnceWith(1, '#test', 'northeast')
     expect(choice().text()).toBe('northeast')
+  })
+
+  it('can’t be changed again while a choice is being saved', async () => {
+    const answer = deferred<void>()
+    setChannelScope.mockReturnValueOnce(answer.promise)
+    await show()
+    await press('#test')
+    await choose('northeast')
+    expect(choice().attributes('aria-disabled')).toBe('true')
+    await choice().trigger('click')
+    expect(openOptions()).toEqual([])
+    answer.resolve()
+    await flushPromises()
+    expect(choice().attributes('aria-disabled')).toBeUndefined()
   })
 
   it('stays as it was when it can’t be saved, and says so', async () => {
@@ -265,9 +285,9 @@ describe('a channel’s scope', () => {
       await startAdding()
       expect(document.activeElement).toBe(field('New scope').element)
       expect(setChannelScope).not.toHaveBeenCalled()
-      await field('New scope').setValue(' #cumbria ')
+      await field('New scope').setValue(' #Cumbria ')
       await submit()
-      expect(addScope).toHaveBeenCalledExactlyOnceWith(' #cumbria ')
+      expect(addScope).toHaveBeenCalledExactlyOnceWith('#cumbria')
       expect(setChannelScope).toHaveBeenCalledExactlyOnceWith(1, '#test', 'cumbria')
       expect(choice().text()).toBe('cumbria')
       expect(hasField('New scope')).toBe(false)

@@ -11,7 +11,7 @@ import {
 import { MESH_LAYER } from './meshLayerIds'
 import { MeshLivePacketsLayer } from './MeshLivePacketsLayer'
 import { MESH_PALETTES } from './meshPalette'
-import { LEG_DURATION_MS, TRAIL_FADE_MS } from './packetAnimation'
+import { LEG_DURATION_MS, LINGER_MS } from './packetAnimation'
 
 /**
  * Packets moving on the map. What matters: each hop of a packet is drawn once
@@ -31,12 +31,23 @@ let reducedMotion = false
 
 function drawnLayer() {
   const map = new FakeMeshMap()
-  const layer = new MeshLivePacketsLayer(map.asMap)
+  /** The nodes with a path through them, each time they changed. */
+  const activeNodes: string[][] = []
+  const layer = new MeshLivePacketsLayer(map.asMap, (publicKeys) =>
+    activeNodes.push([...publicKeys]),
+  )
   layer.draw(MESH_PALETTES.dark)
   const trails = () => map.featuresOf(MESH_LAYER.trails)
-  const marks = () => map.featuresOf(MESH_LAYER.marks)
+  /** Where the pulses are, each place once. */
+  const pulsing = () => [
+    ...new Set(
+      map
+        .featuresOf(MESH_LAYER.pulses)
+        .map(({ geometry }) => (geometry as GeoJSON.Point).coordinates.join()),
+    ),
+  ]
   const packets = () => map.featuresOf(MESH_LAYER.packets)
-  return { map, layer, trails, marks, packets }
+  return { map, layer, trails, pulsing, packets, activeNodes }
 }
 
 describe('MeshLivePacketsLayer', () => {
@@ -66,10 +77,10 @@ describe('MeshLivePacketsLayer', () => {
     expect(trails()[0]!.properties).toEqual({
       colour: MESH_PALETTES.dark.packets.trace,
       certain: true,
-      opacity: 1,
+      opacity: 0.8,
     })
 
-    vi.advanceTimersByTime(LEG_DURATION_MS + TRAIL_FADE_MS)
+    vi.advanceTimersByTime(LEG_DURATION_MS + LINGER_MS)
     expect(trails()).toEqual([])
     expect(packets()).toEqual([])
     expect(vi.getTimerCount()).toBe(0)
@@ -108,26 +119,54 @@ describe('MeshLivePacketsLayer', () => {
     expect(packets()).toHaveLength(2)
   })
 
-  it('draws uncertain hops only when they are wanted, and no mark in their place', () => {
-    const { layer, trails, marks } = drawnLayer()
+  it('draws uncertain hops only when they are wanted, and no pulse in their place', () => {
+    const { layer, trails, pulsing } = drawnLayer()
     layer.play(meshPacket('aa', { route: ahead(WEST, MIDDLE) }), false)
     vi.advanceTimersByTime(LEG_DURATION_MS / 2)
-    expect([...trails(), ...marks()]).toEqual([])
+    expect([...trails(), ...pulsing()]).toEqual([])
 
     layer.play(meshPacket('aa', { route: ahead(WEST, MIDDLE) }), true)
     vi.advanceTimersByTime(LEG_DURATION_MS / 2)
     expect(trails()[0]!.properties).toMatchObject({ certain: false })
   })
 
-  it('marks the only place known, once a packet', () => {
-    const { layer, marks } = drawnLayer()
+  it('pulses at the only place known, once a packet', () => {
+    const { map, layer } = drawnLayer()
     layer.play(meshPacket('aa', { route: travelled(NOWHERE, WEST) }), true)
     layer.play(meshPacket('aa', { route: travelled(NOWHERE, WEST) }), true)
-    vi.advanceTimersByTime(LEG_DURATION_MS * 1.5)
-    expect(marks()).toHaveLength(1)
-    expect(marks()[0]).toMatchObject({
+    vi.advanceTimersByTime(100)
+    const rings = map.featuresOf(MESH_LAYER.pulses)
+    expect(rings).toHaveLength(2)
+    expect(rings[0]).toMatchObject({
       geometry: { coordinates: [0, 0] },
-      properties: { colour: MESH_PALETTES.dark.packets.advert, radius: 18 },
+      properties: { colour: MESH_PALETTES.dark.packets.advert, width: 2.5 },
+    })
+    expect(rings[0]!.properties!.radius).toBeGreaterThan(2)
+    expect(rings[0]!.properties!.opacity).toBeLessThan(0.9)
+  })
+
+  it('pulses at each node as the packet gets there, once however many hear it', () => {
+    const { layer, pulsing } = drawnLayer()
+    layer.play(meshPacket('aa', { route: oneHop }), true)
+    vi.advanceTimersByTime(LEG_DURATION_MS / 2)
+    expect(pulsing()).toEqual(['0,0'])
+    vi.advanceTimersByTime(LEG_DURATION_MS)
+    expect(pulsing()).toEqual(['1,0'])
+    vi.advanceTimersByTime(LEG_DURATION_MS)
+    expect(pulsing()).toEqual([])
+    // Another observer adds a hop: only its far end is new.
+    layer.play(meshPacket('aa', { route: travelled(WEST, MIDDLE, EAST) }), true)
+    vi.advanceTimersByTime(LEG_DURATION_MS / 2)
+    expect(pulsing()).toEqual([])
+    vi.advanceTimersByTime(LEG_DURATION_MS)
+    expect(pulsing()).toEqual(['2,0'])
+  })
+
+  it('glows round its trails, each as strong as the trail', () => {
+    const { map } = drawnLayer()
+    expect(map.layers.get(MESH_LAYER.trailGlow)).toMatchObject({
+      source: MESH_LAYER.trails,
+      paint: { 'line-opacity': ['*', 0.2, ['get', 'opacity']] },
     })
   })
 
@@ -216,11 +255,11 @@ describe('MeshLivePacketsLayer', () => {
     })
 
     it('draws a shared start once, and branches off when the packet gets there', () => {
-      const { layer, packets, marks } = drawnLayer()
+      const { layer, packets, pulsing } = drawnLayer()
       layer.replay(heardOn(travelled(WEST, MIDDLE, EAST), travelled(WEST, MIDDLE, NORTH), oneHop))
       vi.advanceTimersByTime(LEG_DURATION_MS / 2)
       expect(packets()).toHaveLength(1)
-      expect(marks()).toEqual([])
+      expect(pulsing()).toEqual(['0,0'])
       vi.advanceTimersByTime(LEG_DURATION_MS)
       const places = packets().map(({ geometry }) => (geometry as GeoJSON.Point).coordinates)
       expect(places).toHaveLength(2)
@@ -236,13 +275,11 @@ describe('MeshLivePacketsLayer', () => {
       expect(packets()).toEqual([])
     })
 
-    it('marks one place when it is all that is known', () => {
-      const { layer, marks } = drawnLayer()
+    it('pulses at one place when it is all that is known', () => {
+      const { layer, pulsing } = drawnLayer()
       layer.replay(heardOn(travelled(NOWHERE), travelled(WEST), travelled(EAST)))
       vi.advanceTimersByTime(LEG_DURATION_MS / 2)
-      expect(marks().map(({ geometry }) => (geometry as GeoJSON.Point).coordinates)).toEqual([
-        [0, 0],
-      ])
+      expect(pulsing()).toEqual(['0,0'])
     })
 
     it('draws nothing with no place known, or while hidden', () => {
@@ -255,9 +292,66 @@ describe('MeshLivePacketsLayer', () => {
     })
   })
 
+  describe('the nodes on an active path', () => {
+    it('are reported once for as long as the path shows, then as none', () => {
+      const { layer, activeNodes } = drawnLayer()
+      layer.play(meshPacket('aa', { route: travelled(WEST, NOWHERE, EAST) }), true)
+      vi.advanceTimersByTime(LEG_DURATION_MS)
+      // The one with no known place can't be drawn, so it can't be named either.
+      expect(activeNodes).toEqual([['a', 'c']])
+      vi.advanceTimersByTime(LEG_DURATION_MS * 2 + LINGER_MS)
+      expect(activeNodes).toEqual([['a', 'c'], []])
+    })
+
+    it('leave out those joined only by hops that aren’t drawn', () => {
+      const { layer, activeNodes } = drawnLayer()
+      layer.play(meshPacket('aa', { route: oneHop }), true)
+      layer.play(meshPacket('aa', { route: travelled(WEST, MIDDLE, EAST) }), true)
+      vi.advanceTimersByTime(50)
+      expect(activeNodes.at(-1)!.sort()).toEqual(['a', 'b', 'c'])
+      layer.stop()
+      expect(activeNodes.at(-1)).toEqual([])
+      layer.play(meshPacket('aa', { route: travelled(WEST, MIDDLE, EAST, NORTH) }), true)
+      vi.advanceTimersByTime(50)
+      expect(activeNodes.at(-1)).toEqual(['c', 'e'])
+    })
+
+    it('change when one path gives way to another as long', () => {
+      const { layer, activeNodes } = drawnLayer()
+      layer.play(meshPacket('aa', { route: oneHop }), true)
+      vi.advanceTimersByTime(50)
+      layer.stop()
+      layer.play(meshPacket('bb', { route: travelled(EAST, NORTH) }), true)
+      vi.advanceTimersByTime(50)
+      expect(activeNodes).toEqual([['a', 'b'], [], ['c', 'e']])
+    })
+
+    it('are the one that pulses when that is all that is known, live or replayed', () => {
+      const { layer, activeNodes } = drawnLayer()
+      layer.play(meshPacket('aa', { route: travelled(NOWHERE, WEST) }), true)
+      vi.advanceTimersByTime(50)
+      expect(activeNodes).toEqual([['a']])
+      layer.stop()
+      const hearings = [meshHearing({ route: travelled(EAST) })]
+      layer.replay(meshPacketDetail('bb', { hearings }))
+      vi.advanceTimersByTime(50)
+      expect(activeNodes).toEqual([['a'], [], ['c']])
+    })
+
+    it('are those of every route of a replayed packet', () => {
+      const { layer, activeNodes } = drawnLayer()
+      const hearings = [travelled(WEST, MIDDLE, EAST), travelled(WEST, MIDDLE, NORTH)].map(
+        (route) => meshHearing({ route }),
+      )
+      layer.replay(meshPacketDetail('aa', { hearings }))
+      vi.advanceTimersByTime(50)
+      expect(activeNodes.at(-1)!.sort()).toEqual(['a', 'b', 'c', 'e'])
+    })
+  })
+
   it('waits for its layers before drawing a packet', () => {
     const map = new FakeMeshMap()
-    const layer = new MeshLivePacketsLayer(map.asMap)
+    const layer = new MeshLivePacketsLayer(map.asMap, vi.fn())
     layer.play(meshPacket('aa', { route: oneHop }), true)
     vi.advanceTimersByTime(50)
     layer.draw(MESH_PALETTES.dark)
