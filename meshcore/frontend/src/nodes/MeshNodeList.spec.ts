@@ -66,6 +66,15 @@ describe('MeshNodeList', () => {
     expect(status()).toBe('No nodes heard yet.')
   })
 
+  it('finds a node without a name by the start of its key', async () => {
+    const { list, names } = mountList([
+      meshNode('ab12', { name: null }),
+      meshNode('cd34', { name: null }),
+    ])
+    await list.setProps({ searchText: 'AB' })
+    expect(names()).toEqual(['ab12'])
+  })
+
   it('opens one node at a time, with what is known of it', async () => {
     const { list, headers } = mountList()
     const facts = () => list.findAll('dd').map((fact) => fact.text())

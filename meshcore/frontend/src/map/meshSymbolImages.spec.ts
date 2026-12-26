@@ -60,19 +60,22 @@ describe('putMeshImages', () => {
     vi.unstubAllGlobals()
   })
 
-  it('draws every node role in one colour and every packet kind in its own', () => {
+  it('draws every node role in one colour, the operator’s own in another, and every packet kind in its own', () => {
     const map = new FakeMeshMap()
     const palette = MESH_PALETTES.dark
     putMeshImages(map.asMap, palette)
-    expect(map.images.size).toBe(14)
-    // 16 px (nodes) or 14 px (packets) and a 1.5 px outline each side, at twice the size.
-    expect(map.images.get(nodeImageId('sensor'))).toEqual({
-      width: 38,
-      height: 38,
+    expect(map.images.size).toBe(19)
+    // On a dark square of 26 px, at twice the size.
+    const node = {
+      width: 52,
+      height: 52,
       path: MESH_NODE_SYMBOLS.sensor.path,
       fill: palette.node,
-      outline: palette.outline,
-    })
+      rectangles: { '#15171d': [0, 0, 52, 52] },
+    }
+    expect(map.images.get(nodeImageId('sensor'))).toEqual(node)
+    expect(map.images.get(nodeImageId('sensor', true))).toEqual({ ...node, fill: palette.ownNode })
+    // 14 px and a 1.5 px outline each side, at twice the size.
     expect(map.images.get(packetImageId('trace'))).toEqual({
       width: 34,
       height: 34,
@@ -113,7 +116,7 @@ describe('putMeshImages', () => {
     const map = new FakeMeshMap()
     putMeshImages(map.asMap, MESH_PALETTES.dark)
     putMeshImages(map.asMap, MESH_PALETTES.bright)
-    expect(map.images.size).toBe(14)
+    expect(map.images.size).toBe(19)
     expect(map.images.get(nodeImageId('room'))).toMatchObject({ fill: MESH_PALETTES.bright.node })
   })
 

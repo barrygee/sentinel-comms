@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { axe } from 'jest-axe'
 import type { MeshStatus } from '../api/meshTypes'
+import { MESH_LABEL } from '../map/meshLabel'
 import { MESH_PALETTES, type MeshGround } from '../map/meshPalette'
 import { MESH_NODE_SYMBOLS, MESH_PACKET_SYMBOLS } from '../map/meshSymbols'
 import MeshLegendSection from './MeshLegendSection.vue'
@@ -98,7 +99,7 @@ describe('MeshLegendSection', () => {
     })
   })
 
-  it('says when the log has paused or filtered the map', async () => {
+  it('says when the log has filtered the map', async () => {
     const log = useMeshLogStore()
     useMeshStore().streamState = 'live'
     const legend = mountLegend()
@@ -106,12 +107,9 @@ describe('MeshLegendSection', () => {
     log.toggleKind('trace')
     await legend.vm.$nextTick()
     expect(state.text()).toBe('Live, filtered')
-    log.pause()
-    await legend.vm.$nextTick()
-    expect(state.text()).toBe('Paused, filtered')
     log.clearFilters()
     await legend.vm.$nextTick()
-    expect(state.text()).toBe('Paused')
+    expect(state.text()).toBe('Live')
   })
 
   describe('legend', () => {
@@ -136,13 +134,18 @@ describe('MeshLegendSection', () => {
           return style.color
         }
         expect(groups.map((group) => group.get('h3').text())).toEqual(['Nodes', 'Packets'])
-        expect(nodes!.map(({ label, path }) => ({ label, path }))).toEqual(
-          Object.values(MESH_NODE_SYMBOLS),
-        )
+        expect(nodes!.map(({ label, path }) => ({ label, path }))).toEqual([
+          ...Object.values(MESH_NODE_SYMBOLS),
+          { label: 'Your radio', path: MESH_NODE_SYMBOLS.companion.path },
+        ])
         expect(packets!.map(({ label, path }) => ({ label, path }))).toEqual(
           Object.values(MESH_PACKET_SYMBOLS),
         )
-        expect(nodes!.every(({ style }) => style.color === written(palette.node))).toBe(true)
+        const nodeColours = nodes!.map(({ style }) => style.color)
+        expect(nodeColours.pop()).toBe(written(palette.ownNode))
+        expect(new Set(nodeColours)).toEqual(new Set([written(palette.node)]))
+        // On the dark square the map draws them on, whatever the basemap.
+        expect(nodes![0]!.style.backgroundColor).toBe(written(MESH_LABEL.wellBackground))
         expect(packets!.map(({ style }) => style.color)).toEqual(
           Object.values(palette.packets).map(written),
         )
@@ -163,6 +166,22 @@ describe('MeshLegendSection', () => {
       await control.trigger('click')
       expect(store[setting]).toBe(true)
     })
+  })
+
+  it('explains each switch, and why there are no links with live traffic alone', async () => {
+    const store = useMeshStore()
+    const legend = mountLegend()
+    const explained = (name: string) => {
+      const control = legend.get(`[role="switch"][aria-label="${name}"]`)
+      return legend.get(`[id="${control.attributes('aria-describedby')}"]`).text()
+    }
+    expect(explained('Links')).toContain('The lines that stay on the map.')
+    expect(explained('Uncertain hops')).toContain('a best guess')
+    store.retainedShown = false
+    await legend.vm.$nextTick()
+    expect(legend.find('[role="switch"][aria-label="Links"]').exists()).toBe(false)
+    expect(legend.get('.mesh-layer-switch').text()).toContain('Not drawn while only live traffic')
+    expect(await axe(legend.element)).toHaveNoViolations()
   })
 
   it('stays folded until wanted', async () => {

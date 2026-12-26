@@ -1,11 +1,11 @@
-import type { LayerSpecification } from 'maplibre-gl'
+import type { LayerSpecification, Map as MapLibreMap } from 'maplibre-gl'
 import type { MeshPacket, MeshPacketDetail } from '../api/meshTypes'
 import type { MeshPalette } from './meshPalette'
 import { MESH_LAYER } from './meshLayerIds'
 import { MeshMapLayer } from './meshMapLayer'
 import { meshPacketKind } from './meshSymbols'
 import { packetImageId } from './meshSymbolImages'
-import type { MeshPosition } from './meshPositions'
+import { nodesAt, type MeshPosition } from './meshPositions'
 import {
   frameOf,
   lastKnownPlace,
@@ -27,17 +27,35 @@ function legKey({ from, to }: RouteLeg): string {
   return `${from.join()}>${to.join()}`
 }
 
+function legEnds(legs: readonly RouteLeg[]): MeshPosition[] {
+  return legs.flatMap(({ from, to }) => [from, to])
+}
+
+/** A packet being drawn, and the keys of the nodes its hops join. */
+interface DrawnPacket extends PacketAnimation {
+  nodes: readonly string[]
+}
+
 /** Packets moving along their routes as they are heard, each leaving a fading trail. */
 export class MeshLivePacketsLayer extends MeshMapLayer {
   protected readonly sourceIds = [MESH_LAYER.trails, MESH_LAYER.marks, MESH_LAYER.packets]
 
-  private animations: PacketAnimation[] = []
+  private animations: DrawnPacket[] = []
   /** The hops already drawn for each recent packet, by hash, with its mark if it had one. */
   private readonly drawnByHash = new Map<string, Set<string>>()
   private palette: MeshPalette | null = null
   private frameRequest: number | null = null
   private lastFrameAt = 0
   private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+  private activeNodes: ReadonlySet<string> = new Set()
+
+  /** `onActiveNodes` hears which nodes have a path being drawn through them, on every change. */
+  constructor(
+    map: MapLibreMap,
+    private readonly onActiveNodes: (publicKeys: ReadonlySet<string>) => void,
+  ) {
+    super(map)
+  }
 
   /**
    * Draw one hearing of a packet. Observers of a flooded packet share the start
@@ -60,7 +78,13 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
       drawn.add(place.join())
     }
     for (const leg of legs) drawn.add(legKey(leg))
-    this.animate({ kind: meshPacketKind(packet.type), legs, place, startedAt: performance.now() })
+    this.animate({
+      kind: meshPacketKind(packet.type),
+      legs,
+      place,
+      startedAt: performance.now(),
+      nodes: nodesAt(route, legs.length > 0 ? legEnds(legs) : [place]),
+    })
   }
 
   /**
@@ -74,10 +98,14 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
     const drawn = new Set<string>()
     let hasMoved = false
     let markedPlace: MeshPosition | null = null
+    let markedNodes: string[] = []
     for (const { route } of hearings) {
       const place = lastKnownPlace(route)
       if (!place) continue
-      markedPlace ??= place
+      if (!markedPlace) {
+        markedPlace = place
+        markedNodes = nodesAt(route, [place])
+      }
       const allLegs = routeLegs(route)
       // Observers share the start of a flooded packet's route: draw it once, and
       // set off along the rest when the packet gets there.
@@ -91,10 +119,13 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
         legs,
         place,
         startedAt,
+        nodes: nodesAt(route, legEnds(legs)),
         delayMs: this.reducedMotion.matches ? 0 : firstNew * LEG_DURATION_MS,
       })
     }
-    if (!hasMoved && markedPlace) this.animate({ kind, legs: [], place: markedPlace, startedAt })
+    if (!hasMoved && markedPlace) {
+      this.animate({ kind, legs: [], place: markedPlace, startedAt, nodes: markedNodes })
+    }
   }
 
   override draw(palette: MeshPalette): void {
@@ -112,6 +143,7 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
     if (this.frameRequest !== null) cancelAnimationFrame(this.frameRequest)
     this.frameRequest = null
     this.animations = []
+    this.reportActiveNodes()
   }
 
   protected buildLayers(): LayerSpecification[] {
@@ -160,7 +192,7 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
     ] as LayerSpecification[]
   }
 
-  private animate(animation: PacketAnimation): void {
+  private animate(animation: DrawnPacket): void {
     this.animations.push(animation)
     if (this.animations.length > MAX_ANIMATIONS) this.animations.shift()
     this.requestFrame()
@@ -176,6 +208,16 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
       this.drawnByHash.delete(oldestHash!)
     }
     return drawn
+  }
+
+  private reportActiveNodes(): void {
+    const active = new Set(this.animations.flatMap(({ nodes }) => nodes))
+    const isSame =
+      active.size === this.activeNodes.size &&
+      [...active].every((publicKey) => this.activeNodes.has(publicKey))
+    if (isSame) return
+    this.activeNodes = active
+    this.onActiveNodes(active)
   }
 
   private requestFrame(): void {
@@ -225,6 +267,7 @@ export class MeshLivePacketsLayer extends MeshMapLayer {
       }
       return true
     })
+    this.reportActiveNodes()
     this.setFeatures(MESH_LAYER.trails, trails)
     this.setFeatures(MESH_LAYER.marks, marks)
     this.setFeatures(MESH_LAYER.packets, packets)

@@ -97,6 +97,48 @@ describe('useMeshMapLayers', () => {
     expect(new Set(map.visibility.values())).toEqual(new Set(['none']))
   })
 
+  it('draws no links with live traffic alone, for they are its past', async () => {
+    const { map, store, onStyleLoaded } = runLayers()
+    onStyleLoaded(map.asMap)
+    expect(map.visibility.get(MESH_LAYER.links)).toBe('visible')
+    store.retainedShown = false
+    await nextTick()
+    expect(map.visibility.get(MESH_LAYER.links)).toBe('none')
+    expect(map.visibility.get(MESH_LAYER.nodes)).toBe('visible')
+    store.retainedShown = true
+    await nextTick()
+    expect(map.visibility.get(MESH_LAYER.links)).toBe('visible')
+  })
+
+  it('draws the operator’s own radios apart, as they come and go', async () => {
+    const map = new FakeMeshMap()
+    const ownKeys = ref<ReadonlySet<string>>(new Set(['a']))
+    const { onStyleLoaded } = effectScope().run(() =>
+      useMeshMapLayers({ visible: ref(true), ground: ref<MeshGround>('dark'), ownKeys }),
+    )!
+    useMeshStore().setNodes(NODES)
+    onStyleLoaded(map.asMap)
+    const images = () => map.featuresOf(MESH_LAYER.nodes).map(({ properties }) => properties!.image)
+    expect(images()).toEqual(['mesh-own-node-repeater', 'mesh-node-repeater'])
+    ownKeys.value = new Set(['b'])
+    await nextTick()
+    expect(images()).toEqual(['mesh-node-repeater', 'mesh-own-node-repeater'])
+  })
+
+  it('names the nodes a live packet passes', () => {
+    const { map, store, onStyleLoaded } = runLayers()
+    onStyleLoaded(map.asMap)
+    vi.advanceTimersByTime(1_000)
+    const route = travelled(routeStop('a', [0, 0]), routeStop('b', [1, 0]))
+    store.receivePacket(meshPacket('aa', { route }))
+    vi.advanceTimersByTime(100)
+    expect(map.filters.get(MESH_LAYER.hoveredNodeName)).toEqual([
+      'in',
+      ['get', 'publicKey'],
+      ['literal', ['a', 'b']],
+    ])
+  })
+
   it('redraws in order, nodes and all, when the label fields change', async () => {
     const map = new FakeMeshMap()
     const labelFields = ref(DEFAULT_MESH_LABEL_FIELDS)
@@ -164,7 +206,7 @@ describe('useMeshMapLayers', () => {
     expect(map.featuresOf(MESH_LAYER.packets)).toHaveLength(2)
   })
 
-  it('draws only the live packets the log wants, and none while it is paused', () => {
+  it('draws only the live packets the log wants', () => {
     const { map, store, onStyleLoaded } = runLayers()
     const log = useMeshLogStore()
     onStyleLoaded(map.asMap)
@@ -173,10 +215,6 @@ describe('useMeshMapLayers', () => {
     log.toggleKind('trace')
     store.receivePacket(meshPacket('aa', { route, type: 'advert' }))
     expect(vi.getTimerCount()).toBe(0)
-    log.pause()
-    store.receivePacket(meshPacket('bb', { route, type: 'trace' }))
-    expect(vi.getTimerCount()).toBe(0)
-    log.resume()
     store.receivePacket(meshPacket('cc', { route, type: 'trace' }))
     vi.advanceTimersByTime(100)
     expect(map.featuresOf(MESH_LAYER.packets)).toHaveLength(1)

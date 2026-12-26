@@ -6,10 +6,12 @@
     >
       {{ caption }}
     </span>
-    <SettingsDropdown
+    <MeshSelectMenu
       class="mesh-scope-menu-choice"
       :model-value="scope"
       :options="options"
+      :selected-label="scope || noneLabel"
+      as-written
       :disabled="isSaving"
       :accessible-name="accessibleName"
       @update:model-value="choose"
@@ -33,7 +35,7 @@
 <script setup lang="ts">
 /** Chooses one scope, or none, or adds one to choose. The choice is saved at once. */
 import { computed, nextTick, ref } from 'vue'
-import SettingsDropdown from '@sentinel/ui/base/SettingsDropdown.vue'
+import MeshSelectMenu from '../MeshSelectMenu.vue'
 import { useRadioChange } from '../composables/useRadioChange'
 import MeshLogButton from '../log/MeshLogButton.vue'
 import MeshNewScopeForm from './MeshNewScopeForm.vue'
@@ -107,7 +109,7 @@ async function stopAdding(): Promise<void> {
   changeError.value = ''
   await nextTick()
   // The form had the keyboard, and has gone.
-  menuRef.value?.querySelector('button')?.focus()
+  menuRef.value?.querySelector<HTMLElement>('[role="combobox"]')?.focus()
 }
 </script>
 
@@ -139,23 +141,9 @@ async function stopAdding(): Promise<void> {
   color: var(--mesh-ink, #ffffff);
 }
 
-/* A scope's capitals count, so its name is shown as it is written. */
-.mesh-scope-menu-choice :deep(.settings-dropdown-text),
-.mesh-scope-menu-choice :deep(.settings-dropdown-item) {
-  font-size: 13px;
-  letter-spacing: 0.06em;
-  text-transform: none;
-}
-
-/* The dropdown's own ink is too faint in a night-vision theme. */
-.mesh-scope-menu-choice :deep(.settings-dropdown-text),
-.mesh-scope-menu-choice :deep(.settings-dropdown-item) {
-  color: var(--mesh-ink, #ffffff);
-}
-
-/* So is any ink on its own ground while it is open; the list under it shows that it is. */
-.mesh-scope-menu-choice.settings-dropdown--open :deep(.settings-dropdown-trigger) {
-  background-color: var(--mesh-control-bg, rgb(255 255 255 / 6%));
+.mesh-scope-menu-choice {
+  flex: 1;
+  min-width: 0;
 }
 
 .mesh-scope-menu-new {

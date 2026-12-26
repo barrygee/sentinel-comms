@@ -24,6 +24,8 @@ export interface MeshMapLayersOptions {
   labelFonts?: MeshLabelFonts
   /** What the nodes' labels show: by default their symbol and name. */
   labelFields?: Ref<Readonly<MeshLabelFields>>
+  /** The public keys of the operator's own radios, drawn apart from other nodes. */
+  ownKeys?: Ref<ReadonlySet<string>>
   /** What covers each edge of the map (px), so a replayed route is framed clear of it. */
   coveredEdges?: () => MapEdges
 }
@@ -34,7 +36,7 @@ const NOTHING_COVERED: MapEdges = { top: 0, right: 0, bottom: 0, left: 0 }
 
 /**
  * Draw the mesh store on a host's map: links, then nodes, then live packets on
- * top. Live packets follow the log's filters and pause. The host calls
+ * top. Live packets follow the log's filters. The host calls
  * `onStyleLoaded` after every style load, the first included, since a new style
  * drops the layers.
  */
@@ -43,6 +45,7 @@ export function useMeshMapLayers({
   ground,
   labelFonts = { latin: 'Noto Sans Regular', other: 'Noto Sans Regular' },
   labelFields = ref(DEFAULT_MESH_LABEL_FIELDS),
+  ownKeys = ref(new Set<string>()),
   coveredEdges = () => NOTHING_COVERED,
 }: MeshMapLayersOptions): {
   onStyleLoaded: (map: Map) => void
@@ -59,7 +62,12 @@ export function useMeshMapLayers({
   } | null = null
 
   function drawNodes(): void {
-    layers?.nodes.setNodes(store.nodes.values(), store.now - MESH_ACTIVE_WINDOW_MS, store.now)
+    layers?.nodes.setNodes(
+      store.nodes.values(),
+      store.now - MESH_ACTIVE_WINDOW_MS,
+      store.now,
+      ownKeys.value,
+    )
   }
 
   function drawLinks(): void {
@@ -67,7 +75,7 @@ export function useMeshMapLayers({
   }
 
   function applyVisibility(): void {
-    layers?.links.setVisible(visible.value && store.linksShown)
+    layers?.links.setVisible(visible.value && store.linksShown && store.retainedShown)
     layers?.nodes.setVisible(visible.value)
     layers?.packets.setVisible(visible.value)
   }
@@ -77,7 +85,7 @@ export function useMeshMapLayers({
       map,
       links: new MeshLinksLayer(map),
       nodes: new MeshNodesLayer(map, labelFonts),
-      packets: new MeshLivePacketsLayer(map),
+      packets: new MeshLivePacketsLayer(map, (keys) => layers?.nodes.nameActive(keys)),
     }
     drawAll()
   }
@@ -125,13 +133,13 @@ export function useMeshMapLayers({
   }
 
   // By the minute too, since what is faded and how long ago a node was heard change by themselves.
-  watch([() => store.nodes, () => Math.floor(store.now / MS_PER_MINUTE)], drawNodes)
+  watch([() => store.nodes, () => Math.floor(store.now / MS_PER_MINUTE), ownKeys], drawNodes)
   watch(labelFields, drawAll)
   // Links need their nodes' places, which may arrive after them.
   watch([() => store.links, () => store.nodes], drawLinks)
-  watch([visible, () => store.linksShown], applyVisibility)
+  watch([visible, () => store.linksShown, () => store.retainedShown], applyVisibility)
   const stopListening = store.onLivePacket((packet) => {
-    if (log.isPaused || !log.accepts(packet)) return
+    if (!log.accepts(packet)) return
     layers?.packets.play(packet, store.uncertainHopsShown)
   })
   const stopShowing = store.onMapRequest(showOnMap)

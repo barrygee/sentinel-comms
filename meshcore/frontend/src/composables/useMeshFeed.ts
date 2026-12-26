@@ -42,8 +42,10 @@ export function useMeshFeed(api: MeshApi, active: Ref<boolean>): void {
   }
 
   async function readLinks(readFor: MeshLiveStream | null): Promise<void> {
+    // They sum up past traffic, so they aren't drawn with live traffic alone.
+    if (!store.retainedShown) return
     try {
-      const listed = await api.listLinks({ since: store.shownSince(MESH_ACTIVE_WINDOW_MS) })
+      const listed = await api.listLinks({ since: Date.now() - MESH_ACTIVE_WINDOW_MS })
       if (stream === readFor) store.setLinks(listed)
     } catch {
       /* offline or transient: keep the links known */

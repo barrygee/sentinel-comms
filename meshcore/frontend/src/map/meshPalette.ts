@@ -11,13 +11,19 @@ export type MeshGround = 'dark' | 'bright' | 'mint' | 'night'
 export interface MeshPalette {
   /** The basemap's own land colour, for the legend to show the symbols on. */
   ground: string
+  /** A node's symbol, in the theme's accent. It is on its own dark square, whatever the map. */
   node: string
+  /** The operator's own radios. */
+  ownNode: string
   /** The outline that lifts a symbol off the map and the lines under it. */
   outline: string
   link: string
   packets: Readonly<Record<MeshPacketKind, string>>
 }
 
+/** The themes' accents. */
+const LIME = '#c8ff00'
+const SAGE = '#9dc2ab'
 const NIGHT_INK = '#f2f2f2'
 
 /** The packet colours for dark maps. A channel message takes the theme's own accent. */
@@ -36,21 +42,24 @@ function packetsOnDark(themeAccent: string): MeshPalette['packets'] {
 export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
   dark: {
     ground: '#1b1d20',
-    node: '#ffffff',
+    node: LIME,
+    ownNode: '#ffffff',
     outline: '#0b0c0e',
     link: '#8fb8d8',
-    packets: packetsOnDark('#c8ff00'),
+    packets: packetsOnDark(LIME),
   },
   mint: {
     ground: '#414248',
-    node: '#ffffff',
+    node: SAGE,
+    ownNode: '#ffffff',
     outline: '#16181b',
     link: '#a9bccb',
-    packets: packetsOnDark('#9dc2ab'),
+    packets: packetsOnDark(SAGE),
   },
   bright: {
     ground: '#f2efe9',
-    node: '#16191d',
+    node: LIME,
+    ownNode: '#ffffff',
     outline: '#ffffff',
     link: '#2f5673',
     packets: {
@@ -65,7 +74,9 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
   },
   night: {
     ground: '#0a0a0a',
-    node: NIGHT_INK,
+    // One colour, so the operator's own are brighter instead.
+    node: '#a8a8a8',
+    ownNode: '#ffffff',
     outline: '#000000',
     link: '#a0a0a0',
     packets: {

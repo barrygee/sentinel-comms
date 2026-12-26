@@ -18,9 +18,9 @@ const OUTLINE_WIDTH_PX = 1.5
 /** The width of the part of a label's image that is stretched to its text's width. */
 const LABEL_STRETCH_PX = 2
 
-/** The map image a node of `role` is drawn with. */
-export function nodeImageId(role: MeshNodeRole): string {
-  return `mesh-node-${role}`
+/** The map image a node of `role` is drawn with, or one of the operator's own radios. */
+export function nodeImageId(role: MeshNodeRole, isOwn = false): string {
+  return `mesh-${isOwn ? 'own-' : ''}node-${role}`
 }
 
 /** The map image behind a node's name: MapLibre stretches it to the name's width. */
@@ -33,7 +33,9 @@ export function packetImageId(kind: MeshPacketKind): string {
   return `mesh-packet-${kind}`
 }
 
-function drawSymbol(path: string, sizePx: number, fill: string, outline: string): ImageData | null {
+/** A packet's symbol, outlined to lift it off the map. */
+function drawPacket(path: string, fill: string, outline: string): ImageData | null {
+  const sizePx = PACKET_SIZE_PX
   const marginPx = OUTLINE_WIDTH_PX
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = Math.ceil((sizePx + 2 * marginPx) * PIXEL_RATIO)
@@ -50,6 +52,23 @@ function drawSymbol(path: string, sizePx: number, fill: string, outline: string)
   context.stroke(shape)
   context.fillStyle = fill
   context.fill(shape)
+  return context.getImageData(0, 0, canvas.width, canvas.height)
+}
+
+/** A node's symbol in the middle of the dark square its label starts with. */
+function drawNode(path: string, fill: string): ImageData | null {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = MESH_LABEL.heightPx * PIXEL_RATIO
+  const context = canvas.getContext('2d')
+  if (!context) return null
+  context.fillStyle = MESH_LABEL.wellBackground
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  const marginPx = (MESH_LABEL.heightPx - NODE_SIZE_PX) / 2
+  const scale = (NODE_SIZE_PX * PIXEL_RATIO) / MESH_SHAPE_SIZE
+  context.translate(marginPx * PIXEL_RATIO, marginPx * PIXEL_RATIO)
+  context.scale(scale, scale)
+  context.fillStyle = fill
+  context.fill(new Path2D(path))
   return context.getImageData(0, 0, canvas.width, canvas.height)
 }
 
@@ -99,12 +118,12 @@ function putLabelImage(map: Map, imageId: string, textStartPx: number, hasWell: 
 /** Give the map every node and packet image in `palette`, in place of any it has. */
 export function putMeshImages(map: Map, palette: MeshPalette): void {
   for (const [role, { path }] of Object.entries(MESH_NODE_SYMBOLS)) {
-    const image = drawSymbol(path, NODE_SIZE_PX, palette.node, palette.outline)
-    putImage(map, nodeImageId(role as MeshNodeRole), image)
+    putImage(map, nodeImageId(role as MeshNodeRole), drawNode(path, palette.node))
+    putImage(map, nodeImageId(role as MeshNodeRole, true), drawNode(path, palette.ownNode))
   }
   for (const [kind, { path }] of Object.entries(MESH_PACKET_SYMBOLS)) {
     const fill = palette.packets[kind as MeshPacketKind]
-    const image = drawSymbol(path, PACKET_SIZE_PX, fill, palette.outline)
+    const image = drawPacket(path, fill, palette.outline)
     putImage(map, packetImageId(kind as MeshPacketKind), image)
   }
   putLabelImage(map, LABEL_IMAGE_ID, MESH_LABEL.heightPx + MESH_LABEL.namePaddingPx, true)

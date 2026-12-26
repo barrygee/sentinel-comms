@@ -1223,6 +1223,7 @@ describe('CommsView — MESH', () => {
       visible: { value: boolean }
       ground: { value: string }
       labelFields: { value: unknown }
+      ownKeys: { value: ReadonlySet<string> }
     }
     const optionsGiven = () => meshLayerSpies.use.mock.lastCall![0] as MeshLayerOptions
 
@@ -1235,6 +1236,30 @@ describe('CommsView — MESH', () => {
       useThemeStore().setMapTheme('night')
       expect(optionsGiven().visible.value).toBe(true)
       expect(optionsGiven().ground.value).toBe('night')
+    })
+
+    it('are told the operator’s own radios, read again by the minute while MESH has a source', async () => {
+      vi.useFakeTimers()
+      let publicKeys = ['aa']
+      fetchMock.mockImplementation(async (url) =>
+        Response.json(
+          String(url).endsWith('/radios')
+            ? { radios: publicKeys.map((publicKey) => ({ publicKey })) }
+            : { configured: true, configError: null, sources: [] },
+        ),
+      )
+      openMeshLiveStream.mockReturnValue({ close: vi.fn() })
+      const wrapper = mountView()
+      const ownKeys = () => [...optionsGiven().ownKeys.value]
+      expect(ownKeys()).toEqual([])
+      useCommsStore().selectLayer('mesh')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(ownKeys()).toEqual(['aa'])
+      publicKeys = ['aa', 'bb']
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(ownKeys()).toEqual(['aa', 'bb'])
+      wrapper.unmount()
+      vi.useRealTimers()
     })
 
     it('are drawn after the grid on each style load, so the grid lifts them', () => {

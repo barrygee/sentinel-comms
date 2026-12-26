@@ -1,5 +1,5 @@
 <template>
-  <MeshPane ref="pane" class="mesh-radio-pane" :heading="heading">
+  <div ref="pane" class="mesh-radio-pane" role="group" :aria-label="label" tabindex="-1">
     <p v-if="obstacle" class="mesh-radio-pane-obstacle" role="status">{{ obstacle }}</p>
     <MeshSendingSignIn
       v-else-if="!store.sending?.signedIn"
@@ -10,26 +10,26 @@
     <div v-else class="mesh-radio-pane-content">
       <slot :read="read" />
     </div>
-  </MeshPane>
+  </div>
 </template>
 
 <script setup lang="ts">
-/** A pane of the companion radio's settings, for a browser that has signed in to transmit. */
+/** A group of the companion radio's settings, for a browser that has signed in to transmit. */
 import { computed, nextTick, ref } from 'vue'
 import type { MeshApi } from '../api/meshApi'
-import MeshPane from '../MeshPane.vue'
 import { useMeshMessages } from '../composables/useMeshMessages'
 import MeshSendingSignIn from '../messages/MeshSendingSignIn.vue'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 
 const props = defineProps<{
   api: Pick<MeshApi, 'listMessages' | 'getSending' | 'signInToSend'>
-  heading: string
+  /** What the group is, for assistive technology: its heading is the host's. */
+  label: string
 }>()
 
 const store = useMeshMessagesStore()
 const { read } = useMeshMessages(props.api)
-const pane = ref<InstanceType<typeof MeshPane> | null>(null)
+const pane = ref<HTMLElement | null>(null)
 
 /** Why nothing can be changed here, or '' when it can. */
 const obstacle = computed(() => {
@@ -49,11 +49,16 @@ async function signedIn(): Promise<void> {
   void read()
   // The sign-in fields are gone, and the keyboard would go with them.
   await nextTick()
-  pane.value?.focusHeading()
+  pane.value?.focus()
 }
 </script>
 
 <style scoped>
+/* It takes the focus only when the fields that had it are gone. */
+.mesh-radio-pane:focus {
+  outline: none;
+}
+
 .mesh-radio-pane-obstacle {
   margin: 0;
   padding: 0 24px 24px;

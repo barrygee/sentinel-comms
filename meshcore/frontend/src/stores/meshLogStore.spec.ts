@@ -2,15 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { HEARD_AT, meshNode, meshPacket, routeStop } from '../testing/meshFixtures'
 import { MESH_LOG_LIMIT, useMeshLogStore } from './meshLogStore'
-import { useMeshStore } from './meshStore'
+import { MESH_ACTIVE_WINDOW_MS, useMeshStore } from './meshStore'
 
 /**
  * The live log's state. What matters: a packet is one row however many hear
- * it, nothing heard during a read is lost, a pause holds the rows still, and
- * the filters apply at once to what is listed and what arrives.
+ * it, nothing heard during a read is lost, and the filters apply at once to what is listed and what arrives.
  */
 
-const HOUR = 60 * 60 * 1000
 const from = (publicKey: string) => ({ sender: routeStop(publicKey, null) })
 
 function logWith(...hashes: string[]) {
@@ -64,15 +62,16 @@ describe('useMeshLogStore', () => {
       expect(log.shownPackets[1]).toMatchObject({ observationCount: 4, lastHeardAt: HEARD_AT + 5 })
     })
 
-    it('drops packets that have left the window', () => {
+    it('drops packets that are over a day old', () => {
       const log = useMeshLogStore()
       const mesh = useMeshStore()
       mesh.tick()
-      log.receive(meshPacket('edge', { receivedAt: HEARD_AT - HOUR }))
-      log.receive(meshPacket('old', { receivedAt: HEARD_AT - HOUR - 1 }))
+      log.receive(meshPacket('edge', { receivedAt: HEARD_AT - MESH_ACTIVE_WINDOW_MS }))
+      log.receive(meshPacket('old', { receivedAt: HEARD_AT - MESH_ACTIVE_WINDOW_MS - 1 }))
       expect(hashesOf(log)).toEqual(['edge'])
-      log.setWindow(6)
-      expect(hashesOf(log)).toEqual(['edge', 'old'])
+      vi.advanceTimersByTime(1)
+      mesh.tick()
+      expect(hashesOf(log)).toEqual([])
     })
 
     it('lets the oldest go when full, and says there are more', () => {
@@ -158,70 +157,21 @@ describe('useMeshLogStore', () => {
         via: undefined,
         receiver: undefined,
         types: undefined,
-        since: HEARD_AT - HOUR,
+        since: HEARD_AT - MESH_ACTIVE_WINDOW_MS,
         limit: MESH_LOG_LIMIT,
       })
       log.filterByNode('sender', 'alice')
       log.filterByNode('via', 'hilltop')
       log.filterByNode('receiver', 'shed')
       log.toggleKind('channel')
-      log.setWindow(24)
       expect(log.apiFilters()).toEqual({
         sender: 'alice',
         via: 'hilltop',
         receiver: 'shed',
         types: ['grp_txt', 'grp_data'],
-        since: HEARD_AT - 24 * HOUR,
+        since: HEARD_AT - MESH_ACTIVE_WINDOW_MS,
         limit: MESH_LOG_LIMIT,
       })
-    })
-  })
-
-  describe('pausing', () => {
-    it('holds the rows still, counting what waits, until resumed', () => {
-      const log = logWith('a')
-      expect(log.waitingCount).toBe(0)
-      log.pause()
-      log.receive(meshPacket('b', { receivedAt: HEARD_AT + 1 }))
-      log.receive(meshPacket('a', { observationCount: 9 }))
-      expect(log.isPaused).toBe(true)
-      expect(hashesOf(log)).toEqual(['a'])
-      expect(log.shownPackets[0]!.observationCount).toBe(1)
-      expect(log.waitingCount).toBe(1)
-      log.resume()
-      expect(log.isPaused).toBe(false)
-      expect(hashesOf(log)).toEqual(['b', 'a'])
-    })
-
-    it('keeps held rows as the window moves past them', () => {
-      const log = logWith('a')
-      log.pause()
-      vi.advanceTimersByTime(2 * HOUR)
-      useMeshStore().tick()
-      expect(hashesOf(log)).toEqual(['a'])
-    })
-
-    it('holds what is in the window at that moment, not at the last tick', () => {
-      const log = logWith('a')
-      vi.advanceTimersByTime(HOUR + 1)
-      log.pause()
-      expect(hashesOf(log)).toEqual([])
-    })
-
-    it('shows what a new filter finds, then holds still again', () => {
-      const log = useMeshLogStore()
-      log.receive(meshPacket('a', from('alice')))
-      log.receive(meshPacket('b', from('bob')))
-      log.pause()
-      log.filterByNode('sender', 'alice')
-      expect(hashesOf(log)).toEqual(['a'])
-      const found = [meshPacket('a', from('alice')), meshPacket('older', from('alice'))]
-      log.finishRead({ packets: found, hasMore: false })
-      expect(hashesOf(log)).toEqual(['a', 'older'])
-      expect(log.isPaused).toBe(true)
-      // The next read is not the filter's doing, so the rows stay held.
-      log.finishRead({ packets: [], hasMore: false })
-      expect(hashesOf(log)).toEqual(['a', 'older'])
     })
   })
 })

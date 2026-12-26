@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { MeshPacketType } from '../api/meshTypes'
 import { MESH_LAYER, MESH_LAYER_IDS } from './meshLayerIds'
+import { MESH_LABEL } from './meshLabel'
 import { MESH_PALETTES, type MeshGround } from './meshPalette'
 import { meshHearing, routeStop, travelled } from '../testing/meshFixtures'
-import { nodePosition, routePlaces } from './meshPositions'
+import { nodePosition, nodesAt, routePlaces } from './meshPositions'
 import {
   MESH_NODE_SYMBOLS,
   MESH_PACKET_SYMBOLS,
@@ -81,9 +82,21 @@ describe('mesh palettes', () => {
     'can be made out on the %s basemap (WCAG 1.4.11)',
     (ground) => {
       const palette = MESH_PALETTES[ground]
-      for (const colour of [palette.node, palette.link, ...Object.values(palette.packets)]) {
+      for (const colour of [palette.link, ...Object.values(palette.packets)]) {
         expect(contrastRatio(colour, palette.ground)).toBeGreaterThanOrEqual(3)
       }
+      // A node is on its own dark square, whatever the basemap.
+      for (const colour of [palette.node, palette.ownNode]) {
+        expect(contrastRatio(colour, MESH_LABEL.wellBackground)).toBeGreaterThanOrEqual(3)
+      }
+    },
+  )
+
+  it.each(Object.keys(MESH_PALETTES) as MeshGround[])(
+    'draws the operator’s own nodes in white, and no others, on the %s basemap',
+    (ground) => {
+      expect(MESH_PALETTES[ground].ownNode).toBe('#ffffff')
+      expect(MESH_PALETTES[ground].node).not.toBe('#ffffff')
     },
   )
 
@@ -112,6 +125,19 @@ describe('nodePosition', () => {
     ['no longitude', { latitude: 1, longitude: null }],
   ])('is null with %s', (_label, place) => {
     expect(nodePosition(place)).toBeNull()
+  })
+})
+
+describe('nodesAt', () => {
+  it('names the known nodes at the places given, and no others', () => {
+    const route = travelled(
+      routeStop('a', [1, 2]),
+      routeStop('b', [3, 4]),
+      routeStop('c', null),
+      routeStop(null, [1, 2]),
+    )
+    expect(nodesAt(route, [[1, 2]])).toEqual(['a'])
+    expect(nodesAt(route, [])).toEqual([])
   })
 })
 

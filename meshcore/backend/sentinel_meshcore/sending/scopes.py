@@ -28,12 +28,12 @@ _SCOPE_NAME = re.compile(r"[\w-]+")
 
 
 def clean_scope(text: str) -> str:
-    """The scope's name without its optional "#".
+    """The scope's name in lower case, as regions are named, without its optional "#".
 
     Raises:
         SendingRefusedError: when no region could have this name.
     """
-    name = text.strip().removeprefix("#")
+    name = text.strip().removeprefix("#").lower()
     if _SCOPE_NAME.fullmatch(name) is None or len(name.encode()) > MAX_SCOPE_BYTES:
         raise SendingRefusedError(f"Use letters, numbers and hyphens, up to {MAX_SCOPE_BYTES}.")
     return name

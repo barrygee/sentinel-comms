@@ -11,12 +11,20 @@
   --mesh-focus-bg: var(--accent);
   --mesh-focus-ink: var(--accent-ink);
   --mesh-field-bg: var(--surface-sunken);
-  --mesh-select-bg: var(--surface);
-  --mesh-menu-bg: var(--surface-raised);
   --mesh-focus-ring: var(--focus-ring);
   --mesh-row-highlight: rgba(var(--ink-rgb), 0.04);
 
   font-family: var(--font-primary);
+}
+
+/* Red ink is dark already: any fainter and a dropdown is too hard to read. */
+[data-map-theme='night']
+  :is(.comms-mesh-theme, .mesh-select-menu-popup)
+  :is(
+    .base-select-menu-text--chosen,
+    .base-select-menu-option:not(.base-select-menu-option--selected)
+  ) {
+  color: var(--ink);
 }
 
 /* The sidebar's close button, over the pane's top right corner at this width. */

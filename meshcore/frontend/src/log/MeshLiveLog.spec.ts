@@ -20,8 +20,8 @@ import MeshLiveLog from './MeshLiveLog.vue'
 
 /**
  * The live log as a whole. What matters: it says why it is empty in terms the
- * operator can act on, a failed read can be tried again, and the window, the
- * pause and the two lists work from their buttons.
+ * operator can act on, a failed read can be tried again, and the
+ * lists and the scopes work from their buttons.
  */
 
 function status(overrides: Partial<MeshStatus> = {}): MeshStatus {
@@ -53,11 +53,18 @@ async function mountLog(
     listPackets,
     getPacket: async (hash: string) => meshPacketDetail(hash),
     listMessages: async () => [],
-    getSending: async () => ({ loginSet: false, signedIn: false, scopes: [], radio: null }),
+    getSending: vi.fn<MeshApi['getSending']>(async () => ({
+      loginSet: true,
+      signedIn: true,
+      scopes: ['northeast'],
+      radio: null,
+    })),
     sendMessage: vi.fn<MeshApi['sendMessage']>(),
     signInToSend: vi.fn<MeshApi['signInToSend']>(),
     setChannelScope: vi.fn<MeshApi['setChannelScope']>(),
     addScope: vi.fn<MeshApi['addScope']>(),
+    removeScope: vi.fn<MeshApi['removeScope']>(),
+    setDefaultScope: vi.fn<MeshApi['setDefaultScope']>(),
   }
   const log = mount(MeshLiveLog, {
     props: { api, status: meshStatus, ground: 'dark' },
@@ -68,7 +75,7 @@ async function mountLog(
     log
       .findAll('button')
       .find((found) => (found.attributes('aria-label') ?? found.text()) === name)!
-  return { log, button, listPackets, message: () => log.get('.mesh-live-log-message').text() }
+  return { api, log, button, listPackets, message: () => log.get('.mesh-live-log-message').text() }
 }
 
 describe('MeshLiveLog', () => {
@@ -99,7 +106,7 @@ describe('MeshLiveLog', () => {
     [
       'with one source up and another down',
       listening({ state: 'reconnecting' }, {}),
-      'No packets heard in the last hour.',
+      'No packets heard in the last 24 hours.',
     ],
   ])('says why it is empty %s', async (_label, meshStatus, expected) => {
     const { log, message } = await mountLog(meshStatus)
@@ -107,21 +114,24 @@ describe('MeshLiveLog', () => {
     expect(log.get('.mesh-live-log-message').attributes('role')).toBe('status')
   })
 
-  it('says so while it reads, and names the window or the filters that found nothing', async () => {
+  it('says so while it reads, then what found nothing: the day, the filters or live traffic alone', async () => {
     const answer = deferred<{ packets: []; hasMore: false }>()
-    const { button, message } = await mountLog(
+    const { message } = await mountLog(
       LIVE,
       [],
       vi.fn<MeshApi['listPackets']>().mockReturnValue(answer.promise),
     )
     expect(message()).toBe('Reading the packets…')
     answer.resolve({ packets: [], hasMore: false })
-    await button('6 hours').trigger('click')
     await flushPromises()
-    expect(message()).toBe('No packets heard in the last 6 hours.')
+    expect(message()).toBe('No packets heard in the last 24 hours.')
     useMeshLogStore().toggleKind('trace')
     await flushPromises()
     expect(message()).toBe('No packets match the filters.')
+    useMeshLogStore().clearFilters()
+    useMeshStore().retainedShown = false
+    await flushPromises()
+    expect(message()).toBe('No packets heard yet.')
   })
 
   it('offers to try a failed read again', async () => {
@@ -141,25 +151,19 @@ describe('MeshLiveLog', () => {
     expect(log.findAll('.mesh-packet-list li')).toHaveLength(1)
   })
 
-  it('chooses how far back to look', async () => {
-    const { button, listPackets } = await mountLog()
-    expect(button('1 hour').attributes('aria-pressed')).toBe('true')
-    await button('24 hours').trigger('click')
-    expect(button('24 hours').attributes('aria-pressed')).toBe('true')
-    expect(button('1 hour').attributes('aria-pressed')).toBe('false')
-    expect(listPackets).toHaveBeenCalledTimes(2)
-  })
-
-  it('pauses and resumes, counting what waits', async () => {
-    const { button, message } = await mountLog(LIVE, ['aa'])
-    await button('Pause').trigger('click')
-    expect(message()).toBe('Paused.')
-    useMeshStore().receivePacket(meshPacket('bb', { receivedAt: Date.now() }))
+  it('folds the scopes away below the legend, reading them only while they are open', async () => {
+    const { api, log, button } = await mountLog()
+    const title = button('Scopes')
+    expect(title.attributes('aria-expanded')).toBe('false')
+    expect(api.getSending).not.toHaveBeenCalled()
+    await title.trigger('click')
     await flushPromises()
-    expect(message()).toBe('Paused. 1 new packet.')
-    await button('Resume').trigger('click')
-    expect(message()).toBe('')
-    expect(button('Pause')).toBeDefined()
+    expect(title.attributes('aria-expanded')).toBe('true')
+    const body = log.get(`[id="${title.attributes('aria-controls')}"]`)
+    expect(body.get('.mesh-scopes-list').text()).toContain('northeast')
+    expect(await axe(log.element)).toHaveNoViolations()
+    await title.trigger('click')
+    expect(log.find('.mesh-scopes-list').exists()).toBe(false)
   })
 
   it('goes to the nodes, and back when one’s packets are wanted', async () => {

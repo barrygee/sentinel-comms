@@ -28,6 +28,8 @@ const log = useMeshLogStore()
 
 <style scoped>
 .mesh-kind-filter {
+  /* Apart from the node filters above it. */
+  margin-top: 12px;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;

@@ -1,9 +1,8 @@
 <template>
-  <MeshRadioPane v-slot="{ read }" :api="api" heading="SCOPES">
+  <MeshRadioPane v-slot="{ read }" :api="api" label="Scopes">
     <MeshPaneNote>
       A scope limits a channel’s messages to the repeaters set to pass it on. Add the ones used near
-      you, then choose one for each channel below. Capitals count, so type a scope just as the
-      repeaters have it.
+      you, then choose one for each channel below. Scopes are always in lower case.
     </MeshPaneNote>
     <MeshNewScopeForm
       ref="newScopeForm"
@@ -41,10 +40,25 @@
   </MeshRadioPane>
 </template>
 
+<script lang="ts">
+import type { MeshApi } from '../api/meshApi'
+
+/** What the scopes need of the API. */
+export type MeshScopesApi = Pick<
+  MeshApi,
+  | 'listMessages'
+  | 'getSending'
+  | 'signInToSend'
+  | 'addScope'
+  | 'removeScope'
+  | 'setChannelScope'
+  | 'setDefaultScope'
+>
+</script>
+
 <script setup lang="ts">
 /** The scopes a channel can be limited to, which one each of the radio's channels uses, and the radio's own. */
 import { computed, ref } from 'vue'
-import type { MeshApi } from '../api/meshApi'
 import { useRadioChange } from '../composables/useRadioChange'
 import MeshDetailSection from '../log/MeshDetailSection.vue'
 import MeshChannelScope from '../messages/MeshChannelScope.vue'
@@ -55,18 +69,7 @@ import MeshPaneNote from './MeshPaneNote.vue'
 import MeshRadioPane from './MeshRadioPane.vue'
 import MeshScopeRow from './MeshScopeRow.vue'
 
-const props = defineProps<{
-  api: Pick<
-    MeshApi,
-    | 'listMessages'
-    | 'getSending'
-    | 'signInToSend'
-    | 'addScope'
-    | 'removeScope'
-    | 'setChannelScope'
-    | 'setDefaultScope'
-  >
-}>()
+const props = defineProps<{ api: MeshScopesApi }>()
 
 const store = useMeshMessagesStore()
 const newScopeForm = ref<{ focus: () => void } | null>(null)

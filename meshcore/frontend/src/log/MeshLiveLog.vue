@@ -8,8 +8,8 @@
       :placeholder="SEARCHES[view].placeholder"
     />
     <MeshLegendSection :status="status" :ground="ground" />
+    <MeshScopesSection :api="api" />
     <MeshViewPicker v-model="view" />
-    <MeshLogToolbar v-if="view === 'packets'" />
     <div class="mesh-live-log-list">
       <template v-if="view === 'packets'">
         <MeshLogFilters />
@@ -32,7 +32,7 @@
 <script setup lang="ts">
 /**
  * The MeshCore live log: every packet heard, newest first, with the path it
- * took, every node, and the messages, under the map's legend. It is the map's text equivalent, so whatever the map
+ * took, every node, and the messages, under the map's legend and the channels' scopes. It is the map's text equivalent, so whatever the map
  * shows can be found here.
  */
 import { computed, ref } from 'vue'
@@ -45,13 +45,13 @@ import { useMeshPacketLog } from '../composables/useMeshPacketLog'
 import MeshMessages from '../messages/MeshMessages.vue'
 import MeshNodeList from '../nodes/MeshNodeList.vue'
 import { useMeshLogStore } from '../stores/meshLogStore'
+import { useMeshStore } from '../stores/meshStore'
+import MeshScopesSection from '../radio/MeshScopesSection.vue'
 import MeshLogButton from './MeshLogButton.vue'
 import MeshLogFilters from './MeshLogFilters.vue'
-import MeshLogToolbar from './MeshLogToolbar.vue'
 import MeshPacketList from './MeshPacketList.vue'
 import MeshViewPicker, { type MeshLogView } from './MeshViewPicker.vue'
 import { searchPackets } from './packetSearch'
-import { countLabel } from './packetText'
 import { sourceProblem } from './sourceProblem'
 
 /** What the search at the top looks through in each view. */
@@ -72,6 +72,8 @@ const props = defineProps<{
     | 'signInToSend'
     | 'setChannelScope'
     | 'addScope'
+    | 'removeScope'
+    | 'setDefaultScope'
   >
   /** The sources' status, or null before the first read. */
   status: MeshStatus | null
@@ -81,6 +83,7 @@ const props = defineProps<{
 
 const view = ref<MeshLogView>('packets')
 const log = useMeshLogStore()
+const mesh = useMeshStore()
 /** Each view keeps its own search. */
 const searchTexts = ref<Record<MeshLogView, string>>({ packets: '', nodes: '', messages: '' })
 const searchText = computed({
@@ -97,10 +100,6 @@ const { read } = useMeshPacketLog(
 
 const hasFailed = computed(() => props.status?.configured === true && log.readState === 'failed')
 const message = computed(() => {
-  if (log.isPaused) {
-    const waiting = log.waitingCount > 0 ? ` ${countLabel(log.waitingCount, 'new packet')}.` : ''
-    return `Paused.${waiting}`
-  }
   if (hasFailed.value) return 'The packets can’t be read.'
   if (foundPackets.value.length > 0) return ''
   if (log.shownPackets.length > 0) return 'No packet matches the search.'
@@ -108,7 +107,7 @@ const message = computed(() => {
   if (problem !== null) return problem
   if (log.readState === 'reading') return 'Reading the packets…'
   if (log.activeFilterCount > 0) return 'No packets match the filters.'
-  return `No packets heard in the last ${log.windowHours === 1 ? 'hour' : countLabel(log.windowHours, 'hour')}.`
+  return mesh.retainedShown ? 'No packets heard in the last 24 hours.' : 'No packets heard yet.'
 })
 </script>
 

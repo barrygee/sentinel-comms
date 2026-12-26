@@ -7,6 +7,7 @@ import { MeshApiError, type MeshApi } from '../api/meshApi'
 import type { MeshSending } from '../api/meshTypes'
 import { deferred } from '../testing/deferred'
 import { meshSending } from '../testing/meshFixtures'
+import { clickOption } from '../testing/selectMenus'
 import MeshScopes from './MeshScopes.vue'
 
 /**
@@ -121,21 +122,20 @@ describe('the pane', () => {
     expect(wrapper.get('[role="status"]').text()).toBe('The radio’s settings can’t be read.')
   })
 
-  it('asks for the login first, then moves the keyboard to its heading', async () => {
+  it('asks for the login first, then keeps the keyboard in the pane', async () => {
     sending = meshSending({ signedIn: false })
     await show(MeshScopes)
     expect(buttonNames()).not.toContain('Add')
     await signIn()
     expect(signInToSend).toHaveBeenCalledExactlyOnceWith('barney', 'long enough')
     expect(buttonNames()).toContain('Add')
-    expect(document.activeElement).toBe(wrapper.get('h2').element)
+    expect(document.activeElement).toBe(wrapper.get('[role="group"]').element)
   })
 
-  it('has no accessibility violations, and is named by its heading', async () => {
+  it('has no accessibility violations, and is named for assistive technology', async () => {
     await show(MeshScopes)
     expect(await axe(wrapper.element)).toHaveNoViolations()
-    const titleId = wrapper.get('section').attributes('aria-labelledby')
-    expect(wrapper.get(`[id="${titleId}"]`).text()).toBe('SCOPES')
+    expect(wrapper.get('[role="group"]').attributes('aria-label')).toBe('Scopes')
   })
 })
 
@@ -181,11 +181,7 @@ describe('MeshScopes', () => {
     expect(channels().map((row) => row.get('span').text())).toEqual(['Public', '#test'])
     expect(chosen()).toEqual(['The radio’s own setting', 'northeast'])
     await channels()[0]!.get('[role="combobox"]').trigger('click')
-    const option = channels()[0]!
-      .findAll('[role="option"]')
-      .find((found) => found.text() === 'yorkshire')!
-    await option.trigger('mousedown')
-    await flushPromises()
+    await clickOption('yorkshire')
     expect(setChannelScope).toHaveBeenCalledExactlyOnceWith(0, 'Public', 'yorkshire')
     expect(chosen()).toEqual(['yorkshire', 'northeast'])
     expect(rows()[1]).toContain('yorkshireUsed by Public')
@@ -213,6 +209,13 @@ describe('MeshScopes', () => {
     expect(addScope).toHaveBeenCalledExactlyOnceWith('wales')
     expect(rows()).toHaveLength(3)
     expect(field('New scope').element.value).toBe('')
+  })
+
+  it('adds a scope in lower case, however it is typed', async () => {
+    await show(MeshScopes)
+    await field('New scope').setValue(' North-Wales ')
+    await submit()
+    expect(addScope).toHaveBeenCalledExactlyOnceWith('north-wales')
   })
 
   it('makes one change at a time', async () => {
@@ -296,12 +299,7 @@ describe('MeshScopes', () => {
     const menu = () => wrapper.get('[aria-label="The radio’s default scope"]')
     async function choose(label: string): Promise<void> {
       await menu().trigger('click')
-      const listId = menu().attributes('aria-controls')
-      const option = wrapper
-        .findAll(`[id="${listId}"] [role="option"]`)
-        .find((found) => found.text() === label)!
-      await option.trigger('mousedown')
-      await flushPromises()
+      await clickOption(label)
     }
 
     it('is shown, and set on the radio', async () => {

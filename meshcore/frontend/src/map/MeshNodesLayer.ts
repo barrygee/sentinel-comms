@@ -1,4 +1,4 @@
-import type { LayerSpecification, Map, MapLayerMouseEvent } from 'maplibre-gl'
+import type { FilterSpecification, LayerSpecification, Map, MapLayerMouseEvent } from 'maplibre-gl'
 import type { MeshNode } from '../api/meshTypes'
 import { DEFAULT_MESH_LABEL_FIELDS, MESH_LABEL, type MeshLabelFields } from './meshLabel'
 import { MESH_LAYER } from './meshLayerIds'
@@ -8,8 +8,11 @@ import { MESH_NODE_SYMBOLS } from './meshSymbols'
 import { BARE_LABEL_IMAGE_ID, LABEL_IMAGE_ID, nodeImageId } from './meshSymbolImages'
 import { ageLabel } from '../log/packetText'
 
-/** The zoom from which every node is named; further out only the one under the pointer is. */
+/** The zoom from which every node is named; further out only those on an active path or under the pointer are. */
 const NAMES_MIN_ZOOM = 9
+/** Further out the symbols are drawn smaller, so that fewer of their squares overlap. */
+const FAR_SYMBOL_SIZE = 0.75
+const FAR_ZOOM = 6
 const INACTIVE_OPACITY = 0.45
 /** Enough of a key to tell nodes apart, for one that gives no name. */
 const SHORT_KEY_DIGITS = 8
@@ -45,6 +48,13 @@ const CAPTIONED_FIELDS = [
  */
 const LAYOUT_SCALE = 2
 
+/** Between a label and one moved a row to make room for it. MapLibre pads what it places by 2 px a side. */
+const LABEL_ROW_GAP_PX = 4
+/** MapLibre's own margin round text it places. */
+const TEXT_PADDING_PX = 2
+/** How far MapLibre moves text anchored by its top or bottom back towards the node, unasked. */
+const ANCHOR_BASELINE_SHIFT_EM = 7 / 24
+
 /** The fonts names are written in. The host's basemap style must serve their glyphs. */
 export interface MeshLabelFonts {
   /** For names in Latin letters. */
@@ -79,13 +89,22 @@ export class MeshNodesLayer extends MeshMapLayer {
     this.labelFields = fields
   }
 
-  /** Draw `nodes` as of `now`; one last active before `activeSince` is faded (both Unix ms). */
-  setNodes(nodes: Iterable<MeshNode>, activeSince: number, now: number): void {
+  /**
+   * Draw `nodes` as of `now`; one last active before `activeSince` is faded (both Unix ms).
+   * Those in `ownKeys` are the operator's own radios.
+   */
+  setNodes(
+    nodes: Iterable<MeshNode>,
+    activeSince: number,
+    now: number,
+    ownKeys: ReadonlySet<string> = new Set(),
+  ): void {
     const features: GeoJSON.Feature[] = []
     for (const node of nodes) {
       const position = nodePosition(node)
       if (!position) continue
       const name = mapName(node)
+      const isOwn = ownKeys.has(node.publicKey)
       features.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: position },
@@ -97,10 +116,10 @@ export class MeshNodesLayer extends MeshMapLayer {
           heard: ageLabel(now - node.lastActiveAt).toUpperCase(),
           key: node.publicKey.slice(0, SHORT_KEY_DIGITS).toUpperCase(),
           position: `${position[1].toFixed(4)}, ${position[0].toFixed(4)}`,
-          image: nodeImageId(node.role),
+          image: nodeImageId(node.role, isOwn),
           opacity: node.lastActiveAt >= activeSince ? 1 : INACTIVE_OPACITY,
-          // Repeaters carry the mesh, so they stay on top where symbols overlap.
-          order: node.role === 'repeater' ? 1 : 0,
+          // The operator's own stay on top where symbols overlap, then repeaters, which carry the mesh.
+          order: isOwn ? 2 : node.role === 'repeater' ? 1 : 0,
         },
       })
     }
@@ -115,6 +134,15 @@ export class MeshNodesLayer extends MeshMapLayer {
       source: MESH_LAYER.nodes,
       layout: {
         'icon-image': ['get', 'image'],
+        'icon-size': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          FAR_ZOOM,
+          FAR_SYMBOL_SIZE,
+          NAMES_MIN_ZOOM,
+          1,
+        ],
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
         'symbol-sort-key': ['get', 'order'],
@@ -165,6 +193,13 @@ export class MeshNodesLayer extends MeshMapLayer {
       ? MESH_LABEL.heightPx + MESH_LABEL.namePaddingPx
       : MESH_LABEL.startPaddingPx
     const layoutSizePx = MESH_LABEL.fontSizePx * LAYOUT_SCALE
+    // In text sizes, as MapLibre wants them.
+    const textOffsetX = (textStartPx - MESH_LABEL.heightPx / 2) / layoutSizePx
+    const textOffsetY = MESH_LABEL.nameDropPx / layoutSizePx
+    // A row up or down, less the half line the anchor's change moves the text by itself.
+    const halfLinePx = (MESH_LABEL.fontSizePx * MESH_LABEL.lineHeightEm) / 2 + TEXT_PADDING_PX
+    const rowPx = MESH_LABEL.heightPx + LABEL_ROW_GAP_PX
+    const rowShift = (rowPx - halfLinePx) / layoutSizePx + ANCHOR_BASELINE_SHIFT_EM
     const layout = {
       'text-field': ['format', ...text],
       'text-font': [
@@ -180,10 +215,7 @@ export class MeshNodesLayer extends MeshMapLayer {
       'text-max-width': 1000,
       // The label's first 26 px, which is the well if it has one, are centred on the node.
       'text-anchor': 'left',
-      'text-offset': [
-        (textStartPx - MESH_LABEL.heightPx / 2) / layoutSizePx,
-        MESH_LABEL.nameDropPx / layoutSizePx,
-      ],
+      'text-offset': [textOffsetX, textOffsetY],
       'icon-image': hasSymbol ? LABEL_IMAGE_ID : BARE_LABEL_IMAGE_ID,
       'icon-text-fit': 'both',
     }
@@ -203,31 +235,59 @@ export class MeshNodesLayer extends MeshMapLayer {
         },
       },
       {
-        id: this.hoveredLayerId,
+        id: this.alwaysNamedLayerId,
         type: 'symbol',
         source: MESH_LAYER.nodeNames,
-        filter: this.hoveredFilter(this.hoveredKey),
-        layout: { ...layout, 'text-allow-overlap': true, 'icon-allow-overlap': true },
+        filter: this.alwaysNamedFilter,
+        layout: {
+          ...layout,
+          'text-allow-overlap': true,
+          'icon-allow-overlap': true,
+          // Where another label has its place, one goes a row above or below its symbol instead:
+          // MapLibre draws every label's text over every pill, so two in one place would mix.
+          'text-variable-anchor-offset': [
+            'left',
+            [textOffsetX, textOffsetY],
+            'bottom-left',
+            [textOffsetX, textOffsetY - rowShift],
+            'top-left',
+            [textOffsetX, textOffsetY + rowShift],
+          ],
+        },
         paint,
       },
     ]
   }
 
-  private get hoveredLayerId(): string {
+  private get alwaysNamedLayerId(): string {
     return this.labelFields.symbol ? MESH_LAYER.hoveredNodeName : MESH_LAYER.hoveredBareNodeName
   }
 
-  private hoveredFilter(publicKey: string | null): ['==', ['get', string], string] {
-    return ['==', ['get', 'publicKey'], publicKey ?? '']
+  /** The nodes labelled at any zoom: those on a path being drawn, and the one under the pointer. */
+  private get alwaysNamedFilter(): FilterSpecification {
+    const publicKeys = [...this.activeKeys]
+    if (this.hoveredKey !== null) publicKeys.push(this.hoveredKey)
+    return ['in', ['get', 'publicKey'], ['literal', publicKeys]]
   }
 
   private hoveredKey: string | null = null
+  private activeKeys: ReadonlySet<string> = new Set()
+
+  /** Label these nodes at any zoom, in place of those named before. */
+  nameActive(publicKeys: ReadonlySet<string>): void {
+    this.activeKeys = publicKeys
+    this.applyAlwaysNamed()
+  }
 
   private nameHovered(publicKey: string | null): void {
     if (publicKey === this.hoveredKey) return
     this.hoveredKey = publicKey
-    if (this.map.getLayer(this.hoveredLayerId)) {
-      this.map.setFilter(this.hoveredLayerId, this.hoveredFilter(publicKey))
+    this.applyAlwaysNamed()
+  }
+
+  private applyAlwaysNamed(): void {
+    if (this.map.getLayer(this.alwaysNamedLayerId)) {
+      this.map.setFilter(this.alwaysNamedLayerId, this.alwaysNamedFilter)
     }
   }
 
