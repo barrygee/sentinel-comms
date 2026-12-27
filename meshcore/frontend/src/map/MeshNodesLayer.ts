@@ -15,18 +15,17 @@ import { groupByCell } from './nodeGroups'
 import type { MeshPalette } from './meshPalette'
 import { ageLabel } from '../log/packetText'
 
-/** The zoom from which every node is named; further out only the chosen one and the one under the pointer are. */
-const NAMES_MIN_ZOOM = 9
+/** The zoom from which labels show every value wanted; further out there is room for the name only. */
+const DETAILS_MIN_ZOOM = 9
 /** The zoom from which every node is drawn by itself, however close to another: one past the repeaters'. */
 const ALL_NODES_MIN_ZOOM = 11
 /** A count's filled middle, and the ring round it (px). */
 const GROUP_RADIUS_PX = 10
 const GROUP_RING_PX = 6
-/** The square whose nodes are counted together: far out so that counts sit clear of each other… */
+/** The square whose nodes are counted together, so that counts sit clear of each other. */
 const COUNT_CELL_PX = 1.5 * 2 * (GROUP_RADIUS_PX + GROUP_RING_PX)
-/** …and once nodes are named, so that labels do, with room for each extra value on them. */
-const LABEL_CELL_PX = 150
-const LABEL_CELL_PER_FIELD_PX = 90
+/** Keeps names off a count's circle, which is wider than its digits (px). */
+const COUNT_CLEARANCE_PX = 10
 /** The highest count written out: a longer one wouldn't fit. */
 const MAX_WRITTEN_COUNT = 99
 /** How much closer clicking a group goes. */
@@ -54,12 +53,12 @@ const EMOJI =
 const NOT_LATIN = /[^\u{20}-\u{FF}]/u
 
 /**
- * A node's name as its label writes it, in capitals like every map label's.
+ * A node's name as its label writes it, or the start of its key in capitals.
  * Without emoji: map text has one colour, so they would be solid blocks.
  */
 function mapName({ name, publicKey }: MeshNode): string {
   const written = (name ?? '').replace(EMOJI, '').replace(/\s+/g, ' ').trim()
-  return (written || publicKey.slice(0, SHORT_KEY_DIGITS)).toUpperCase()
+  return written || publicKey.slice(0, SHORT_KEY_DIGITS).toUpperCase()
 }
 
 /** A label's values that are written small, each after what it is. In the order they are shown. */
@@ -191,7 +190,7 @@ export class MeshNodesLayer extends MeshMapLayer {
             others,
             ({ geometry }) => geometry.coordinates as MeshPosition,
             zoom,
-            this.cellPxAt(zoom),
+            COUNT_CELL_PX,
           ).filter(({ members }) => members.length > 1)
     const grouped = new Set(groups.flatMap(({ members }) => members))
     const features = this.nodeFeatures.map((feature) => ({
@@ -212,13 +211,6 @@ export class MeshNodesLayer extends MeshMapLayer {
     )
   }
 
-  private cellPxAt(zoom: number): number {
-    const { symbol: _symbol, name, ...others } = this.labelFields
-    const extraFields = Object.values(others).filter(Boolean).length
-    if (zoom < NAMES_MIN_ZOOM || (!name && extraFields === 0)) return COUNT_CELL_PX
-    return LABEL_CELL_PX + extraFields * LABEL_CELL_PER_FIELD_PX
-  }
-
   protected buildLayers(palette: MeshPalette): LayerSpecification[] {
     const symbols = {
       id: MESH_LAYER.nodes,
@@ -236,9 +228,11 @@ export class MeshNodesLayer extends MeshMapLayer {
     // Under the symbols, so no node is hidden by another's label; but a label without a
     // symbol, or with its own, goes over them, to cover the one it stands for.
     const coversSymbol = !this.labelFields.symbol || palette.labelDots !== null
-    const labels = this.buildLabelLayers(coversSymbol)
+    const [names, ...alwaysNamed] = this.buildLabelLayers(coversSymbol)
+    // MapLibre places the topmost layer first, so over the names the counts keep their places.
+    const labels = [...(names ? [names] : []), ...this.buildGroupLayers(palette), ...alwaysNamed]
     const layers = coversSymbol ? [symbols, ...labels] : [...labels, symbols]
-    return [...this.buildGroupLayers(palette), ...layers] as LayerSpecification[]
+    return layers as LayerSpecification[]
   }
 
   private buildGroupLayers({ group }: MeshPalette): object[] {
@@ -263,7 +257,7 @@ export class MeshNodesLayer extends MeshMapLayer {
           'text-font': [this.labelFonts.latin],
           'text-size': ['case', ['>', ['length', ['get', 'count']], 2], 10, 13],
           'text-allow-overlap': true,
-          'text-ignore-placement': true,
+          'text-padding': COUNT_CLEARANCE_PX,
         },
         paint: { 'text-color': group.text },
       },
@@ -302,9 +296,7 @@ export class MeshNodesLayer extends MeshMapLayer {
     // A symbol by itself needs no label: it is on the map already.
     if (text.length === 0) return []
     const hasSymbol = this.labelFields.symbol
-    const textStartPx = hasSymbol
-      ? MESH_LABEL.heightPx + MESH_LABEL.namePaddingPx
-      : MESH_LABEL.startPaddingPx
+    const textStartPx = hasSymbol ? MESH_LABEL.heightPx : MESH_LABEL.startPaddingPx
     const layoutSizePx = MESH_LABEL.fontSizePx * LAYOUT_SCALE
     // In text sizes, as MapLibre wants them.
     const textOffsetX = (textStartPx - MESH_LABEL.heightPx / 2) / layoutSizePx
@@ -326,7 +318,7 @@ export class MeshNodesLayer extends MeshMapLayer {
       'text-line-height': MESH_LABEL.lineHeightEm,
       // On one line, however long.
       'text-max-width': 1000,
-      // The label's first 26 px, which is the well if it has one, are centred on the node.
+      // The label's first square, where the dot is if it has one, is centred on the node.
       'text-anchor': 'left',
       'text-offset': [textOffsetX, textOffsetY],
       'icon-image': hasSymbol
@@ -340,9 +332,22 @@ export class MeshNodesLayer extends MeshMapLayer {
         id: hasSymbol ? MESH_LAYER.nodeNames : MESH_LAYER.bareNodeNames,
         type: 'symbol',
         source: MESH_LAYER.nodeNames,
-        minzoom: NAMES_MIN_ZOOM,
+        // Without a name there is nothing short to show further out.
+        minzoom: this.labelFields.name ? 0 : DETAILS_MIN_ZOOM,
         filter: ['!', ['get', 'grouped']],
-        layout: { ...layout, 'symbol-sort-key': ['-', ['get', 'order']] },
+        layout: {
+          ...layout,
+          'text-field': this.labelFields.name
+            ? [
+                'step',
+                ['zoom'],
+                ['format', ...text.slice(0, 2)],
+                DETAILS_MIN_ZOOM,
+                ['format', ...text],
+              ]
+            : layout['text-field'],
+          'symbol-sort-key': ['-', ['get', 'order']],
+        },
         paint: {
           ...paint,
           'text-opacity': ['get', 'opacity'],
@@ -436,7 +441,7 @@ export class MeshNodesLayer extends MeshMapLayer {
   private zoomToGroup(group: GeoJSON.Feature): void {
     this.map.easeTo({
       center: (group.geometry as GeoJSON.Point).coordinates as MeshPosition,
-      zoom: Math.max(this.map.getZoom() + GROUP_CLICK_ZOOM_STEP, NAMES_MIN_ZOOM),
+      zoom: Math.max(this.map.getZoom() + GROUP_CLICK_ZOOM_STEP, DETAILS_MIN_ZOOM),
       duration: GROUP_CLICK_DURATION_MS,
     })
   }

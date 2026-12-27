@@ -365,7 +365,7 @@ class TestScope:
     @pytest.mark.parametrize("scope", ["northeast", ""])
     async def test_a_message_is_not_sent_while_its_scope_is_uncertain(self, radio, source, scope):
         radio.answers[frames.SET_SCOPE] = lambda _command: []
-        with pytest.raises(RadioRefusedError, match="wasn’t transmitted"):
+        with pytest.raises(RadioRefusedError, match="wasn’t sent"):
             await source.send(message(target=CHANNEL, scope=scope))
         assert sent_commands(radio) == []
 

@@ -29,12 +29,8 @@ function propertiesOf(node: MeshNode): GeoJSON.GeoJsonProperties {
   return map.featuresOf(MESH_LAYER.nodes)[0]!.properties
 }
 
-/** The layers drawn over the groups'. */
-const layersOfNodes = (map: FakeMeshMap) => {
-  const [groups, counts, ...others] = map.layers.keys()
-  expect([groups, counts]).toEqual([MESH_LAYER.nodeGroups, MESH_LAYER.nodeGroupCounts])
-  return others
-}
+/** Its layers' ids, bottom to top. */
+const layerOrder = (map: FakeMeshMap) => [...map.layers.keys()]
 
 /** The filter that names these nodes, whatever the zoom. */
 const naming = (...publicKeys: string[]) => ['in', ['get', 'publicKey'], ['literal', publicKeys]]
@@ -61,7 +57,7 @@ describe('MeshNodesLayer', () => {
           publicKey: 'a',
           isOwn: false,
           grouped: false,
-          name: 'NODE A',
+          name: 'Node a',
           role: 'REPEATER',
           heard: 'JUST NOW',
           key: 'A',
@@ -103,18 +99,19 @@ describe('MeshNodesLayer', () => {
   })
 
   it.each([
-    ['without its emoji', '🏔️ Hill  👩‍🚀 Top 🇬🇧', 'HILL TOP'],
-    ['as its key when it has only emoji', '📡', '01234567'],
-    ['as its key when it gives none', null, '01234567'],
-    ['with its digits, which emoji share', 'Node 7 #1', 'NODE 7 #1'],
+    ['without its emoji', '🏔️ Hill  👩‍🚀 Top 🇬🇧', 'Hill Top'],
+    ['as its key, in capitals, when it has only emoji', '📡', 'ABCDEF01'],
+    ['as its key when it gives none', null, 'ABCDEF01'],
+    ['with its digits, which emoji share', 'Node 7 #1', 'Node 7 #1'],
   ])('names a node %s', (_label, name, written) => {
-    expect(propertiesOf(meshNode('0123456789abcdef', { name }))!.name).toBe(written)
+    expect(propertiesOf(meshNode('abcdef0123456789', { name }))!.name).toBe(written)
   })
 
   it('writes names in the Latin font, or the other for letters it lacks', () => {
     expect(propertiesOf(meshNode('a', { name: 'Café' }))!.isLatin).toBe(true)
-    // Its capital is past the Latin font's last letter, though it isn't.
-    expect(propertiesOf(meshNode('a', { name: 'ÿ' }))!.isLatin).toBe(false)
+    // The Latin font's last letter, and the one after it.
+    expect(propertiesOf(meshNode('a', { name: 'ÿ' }))!.isLatin).toBe(true)
+    expect(propertiesOf(meshNode('a', { name: 'Ā' }))!.isLatin).toBe(false)
     expect(propertiesOf(meshNode('a', { name: 'Київ' }))!.isLatin).toBe(false)
     const { map } = drawnLayer()
     expect(map.layers.get(MESH_LAYER.nodeNames)!.layout).toMatchObject({
@@ -127,16 +124,16 @@ describe('MeshNodesLayer', () => {
     })
   })
 
-  it('puts each name on a label with its well under the node, faded with it', () => {
+  it('puts each name on a label with its dot over the node, faded with it', () => {
     const { map } = drawnLayer()
     const label = map.layers.get(MESH_LAYER.nodeNames)!
-    // The well is 26 px, so its middle is 13 px and 6 px before the name, laid out at 28 px.
+    // The dot's square is 20 px, so its middle is 10 px before the name, laid out at 26 px.
     expect(label.layout).toMatchObject({
       'icon-image': ['case', ['get', 'isOwn'], OWN_LABEL_IMAGE_ID, LABEL_IMAGE_ID],
       'icon-text-fit': 'both',
       'text-anchor': 'left',
-      'text-size': 28,
-      'text-offset': [19 / 28, -0.5 / 28],
+      'text-size': 26,
+      'text-offset': [10 / 26, -0.5 / 26],
     })
     expect(label.paint).toMatchObject({
       'text-opacity': ['get', 'opacity'],
@@ -156,10 +153,18 @@ describe('MeshNodesLayer', () => {
   })
 
   describe('what the labels show', () => {
-    /** The label's text at its drawn sizes: each part, and its size in pixels. */
-    function labelText(map: FakeMeshMap): [unknown, number][] {
+    /** A label's text, further out than zoom 9 and from there on. */
+    function textByZoom(map: FakeMeshMap): { far: unknown[]; near: unknown[] } {
       const layout = map.layers.get(MESH_LAYER.nodeNames)!.layout as Record<string, unknown>
-      const [, ...parts] = layout['text-field'] as unknown[]
+      const [step, zoom, far, nearFrom, near] = layout['text-field'] as unknown[]
+      expect([step, zoom, nearFrom]).toEqual(['step', ['zoom'], 9])
+      return { far: far as unknown[], near: near as unknown[] }
+    }
+
+    /** The parts of a label's text, each with its drawn size in pixels. */
+    function partsOf(map: FakeMeshMap, [format, ...parts]: unknown[]): [unknown, number][] {
+      expect(format).toBe('format')
+      const layout = map.layers.get(MESH_LAYER.nodeNames)!.layout as Record<string, unknown>
       const written: [unknown, number][] = []
       for (let index = 0; index < parts.length; index += 2) {
         const { 'font-scale': scale } = parts[index + 1] as { 'font-scale': number }
@@ -168,52 +173,69 @@ describe('MeshNodesLayer', () => {
       return written
     }
 
-    it('is the name alone to begin with', () => {
-      expect(labelText(drawnLayer().map)).toEqual([[['get', 'name'], 14]])
+    it('is the name alone to begin with, at every zoom', () => {
+      const { map } = drawnLayer()
+      const { far, near } = textByZoom(map)
+      expect(partsOf(map, far)).toEqual([[['get', 'name'], 13]])
+      expect(near).toEqual(far)
+      expect(map.layers.get(MESH_LAYER.nodeNames)!.minzoom).toBe(0)
+    })
+
+    it('is still the name alone further out than zoom 9, whatever else is wanted', () => {
+      const { map } = drawnLayer({ role: true, position: true })
+      expect(partsOf(map, textByZoom(map).far)).toEqual([[['get', 'name'], 13]])
     })
 
     it('adds each field wanted after the name, small, behind its caption', () => {
       const { map } = drawnLayer({ role: true, heard: true, key: true, position: true })
-      expect(labelText(map)).toEqual([
-        [['get', 'name'], 14],
+      expect(partsOf(map, textByZoom(map).near)).toEqual([
+        [['get', 'name'], 13],
         ['   ROLE ', 10],
-        [['get', 'role'], 12],
+        [['get', 'role'], 11],
         ['   HEARD ', 10],
-        [['get', 'heard'], 12],
+        [['get', 'heard'], 11],
         ['   KEY ', 10],
-        [['get', 'key'], 12],
+        [['get', 'key'], 11],
         ['   POS ', 10],
-        [['get', 'position'], 12],
+        [['get', 'position'], 11],
       ])
     })
 
-    it('starts with the first field when the name is off', () => {
+    it('starts with the first field, from zoom 9 on, when the name is off', () => {
       const { map } = drawnLayer({ name: false, key: true })
-      expect(labelText(map)).toEqual([
+      const { minzoom, layout } = map.layers.get(MESH_LAYER.nodeNames)!
+      expect(minzoom).toBe(9)
+      expect(partsOf(map, (layout as Record<string, unknown[]>)['text-field']!)).toEqual([
         ['KEY ', 10],
-        [['get', 'key'], 12],
+        [['get', 'key'], 11],
       ])
     })
 
     it('is nothing but the symbols on the map with every other field off', () => {
       const { map } = drawnLayer({ name: false })
-      expect(layersOfNodes(map)).toEqual([MESH_LAYER.nodes])
+      expect(layerOrder(map)).toEqual([
+        MESH_LAYER.nodeGroups,
+        MESH_LAYER.nodeGroupCounts,
+        MESH_LAYER.nodes,
+      ])
       pointAt(map, 'a')
       expect(map.setFilter).not.toHaveBeenCalled()
     })
 
-    it('covers the symbols with solid labels without a well when the symbol is off', () => {
+    it('covers the symbols with solid labels without a dot when the symbol is off', () => {
       const { map } = drawnLayer({ symbol: false })
-      expect(layersOfNodes(map)).toEqual([
+      expect(layerOrder(map)).toEqual([
         MESH_LAYER.nodes,
         MESH_LAYER.bareNodeNames,
+        MESH_LAYER.nodeGroups,
+        MESH_LAYER.nodeGroupCounts,
         MESH_LAYER.hoveredBareNodeName,
       ])
       const label = map.layers.get(MESH_LAYER.bareNodeNames)!
-      // 12 px in, where a well's middle would be 13 px.
+      // 8 px in, where a dot's middle would be 10 px.
       expect(label.layout).toMatchObject({
         'icon-image': BARE_LABEL_IMAGE_ID,
-        'text-offset': [-1 / 28, -0.5 / 28],
+        'text-offset': [-2 / 26, -0.5 / 26],
       })
       expect(label.paint).toMatchObject({ 'icon-opacity': 1, 'text-opacity': ['get', 'opacity'] })
       pointAt(map, 'a')
@@ -226,9 +248,11 @@ describe('MeshNodesLayer', () => {
     it('covers the symbols with solid labels where those have dots of their own', () => {
       const { map, layer } = drawnLayer()
       layer.draw(MESH_PALETTES.bright)
-      expect(layersOfNodes(map)).toEqual([
+      expect(layerOrder(map)).toEqual([
         MESH_LAYER.nodes,
         MESH_LAYER.nodeNames,
+        MESH_LAYER.nodeGroups,
+        MESH_LAYER.nodeGroupCounts,
         MESH_LAYER.hoveredNodeName,
       ])
       expect(map.layers.get(MESH_LAYER.nodeNames)!.paint).toMatchObject({ 'icon-opacity': 1 })
@@ -242,8 +266,10 @@ describe('MeshNodesLayer', () => {
       expect(map.layers.has(MESH_LAYER.hoveredNodeName)).toBe(false)
       layer.setLabelFields(DEFAULT_MESH_LABEL_FIELDS)
       layer.draw(MESH_PALETTES.dark)
-      expect(layersOfNodes(map)).toEqual([
+      expect(layerOrder(map)).toEqual([
         MESH_LAYER.nodeNames,
+        MESH_LAYER.nodeGroups,
+        MESH_LAYER.nodeGroupCounts,
         MESH_LAYER.hoveredNodeName,
         MESH_LAYER.nodes,
       ])
@@ -294,12 +320,12 @@ describe('MeshNodesLayer', () => {
     const [first, usual, second, above, third, below] = places
     expect([first, second, third]).toEqual(['left', 'bottom-left', 'top-left'])
     expect(usual).toEqual(layout['text-offset'])
-    // MapLibre sets text anchored by its bottom half a line (8.4 px) and 7/24 of a text size (28 px)
+    // MapLibre sets text anchored by its bottom half a line (7.8 px) and 7/24 of a text size (26 px)
     // above the place given, less its 2 px margin; below is the same the other way up.
     const rowPx = (offset: [number, number]) =>
-      Math.abs(offset[1] - usual[1]) * 28 + 8.4 + 2 - 28 * (7 / 24)
-    expect(rowPx(above)).toBeCloseTo(26 + 4)
-    expect(rowPx(below)).toBeCloseTo(26 + 4)
+      Math.abs(offset[1] - usual[1]) * 26 + 7.8 + 2 - 26 * (7 / 24)
+    expect(rowPx(above)).toBeCloseTo(20 + 4)
+    expect(rowPx(below)).toBeCloseTo(20 + 4)
     expect(above[1]).toBeLessThan(usual[1])
     expect(below[1]).toBeGreaterThan(usual[1])
   })
@@ -441,23 +467,23 @@ describe('MeshNodesLayer', () => {
       expect(counts()).toEqual([])
     })
 
-    it('need more room once they are named, and more for each extra value', () => {
-      // About 90 px apart at zoom 9, over one edge of a 48 px square but in one of 150 px.
+    it('take the same room whatever the labels show', () => {
+      // About 90 px apart at zoom 9: not in one 48 px square, though their labels would overlap.
       const apart = [meshNode('a', SUMMIT), meshNode('b', { ...SUMMIT, longitude: -1.88 })]
-      const groupsAt = (zoom: number, fields?: Partial<MeshLabelFields>) => {
-        const { counts, show } = layerAt(zoom, fields)
+      const all = { role: true, heard: true, key: true, position: true }
+      for (const fields of [{ name: false }, {}, all]) {
+        const { counts, show } = layerAt(9, fields)
         show(apart)
-        return counts().length
+        expect(counts()).toEqual([])
       }
-      expect(groupsAt(9, { name: false })).toBe(0)
-      expect(groupsAt(9)).toBe(1)
-      const wider = [meshNode('a', SUMMIT), meshNode('b', { ...SUMMIT, longitude: -1.7 })]
-      const { counts, show } = layerAt(9)
-      show(wider)
-      expect(counts()).toEqual([])
-      const all = layerAt(9, { role: true, heard: true, key: true, position: true })
-      all.show(wider)
-      expect(all.counts()).toEqual(['2'])
+    })
+
+    it('keep their counts, clear of any name', () => {
+      const { map } = layerAt(6)
+      const { layout } = map.layers.get(MESH_LAYER.nodeGroupCounts)!
+      expect(layout).toMatchObject({ 'text-allow-overlap': true, 'text-padding': 10 })
+      // MapLibre places a name over a count that gives up its place.
+      expect(layout).not.toHaveProperty('text-ignore-placement')
     })
 
     it('are drawn by themselves while chosen', () => {

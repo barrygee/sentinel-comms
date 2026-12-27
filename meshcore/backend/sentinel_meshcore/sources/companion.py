@@ -62,7 +62,7 @@ CONTACTS_REFRESH_S = 60.0
 # How often the radio is asked for its battery and the rest of its condition.
 CONDITION_REFRESH_S = 300.0
 
-_NO_ANSWER = "The companion radio didn’t answer, so the message may or may not have been transmitted."
+_NO_ANSWER = "The companion radio didn’t answer, so the message may or may not have been sent."
 _LOCATION_UNANSWERED = "The companion radio didn’t answer, so its location may or may not have changed."
 _DEFAULT_SCOPE_UNANSWERED = "The companion radio didn’t answer, so its default scope may or may not have changed."
 # In place of a scope's key: go back to the radio's own setting.
@@ -293,11 +293,9 @@ class CompanionSource(ReconnectingSource):
         if not answer.is_error():
             return
         if "error_code" not in answer.payload:
-            raise RadioRefusedError("The companion radio didn’t answer, so the message wasn’t transmitted.")
+            raise RadioRefusedError("The companion radio didn’t answer, so the message wasn’t sent.")
         if scope:
-            raise RadioRefusedError(
-                "The companion radio’s firmware can’t set a scope, so the message wasn’t transmitted."
-            )
+            raise RadioRefusedError("The companion radio’s firmware can’t set a scope, so the message wasn’t sent.")
         # Firmware without scopes refuses this too, and has none to go back from.
         self._scope = ""
 

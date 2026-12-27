@@ -1,7 +1,7 @@
 <template>
   <form class="mesh-sending-sign-in" @submit.prevent="signIn">
     <p :id="noteId" class="mesh-sending-sign-in-note">
-      Sign in to transmit from this browser. You’re asked only once.
+      Sign in to send from this browser. You’re asked only once.
     </p>
     <BaseTextField
       v-model="username"

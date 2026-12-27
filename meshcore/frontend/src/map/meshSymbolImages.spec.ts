@@ -71,17 +71,21 @@ describe('putMeshImages', () => {
     expect(map.addImage.mock.calls.every(([, , options]) => options?.pixelRatio === 2)).toBe(true)
   })
 
-  it('draws the label as a pill with a well, stretched only where the name goes', () => {
+  it('draws the label as a flat pill, stretched only where the name goes', () => {
     const map = new FakeMeshMap()
     putMeshImages(map.asMap, MESH_PALETTES.dark)
-    // A 26 px well, 6 px, 2 px to stretch and 10 px, at twice the size.
+    // 20 px for the dot, 2 px to stretch and 8 px, at twice the size.
     expect(map.images.get(LABEL_IMAGE_ID)).toEqual({
-      width: 88,
-      height: 52,
-      rectangles: { '#000000': [0, 0, 88, 52], '#15171d': [0, 0, 52, 52] },
+      width: 60,
+      height: 40,
+      rectangles: { '#000000': [0, 0, 60, 40] },
     })
     const [, , options] = map.addImage.mock.calls.find(([id]) => id === LABEL_IMAGE_ID)!
-    expect(options).toEqual({ pixelRatio: 2, stretchX: [[64, 68]], content: [64, 8.2, 68, 41.8] })
+    expect(options).toEqual({
+      pixelRatio: 2,
+      stretchX: [[40, 44]],
+      content: [40, expect.closeTo(3.4), 44, expect.closeTo(34.6)],
+    })
   })
 
   it('puts dots that can be seen on the labels of a map whose own are black', () => {
@@ -89,25 +93,38 @@ describe('putMeshImages', () => {
     putMeshImages(map.asMap, MESH_PALETTES.dark)
     expect(map.images.get(OWN_LABEL_IMAGE_ID)).toEqual(map.images.get(LABEL_IMAGE_ID))
     putMeshImages(map.asMap, MESH_PALETTES.bright)
-    const rectangles = { '#000000': [0, 0, 88, 52], '#15171d': [0, 0, 52, 52] }
+    const rectangles = { '#000000': [0, 0, 60, 40] }
     const { path } = MESH_NODE_SYMBOLS.none
-    const label = { width: 88, height: 52, rectangles, path }
+    const label = { width: 60, height: 40, rectangles, path }
     expect(map.images.get(LABEL_IMAGE_ID)).toEqual({ ...label, fill: '#ffffff' })
     expect(map.images.get(OWN_LABEL_IMAGE_ID)).toEqual({ ...label, fill: '#7a5cff' })
     expect(map.images.get(nodeImageId('none'))).toMatchObject({ fill: '#000000' })
   })
 
-  it('draws the label for a node without a symbol as a pill without a well', () => {
+  it('draws the label for a node without a symbol as a pill without room for a dot', () => {
     const map = new FakeMeshMap()
     putMeshImages(map.asMap, MESH_PALETTES.dark)
-    // 12 px, 2 px to stretch and 10 px, at twice the size.
+    // 8 px, 2 px to stretch and 8 px, at twice the size.
     expect(map.images.get(BARE_LABEL_IMAGE_ID)).toEqual({
-      width: 48,
-      height: 52,
-      rectangles: { '#000000': [0, 0, 48, 52] },
+      width: 36,
+      height: 40,
+      rectangles: { '#000000': [0, 0, 36, 40] },
     })
     const [, , options] = map.addImage.mock.calls.find(([id]) => id === BARE_LABEL_IMAGE_ID)!
-    expect(options).toEqual({ pixelRatio: 2, stretchX: [[24, 28]], content: [24, 8.2, 28, 41.8] })
+    expect(options).toEqual({
+      pixelRatio: 2,
+      stretchX: [[16, 20]],
+      content: [16, expect.closeTo(3.4), 20, expect.closeTo(34.6)],
+    })
+  })
+
+  it('draws every label on the palette’s own ground', () => {
+    const map = new FakeMeshMap()
+    putMeshImages(map.asMap, MESH_PALETTES.mint)
+    for (const imageId of [LABEL_IMAGE_ID, OWN_LABEL_IMAGE_ID, BARE_LABEL_IMAGE_ID]) {
+      const { rectangles } = map.images.get(imageId) as { rectangles: Record<string, number[]> }
+      expect(Object.keys(rectangles)).toEqual(['#151618'])
+    }
   })
 
   it('replaces the images when the palette changes', () => {

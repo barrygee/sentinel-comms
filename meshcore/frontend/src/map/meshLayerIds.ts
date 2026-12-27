@@ -11,5 +11,5 @@ export const MESH_LAYER = {
   hoveredBareNodeName: 'mesh-hovered-bare-node-name',
 } as const
 
-/** Every one of them, bottom to top, for a host that orders its map's layers. Not all are drawn at once. */
+/** Every one of them, for a host that tells them from its own. Not all are drawn at once, and their order varies. */
 export const MESH_LAYER_IDS: readonly string[] = Object.values(MESH_LAYER)

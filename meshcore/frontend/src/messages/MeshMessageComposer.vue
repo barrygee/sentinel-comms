@@ -18,7 +18,7 @@
     </p>
     <p v-if="sendError" class="mesh-composer-error" role="alert">{{ sendError }}</p>
     <MeshLogButton type="submit" class="mesh-composer-send" :disabled="!canSend">
-      {{ isSending ? 'Transmitting…' : 'Transmit' }}
+      {{ isSending ? 'Sending…' : 'Send' }}
     </MeshLogButton>
   </form>
 </template>
@@ -62,7 +62,7 @@ const draft = computed({
 const obstacle = computed(() => {
   if (store.sending === null) return 'Checking the companion radio…'
   if (!store.sending.loginSet)
-    return 'Transmit is off. Set a username and password in Settings to turn it on.'
+    return 'Sending is off. Set a username and password in Settings to turn it on.'
   if (store.sending.radio === null)
     return 'The companion radio isn’t connected, so you can’t reply.'
   if (props.conversation.target !== null) return ''
@@ -80,7 +80,7 @@ const byteLimit = computed(() => {
 const textError = computed(() =>
   textBytes(draft.value) > byteLimit.value ? 'Too long for one message' : '',
 )
-/** What pressing Transmit would send, or null while it can't be. */
+/** What pressing Send would send, or null while it can't be. */
 const outgoing = computed<{ target: MeshMessageTarget; text: string } | null>(() => {
   const { target } = props.conversation
   const isReady = !isSending.value && textBytes(draft.value) > 0 && textError.value === ''
@@ -122,7 +122,7 @@ function showFailure(error: unknown): void {
     return
   }
   const reason = error instanceof MeshApiError ? error.reason : null
-  sendError.value = reason ?? 'The message could not be transmitted.'
+  sendError.value = reason ?? 'The message could not be sent.'
 }
 </script>
 

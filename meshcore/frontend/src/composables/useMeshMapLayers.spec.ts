@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, nextTick, ref } from 'vue'
 import { DEFAULT_MESH_LABEL_FIELDS } from '../map/meshLabel'
 import type { MapEdges } from '../map/mapFraming'
-import { MESH_LAYER, MESH_LAYER_IDS } from '../map/meshLayerIds'
+import { MESH_LAYER } from '../map/meshLayerIds'
 import { MeshTrafficCanvas } from '../map/MeshTrafficCanvas'
 import { MESH_PALETTES, type MeshGround } from '../map/meshPalette'
 import { useMeshLogStore } from '../stores/meshLogStore'
@@ -66,10 +66,14 @@ describe('useMeshMapLayers', () => {
     store.setNodes(NODES)
     store.setLinks([meshLink('a', 'b', 1)])
     onStyleLoaded(map.asMap)
-    const { bareNodeNames, hoveredBareNodeName } = MESH_LAYER
-    expect([...map.layers.keys()]).toEqual(
-      MESH_LAYER_IDS.filter((id) => id !== bareNodeNames && id !== hoveredBareNodeName),
-    )
+    expect([...map.layers.keys()]).toEqual([
+      MESH_LAYER.links,
+      MESH_LAYER.nodeNames,
+      MESH_LAYER.nodeGroups,
+      MESH_LAYER.nodeGroupCounts,
+      MESH_LAYER.hoveredNodeName,
+      MESH_LAYER.nodes,
+    ])
     expect(map.featuresOf(MESH_LAYER.links)).toHaveLength(1)
     expect(map.featuresOf(MESH_LAYER.nodes).map(({ properties }) => properties!.opacity)).toEqual([
       1, 0.45,
@@ -224,10 +228,14 @@ describe('useMeshMapLayers', () => {
     onStyleLoaded(map.asMap)
     labelFields.value = { ...DEFAULT_MESH_LABEL_FIELDS, symbol: false }
     await nextTick()
-    const { nodeNames, hoveredNodeName } = MESH_LAYER
-    expect([...map.layers.keys()]).toEqual(
-      MESH_LAYER_IDS.filter((id) => id !== nodeNames && id !== hoveredNodeName),
-    )
+    expect([...map.layers.keys()]).toEqual([
+      MESH_LAYER.links,
+      MESH_LAYER.nodes,
+      MESH_LAYER.bareNodeNames,
+      MESH_LAYER.nodeGroups,
+      MESH_LAYER.nodeGroupCounts,
+      MESH_LAYER.hoveredBareNodeName,
+    ])
     expect(map.featuresOf(MESH_LAYER.nodes)).toHaveLength(2)
     expect(new Set(map.visibility.values())).toEqual(new Set(['none']))
   })

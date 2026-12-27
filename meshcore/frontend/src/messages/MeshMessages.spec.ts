@@ -191,7 +191,7 @@ describe('a conversation', () => {
     const entries = wrapper.findAll('[role="log"] li').map((entry) => entry.text())
     expect(entries[0]).toMatch(/^Bob.*message 1$/)
     expect(entries[1]).toMatch(/^Unknown sender.*message 2$/)
-    expect(entries[2]).toMatch(/^You.*helloTransmitted$/)
+    expect(entries[2]).toMatch(/^You.*helloSent$/)
   })
 
   it.each([
@@ -339,7 +339,7 @@ describe('a channel’s scope', () => {
 
 describe('writing', () => {
   it.each<[string, Partial<MeshSending>, string]>([
-    ['sending is off', { loginSet: false }, 'Transmit is off.'],
+    ['sending is off', { loginSet: false }, 'Sending is off.'],
     ['no radio is connected', { radio: null }, 'isn’t connected'],
     [
       'the radio has no such channel',
@@ -373,7 +373,7 @@ describe('writing', () => {
     await submit()
     await submit()
     expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ contactKey: ALICE_KEY }, 'hello')
-    expect(button('Transmitting…').attributes()).toHaveProperty('disabled')
+    expect(button('Sending…').attributes()).toHaveProperty('disabled')
     messages = [
       meshMessage(2, {
         channelName: null,
@@ -409,7 +409,7 @@ describe('writing', () => {
     const count = wrapper.get('.mesh-composer-note')
     expect(count.text()).toBe(`${limit} of ${limit} bytes${warning}`)
     expect(field('Message').attributes('aria-describedby')).toContain(count.attributes('id'))
-    expect(button('Transmit').attributes()).not.toHaveProperty('disabled')
+    expect(button('Send').attributes()).not.toHaveProperty('disabled')
     await field('Message').setValue(`${'é'.repeat(limit / 2)}x`)
     expect(wrapper.text()).toContain('Too long for one message')
     await submit()
@@ -418,7 +418,7 @@ describe('writing', () => {
 
   it('does not send spaces', async () => {
     await openAndWrite('Alice', '   ')
-    expect(button('Transmit').attributes()).toHaveProperty('disabled')
+    expect(button('Send').attributes()).toHaveProperty('disabled')
     await submit()
     expect(sendMessage).not.toHaveBeenCalled()
   })
@@ -429,12 +429,8 @@ describe('writing', () => {
       new MeshApiError(502, 'x', 'The radio refused it.'),
       'The radio refused it.',
     ],
-    [
-      'something when there is none',
-      new MeshApiError(500, 'x'),
-      'The message could not be transmitted.',
-    ],
-    ['something when offline', new TypeError('offline'), 'The message could not be transmitted.'],
+    ['something when there is none', new MeshApiError(500, 'x'), 'The message could not be sent.'],
+    ['something when offline', new TypeError('offline'), 'The message could not be sent.'],
   ])('a failure gives %s and keeps the text', async (_label, failure, expected) => {
     sendMessage.mockRejectedValueOnce(failure)
     await openAndWrite('Alice', 'hello')
