@@ -1,56 +1,55 @@
 <template>
-  <div class="mesh-log-filters">
-    <BaseAccordionSection v-model:expanded="expanded" :title="title" :body-id="bodyId">
-      <div class="mesh-log-filters-body">
-        <MeshNodePicker
-          v-for="{ filter, label } in NODE_FILTERS"
-          :key="filter"
-          :label="label"
-          :model-value="log.nodeFilters[filter]"
-          @update:model-value="log.filterByNode(filter, $event)"
-        />
-        <MeshKindFilter />
-        <MeshLogButton v-if="log.activeFilterCount > 0" @click="log.clearFilters">
-          Clear filters
-        </MeshLogButton>
-      </div>
-    </BaseAccordionSection>
+  <div class="mesh-log-filters" role="group" aria-label="Filter traffic">
+    <div class="mesh-log-filters-nodes">
+      <MeshNodePicker
+        v-for="(label, filter) in NODE_FILTER_LABELS"
+        :key="filter"
+        :label="label"
+        :model-value="log.nodeFilters[filter]"
+        @update:model-value="log.filterByNode(filter, $event)"
+      />
+    </div>
+    <MeshKindFilter />
+    <MeshLogButton v-if="log.activeFilterCount > 0" @click="log.clearFilters">
+      Clear filters
+    </MeshLogButton>
   </div>
 </template>
 
 <script setup lang="ts">
-/** The filters, folded away until wanted. They narrow the log and the map's live packets. */
-import { computed, ref, useId } from 'vue'
-import BaseAccordionSection from '@sentinel/ui/base/BaseAccordionSection.vue'
+/** The filters. They narrow the log and the map's live packets. */
 import { useMeshLogStore, type MeshNodeFilter } from '../stores/meshLogStore'
 import MeshKindFilter from './MeshKindFilter.vue'
 import MeshLogButton from './MeshLogButton.vue'
 import MeshNodePicker from './MeshNodePicker.vue'
 
-const NODE_FILTERS: readonly { filter: MeshNodeFilter; label: string }[] = [
-  { filter: 'node', label: 'Node' },
-  { filter: 'sender', label: 'Sender' },
-  { filter: 'via', label: 'Via' },
-  { filter: 'receiver', label: 'Receiver' },
-]
+const NODE_FILTER_LABELS: Record<MeshNodeFilter, string> = {
+  node: 'Node',
+  sender: 'Sender',
+  via: 'Via',
+  receiver: 'Receiver',
+}
 
 const log = useMeshLogStore()
-const expanded = ref(false)
-const bodyId = useId()
-const title = computed(() =>
-  log.activeFilterCount > 0 ? `Filter traffic (${log.activeFilterCount} on)` : 'Filter traffic',
-)
 </script>
 
 <style scoped>
 .mesh-log-filters {
-  flex: none;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 12px var(--mesh-panel-gutter, 20px) 16px;
 }
 
-.mesh-log-filters-body {
+.mesh-log-filters > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mesh-log-filters-nodes {
   display: grid;
-  gap: 14px;
-  justify-items: stretch;
-  padding: 8px 24px 24px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px 16px;
+  justify-self: stretch;
 }
 </style>

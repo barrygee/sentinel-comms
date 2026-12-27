@@ -8,6 +8,7 @@
         :part="log.partInPacket(packet)"
         :open="packet.hash === openHash"
         :now="mesh.now"
+        :ground="ground"
         @toggle="toggle(packet.hash)"
       >
         <p v-if="detail === null" class="mesh-packet-list-reading" role="status">
@@ -17,11 +18,7 @@
               : 'Reading the packet…'
           }}
         </p>
-        <MeshPacketDetail
-          v-else
-          :detail="detail"
-          @replay="mesh.requestOnMap({ kind: 'replay', packet: $event })"
-        />
+        <MeshPacketDetail v-else :detail="detail" @replay="replay" />
       </MeshPacketRow>
     </ul>
     <MeshLogButton
@@ -48,10 +45,11 @@
 
 <script setup lang="ts">
 /** The log's rows, one open at a time. */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { MeshApi } from '../api/meshApi'
-import type { MeshPacket } from '../api/meshTypes'
+import type { MeshPacket, MeshPacketDetail as PacketFacts } from '../api/meshTypes'
 import { useMeshPacketDetail } from '../composables/useMeshPacketDetail'
+import type { MeshGround } from '../map/meshPalette'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import { useMeshStore } from '../stores/meshStore'
 import MeshLogButton from './MeshLogButton.vue'
@@ -64,6 +62,8 @@ const props = defineProps<{
   api: Pick<MeshApi, 'getPacket'>
   /** The packets to list, newest first. */
   packets: readonly MeshPacket[]
+  /** The basemap on screen. */
+  ground: MeshGround
 }>()
 const emit = defineEmits<{
   /** The operator wants the packets from before those listed. */
@@ -80,6 +80,17 @@ const openPacket = computed(
   () => listed.value.find((packet) => packet.hash === openHash.value) ?? null,
 )
 const { detail, failed } = useMeshPacketDetail(props.api, openPacket)
+
+function replay(packet: PacketFacts): void {
+  mesh.requestOnMap({ kind: 'replay', packet })
+}
+// Opening a packet draws its way on the map, once: it is read again as more observers hear it.
+watch(
+  () => detail.value?.hash,
+  () => {
+    if (detail.value) replay(detail.value)
+  },
+)
 
 function toggle(hash: string): void {
   openHash.value = openHash.value === hash ? null : hash
@@ -106,7 +117,7 @@ function showOlder(): void {
 
 .mesh-packet-list-more,
 .mesh-packet-list-note {
-  margin: 20px 24px;
+  margin: 12px var(--mesh-panel-gutter, 20px);
 }
 
 .mesh-packet-list-note {

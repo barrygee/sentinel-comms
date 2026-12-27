@@ -23,8 +23,8 @@ export const MESH_LOG_LIMIT = 500
 /** The node filters, by where on a packet's way the node is: anywhere, for `node`. */
 export type MeshNodeFilter = 'node' | 'sender' | 'via' | 'receiver'
 
-/** The lists the live log can show. */
-export type MeshLogView = 'packets' | 'nodes' | 'messages'
+/** The panel's tabs. */
+export type MeshPanelTab = 'traffic' | 'channels' | 'direct' | 'nodes'
 
 const ANY_NODES: Record<MeshNodeFilter, string | null> = {
   node: null,
@@ -40,11 +40,22 @@ const ANY_NODES: Record<MeshNodeFilter, string | null> = {
 export const useMeshLogStore = defineStore('meshLog', () => {
   const mesh = useMeshStore()
 
-  /** The list on show. */
-  const view = ref<MeshLogView>('packets')
+  /** The panel's tab on show. */
+  const panelTab = ref<MeshPanelTab>('traffic')
+  /** Whether the panel is unfolded. */
+  const isPanelOpen = ref(true)
   /** The public key each node filter asks for, or null for any node. */
   const nodeFilters = ref({ ...ANY_NODES })
   const kinds = ref<MeshPacketKind[]>([])
+  /** The node the log is for and its place on a packet's way, when only one node is asked for. */
+  const chosenNode = computed(() => {
+    const [chosen, another] = (
+      Object.entries(nodeFilters.value) as [MeshNodeFilter, string | null][]
+    ).filter(([, publicKey]) => publicKey !== null)
+    if (!chosen || another) return null
+    const [filter, publicKey] = chosen
+    return { filter, publicKey: publicKey! }
+  })
 
   /** Packets that meet the filters, by hash. */
   const packets = shallowRef<ReadonlyMap<string, MeshPacket>>(new Map())
@@ -205,6 +216,13 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     applyFilters()
   }
 
+  /** Ask for the node the log is for in another place on a packet's way. */
+  function placeChosenNode(filter: MeshNodeFilter): void {
+    if (chosenNode.value === null) return
+    nodeFilters.value = { ...ANY_NODES, [filter]: chosenNode.value.publicKey }
+    applyFilters()
+  }
+
   function toggleKind(kind: MeshPacketKind): void {
     kinds.value = kinds.value.includes(kind)
       ? kinds.value.filter((chosen) => chosen !== kind)
@@ -223,16 +241,24 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     clearKinds()
   }
 
+  /** Show a tab, unfolding the panel for it. */
+  function showTab(tab: MeshPanelTab): void {
+    panelTab.value = tab
+    isPanelOpen.value = true
+  }
+
   /** List the packets with this node in this place, whatever else was asked for before. */
   function showPacketsOf(filter: MeshNodeFilter, publicKey: string): void {
     clearFilters()
     filterByNode(filter, publicKey)
-    view.value = 'packets'
+    showTab('traffic')
   }
 
   return {
-    view,
+    panelTab,
+    isPanelOpen,
     nodeFilters,
+    chosenNode,
     kinds,
     olderFrom,
     olderState,
@@ -249,9 +275,11 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     finishOlderRead,
     failRead,
     filterByNode,
+    placeChosenNode,
     toggleKind,
     clearKinds,
     clearFilters,
+    showTab,
     showPacketsOf,
   }
 })

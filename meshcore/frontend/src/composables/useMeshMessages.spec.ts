@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { effectScope } from 'vue'
+import { effectScope, nextTick, ref } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import type { MeshApi } from '../api/meshApi'
@@ -8,7 +8,7 @@ import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 import { useMeshStore } from '../stores/meshStore'
 import { deferred } from '../testing/deferred'
 import { ALICE_KEY, meshMessage, meshNode, meshSending } from '../testing/meshFixtures'
-import { MESH_MESSAGES_POLL_MS, useMeshMessages } from './useMeshMessages'
+import { MESH_MESSAGES_POLL_MS, MESH_UNREAD_POLL_MS, useMeshMessages } from './useMeshMessages'
 
 /**
  * Keeping the messages up to date. What matters: they are read at once and then
@@ -52,6 +52,20 @@ describe('useMeshMessages', () => {
     expect(listMessages).toHaveBeenCalledTimes(2)
   })
 
+  it('reads less often while they are out of sight, and at once when they come into view', async () => {
+    const areInView = ref(false)
+    scope.run(() => useMeshMessages({ listMessages, getSending }, areInView))
+    vi.advanceTimersByTime(MESH_UNREAD_POLL_MS - 1)
+    expect(listMessages).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(1)
+    expect(listMessages).toHaveBeenCalledTimes(2)
+    areInView.value = true
+    await nextTick()
+    expect(listMessages).toHaveBeenCalledTimes(3)
+    vi.advanceTimersByTime(MESH_MESSAGES_POLL_MS)
+    expect(listMessages).toHaveBeenCalledTimes(4)
+  })
+
   it('drops an answer, or a failure, overtaken by a later read', async () => {
     const slow = deferred<MeshMessage[]>()
     const failing = deferred<MeshMessage[]>()
@@ -90,6 +104,33 @@ describe('the messages store', () => {
     useMeshStore().setNodes([meshNode(ALICE_KEY, { name: 'Alice on the hill' })])
     store.messages = [meshMessage(1, { channelName: null, peerPublicKey: ALICE_KEY })]
     expect(store.conversations.map(({ label }) => label)).toEqual(['Alice on the hill'])
+  })
+
+  it('counts what is unread from the first look on, until it is seen, in this browser', () => {
+    const store = useMeshMessagesStore()
+    const direct = { channelName: null, peerPublicKey: ALICE_KEY }
+    const first = [meshMessage(2, direct), meshMessage(1)]
+    store.receive(first, meshSending())
+    expect(store.unreadCounts).toEqual({ channels: 0, direct: 0 })
+    const later = [meshMessage(5, direct), meshMessage(4), meshMessage(3), ...first]
+    store.receive(later, meshSending())
+    expect(store.unreadCounts).toEqual({ channels: 2, direct: 1 })
+    const [channel] = store.conversationsByKind.channels
+    expect(store.unreadIn(channel!)).toBe(2)
+    store.markRead(channel!)
+    expect(store.unreadCounts).toEqual({ channels: 0, direct: 1 })
+    // As after a reload.
+    setActivePinia(createPinia())
+    const reopened = useMeshMessagesStore()
+    reopened.receive(later, meshSending())
+    expect(reopened.unreadCounts).toEqual({ channels: 0, direct: 1 })
+  })
+
+  it('counts from the start when there was nothing at the first look', () => {
+    const store = useMeshMessagesStore()
+    store.receive([], meshSending())
+    store.receive([meshMessage(1)], meshSending())
+    expect(store.unreadCounts).toEqual({ channels: 1, direct: 0 })
   })
 
   it('changes only whether this browser can send, once that much is known', () => {

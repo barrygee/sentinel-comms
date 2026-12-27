@@ -48,8 +48,8 @@ describe('MeshNodeList', () => {
   it('lists every node by name, with its role and when it was last active', () => {
     const { headers, names } = mountList()
     expect(names()).toEqual(['Alice', 'Hilltop'])
-    expect(headers()[0]!.text()).toContain('Companion · active 2 min ago')
-    expect(headers()[1]!.text()).toContain('Repeater · active just now')
+    expect(headers()[0]!.text()).toContain('Companionactive 2 min ago')
+    expect(headers()[1]!.text()).toContain('Repeateractive just now54.10000, -2.00000')
   })
 
   it('shows each node’s dot in the colour it has on the map', async () => {
@@ -116,13 +116,13 @@ describe('MeshNodeList', () => {
     const log = useMeshLogStore()
     log.toggleKind('trace')
     log.filterByNode('sender', 'bb')
-    log.view = 'nodes'
+    log.panelTab = 'nodes'
     const { headers, button } = mountList()
     await headers()[0]!.trigger('click')
     await button(name)!.trigger('click')
     expect(log.nodeFilters).toEqual(expected)
     expect(log.kinds).toEqual([])
-    expect(log.view).toBe('packets')
+    expect(log.panelTab).toBe('traffic')
   })
 
   it('shows a node on the map when its place is known', async () => {

@@ -9,7 +9,7 @@
       </span>
     </div>
     <MeshFactList :facts="packetFacts" />
-    <MeshHearings :detail="detail" />
+    <MeshHearings class="mesh-packet-detail-hearings" :detail="detail" />
     <MeshDetailSection v-if="contents.length > 0" heading="Contents">
       <MeshFactList :facts="contents" />
     </MeshDetailSection>
@@ -80,6 +80,19 @@ const rawBytes = computed<MeshFact[]>(() => {
 .mesh-packet-detail {
   display: grid;
   gap: 26px;
+}
+
+/* The facts beside who heard it. The last row takes up what is left of the longer side. */
+@container mesh-panel (min-width: 760px) {
+  .mesh-packet-detail {
+    grid-template: repeat(4, auto) 1fr / minmax(0, 340px) minmax(0, 1fr);
+    align-items: start;
+    gap: 20px 40px;
+  }
+
+  .mesh-packet-detail-hearings {
+    grid-area: 1 / 2 / -1;
+  }
 }
 
 .mesh-packet-detail-replay {

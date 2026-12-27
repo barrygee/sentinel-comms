@@ -5,19 +5,18 @@ import { axe } from 'jest-axe'
 import type { MeshNodeRole, MeshStatus } from '../api/meshTypes'
 import { MESH_PALETTES, nodeColourOnPanel, type MeshGround } from '../map/meshPalette'
 import { MESH_NODE_SYMBOLS, MESH_PACKET_SYMBOLS } from '../map/meshSymbols'
-import MeshLegendSection from './MeshLegendSection.vue'
+import MeshInformation from './MeshInformation.vue'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import { useMeshStore } from '../stores/meshStore'
 import { meshNode, meshPacket, meshPacketPage, meshSource } from '../testing/meshFixtures'
 
 /**
- * The legend: the mesh's figures, and the symbols. What matters: the
- * figures and the feed's state read right, the legend shows what the map shows, it
- * folds away, and the keyboard can scroll it.
+ * The symbols, and the mesh's figures. What matters: the figures and the feed's
+ * state read right, the key shows what the map shows, and the keyboard can scroll it.
  */
 
 function mountLegend(status: MeshStatus | null = null, ground: MeshGround = 'dark') {
-  return mount(MeshLegendSection, { props: { status, ground }, attachTo: document.body })
+  return mount(MeshInformation, { props: { status, ground }, attachTo: document.body })
 }
 
 type Legend = ReturnType<typeof mountLegend>
@@ -36,7 +35,7 @@ const listening = (...packets: number[]): MeshStatus => ({
   sources: packets.map((count) => meshSource({ packets: count })),
 })
 
-describe('MeshLegendSection', () => {
+describe('MeshInformation', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     document.body.innerHTML = ''
@@ -118,7 +117,7 @@ describe('MeshLegendSection', () => {
       (ground) => {
         const palette = MESH_PALETTES[ground]
         const groups = mountLegend(null, ground)
-          .findAll('section')
+          .findAll('section section')
           .filter((group) => group.find('svg').exists())
         const [nodes, packets] = groups.map((group) =>
           group.findAll('li').map((entry) => ({
@@ -157,29 +156,13 @@ describe('MeshLegendSection', () => {
     )
   })
 
-  it('stays folded until wanted', async () => {
+  it('can be scrolled from the keyboard, having no control to focus', () => {
     const legend = mountLegend()
-    const header = legend.get('button[aria-expanded]')
-    const body = legend.get(`[id="${header.attributes('aria-controls')}"]`)
-    expect(header.text()).toBe('Information')
-    expect(header.attributes('aria-expanded')).toBe('false')
-    expect(body.isVisible()).toBe(false)
-    await header.trigger('click')
-    expect(header.attributes('aria-expanded')).toBe('true')
-    expect(body.isVisible()).toBe(true)
+    expect(legend.get('.mesh-information').attributes('tabindex')).toBe('0')
+    expect(legend.findAll('button, input, a')).toHaveLength(0)
   })
 
-  it('can be scrolled from the keyboard, having no control to focus', async () => {
-    const legend = mountLegend()
-    await legend.get('button[aria-expanded]').trigger('click')
-    const body = legend.get('[role="group"][aria-label="Information"]')
-    expect(body.attributes('tabindex')).toBe('0')
-    expect(body.findAll('button, input, a')).toHaveLength(0)
-  })
-
-  it('has no accessibility violations, open', async () => {
-    const legend = mountLegend(listening(1))
-    await legend.get('button[aria-expanded]').trigger('click')
-    expect(await axe(legend.element)).toHaveNoViolations()
+  it('has no accessibility violations', async () => {
+    expect(await axe(mountLegend(listening(1)).element)).toHaveNoViolations()
   })
 })

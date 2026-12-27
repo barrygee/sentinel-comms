@@ -1,12 +1,16 @@
 <template>
-  <MeshDisclosureRow :open="open" @toggle="emit('toggle')">
+  <MeshDisclosureRow class="mesh-node-row" :open="open" @toggle="emit('toggle')">
     <template #summary>
-      <span class="mesh-node-row-heading">
+      <span class="mesh-node-row-summary">
         <MeshSymbolIcon :symbol="symbol" :colour="nodeColourOnPanel(ground, node.role)" />
         <span class="mesh-node-row-name">{{ nodeLabel(node) }}</span>
-      </span>
-      <span class="mesh-node-row-activity">
-        {{ symbol.label }} · active {{ ageLabel(now - node.lastActiveAt) }}
+        <span class="mesh-node-row-fact">{{ symbol.label }}</span>
+        <span class="mesh-node-row-fact mesh-node-row-activity"
+          >active {{ ageLabel(now - node.lastActiveAt) }}</span
+        >
+        <span class="mesh-node-row-fact mesh-node-row-place">{{
+          position ? positionLabel(position) : ''
+        }}</span>
       </span>
     </template>
     <div class="mesh-node-row-detail">
@@ -69,25 +73,61 @@ const facts = computed<MeshFact[]>(() => [
 </script>
 
 <style scoped>
-.mesh-node-row-heading {
-  display: flex;
+.mesh-node-row {
+  --mesh-row-padding: 6px;
+
+  contain-intrinsic-size: auto 52px;
+}
+
+.mesh-node-row-summary {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
+  gap: 2px 10px;
 }
 
 .mesh-node-row-name {
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mesh-node-row-fact {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 
 .mesh-node-row-activity {
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
-  font-weight: 400;
+  grid-column: 2 / -1;
+}
+
+/* The details have it. */
+.mesh-node-row-place {
+  display: none;
+}
+
+@container mesh-panel (min-width: 760px) {
+  .mesh-node-row {
+    --mesh-row-min-height: 34px;
+    --mesh-row-padding: 4px;
+
+    contain-intrinsic-size: auto 34px;
+  }
+
+  .mesh-node-row-summary {
+    grid-template-columns: 12px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+
+  .mesh-node-row-activity {
+    grid-column: auto;
+  }
+
+  .mesh-node-row-place {
+    display: inline;
+  }
 }
 
 .mesh-node-row-detail {

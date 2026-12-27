@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import { useCommsStore, isCommsLayer, COMMS_LAYERS, plottedEntries } from './comms'
 import { aprsMessageFixture } from '../testing/aprsFixtures'
@@ -420,6 +421,19 @@ describe('comms store', () => {
       const store = useCommsStore()
       await store.hydrateDefaultLayers()
       expect(store.meshNodesShownMinutes).toBe(expected)
+    })
+
+    it('keeps the height chosen for the mesh’s panel, in this browser', async () => {
+      expect(useCommsStore().meshPanelHeight).toBe(0)
+      useCommsStore().setMeshPanelHeight(280)
+      await nextTick()
+      setActivePinia(createPinia())
+      expect(useCommsStore().meshPanelHeight).toBe(280)
+    })
+
+    it.each(['"tall"', '-5'])('ignores a saved panel height of %s', (saved) => {
+      localStorage.setItem('sentinel_comms_meshPanelHeight', saved)
+      expect(useCommsStore().meshPanelHeight).toBe(0)
     })
 
     it('adopts the saved mesh label fields: known ones, true or false, over the current ones', async () => {

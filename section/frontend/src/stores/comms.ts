@@ -479,6 +479,16 @@ export const useCommsStore = defineStore('comms', () => {
     setMeshLabelFields(fields)
   }
 
+  /** The height the operator dragged the mesh's panel to (px), or 0 while it suits itself to the screen. */
+  const meshPanelHeight = usePersistedRef<number>(
+    'sentinel_comms_meshPanelHeight',
+    0,
+    (saved): saved is number => typeof saved === 'number' && saved >= 0,
+  )
+  function setMeshPanelHeight(height: number): void {
+    meshPanelHeight.value = height
+  }
+
   // The MeshCore live map; its data and status live in `@sentinel/meshcore`.
   const meshLayerVisible = ref(false)
   function setMeshLayerVisible(visible: boolean): void {
@@ -638,6 +648,8 @@ export const useCommsStore = defineStore('comms', () => {
     setMeshUncertainHopsShown,
     meshLabelFields,
     setMeshLabelFields,
+    meshPanelHeight,
+    setMeshPanelHeight,
     setMeshTraffic,
     aprsRetentionMinutes,
     setAprsRetentionMinutes,

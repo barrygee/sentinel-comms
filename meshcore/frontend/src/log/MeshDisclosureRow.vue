@@ -43,8 +43,8 @@ const bodyId = useId()
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 44px;
-  padding: var(--mesh-row-padding, 13px) 20px var(--mesh-row-padding, 13px) 24px;
+  min-height: var(--mesh-row-min-height, 44px);
+  padding: var(--mesh-row-padding, 13px) var(--mesh-panel-gutter, 20px);
   border: 0;
   background: none;
   color: var(--mesh-ink, #ffffff);
@@ -53,10 +53,21 @@ const bodyId = useId()
   cursor: pointer;
 }
 
+.mesh-disclosure-row-header:hover {
+  background: var(--mesh-row-highlight, rgb(255 255 255 / 4%));
+}
+
 .mesh-disclosure-row-header:focus-visible {
   outline: none !important;
   background: var(--mesh-focus-bg, #ffffff);
   color: var(--mesh-focus-ink, #000000);
+}
+
+/* A finger needs more room than a mouse. */
+@media (pointer: coarse) {
+  .mesh-disclosure-row-header {
+    min-height: 44px;
+  }
 }
 
 /* On the focus fill, the quieter text and the chevron take its ink. */
@@ -85,7 +96,7 @@ const bodyId = useId()
 }
 
 .mesh-disclosure-row-body {
-  padding: 8px 24px 28px;
+  padding: 8px var(--mesh-panel-gutter, 20px) 24px;
 }
 
 @media (prefers-reduced-motion: reduce) {

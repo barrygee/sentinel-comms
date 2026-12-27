@@ -1,14 +1,14 @@
 <template>
-  <MeshLiveLog class="comms-mesh-theme" :api="commsMeshApi" :status="status" :ground="ground" />
+  <MeshInformation class="comms-mesh-theme" :status="status" :ground="ground" />
 </template>
 
 <script setup lang="ts">
-/** The MeshCore package's live log in the COMMS FILTER pane, in Sentinel's theme colours. */
+/** The key to the mesh's map symbols, with its figures, in the COMMS FILTER pane, in Sentinel's theme colours. */
 import { computed } from 'vue'
-import MeshLiveLog from '@sentinel/meshcore/log/MeshLiveLog.vue'
 import type { MeshStatus } from '@sentinel/meshcore/api/meshTypes'
+import MeshInformation from '@sentinel/meshcore/legend/MeshInformation.vue'
 import { useThemeStore } from '@sentinel/shell-api/stores/theme'
-import { commsMeshApi, meshGroundFor } from './composables/commsMesh'
+import { meshGroundFor } from './composables/commsMesh'
 import './commsMeshTheme.css'
 
 defineProps<{
