@@ -219,7 +219,7 @@ describe('MeshPacketList', () => {
       expect(list.findAll('.mesh-hearing')).toHaveLength(0)
     })
 
-    it('gives each hearing’s delay and readings', async () => {
+    it('gives each hearing’s readings, and its delay after the first', async () => {
       const { list, open } = await mountList([heard('a')], {
         firstHeardAt: NOW,
         hearings: [
@@ -232,7 +232,7 @@ describe('MeshPacketList', () => {
         .findAll('.mesh-hearing')
         .map((hearing) => hearing.findAll('p').map(({ element }) => visibleText(element)))
       expect(lines).toEqual([
-        ['ShedFirst', 'SNR 0 dB · RSSI -90 dBm · Heard directly'],
+        ['Shed', 'SNR 0 dB · RSSI -90 dBm · Heard directly'],
         ['Shed+120 ms', 'SNR – · RSSI – · 1 hop'],
       ])
     })

@@ -39,7 +39,6 @@ defineProps<{ facts: MeshFact[] }>()
 
 .mesh-fact dt {
   font-size: 11px;
-  letter-spacing: 0.04em;
   line-height: 20px;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }

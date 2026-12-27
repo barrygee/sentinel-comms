@@ -2,7 +2,7 @@
   <li class="mesh-hearing">
     <p class="mesh-hearing-observer">
       <strong><MeshRouteStopName :stop="hearing.observer" /></strong>
-      <span class="mesh-hearing-delay">{{ delayLabel }}</span>
+      <span v-if="delayLabel" class="mesh-hearing-delay">{{ delayLabel }}</span>
     </p>
     <p class="mesh-hearing-reading">
       SNR {{ readingLabel(hearing.snr, 'dB') }} · RSSI {{ readingLabel(hearing.rssi, 'dBm') }} ·
@@ -26,9 +26,10 @@ const props = defineProps<{
   firstHeardAt: number
 }>()
 
+/** Nothing for the first to hear it: the list starts with that one. */
 const delayLabel = computed(() => {
   const delayMs = props.hearing.receivedAt - props.firstHeardAt
-  return delayMs > 0 ? `+${durationLabel(delayMs)}` : 'First'
+  return delayMs > 0 ? `+${durationLabel(delayMs)}` : null
 })
 </script>
 
@@ -68,7 +69,6 @@ const delayLabel = computed(() => {
 .mesh-hearing-delay,
 .mesh-hearing-reading {
   font-size: 11px;
-  letter-spacing: 0.04em;
 }
 
 .mesh-hearing-steps {
