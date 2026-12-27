@@ -1,16 +1,16 @@
 <template>
   <div class="mesh-map-key" @keydown.esc="close">
-    <button
+    <MeshPanelButton
       ref="button"
-      type="button"
       class="mesh-map-key-button"
+      label="Key"
       :aria-expanded="isOpen"
       :aria-controls="isOpen ? contentsId : undefined"
       @click="toggle"
     >
-      Key
-      <CloseIcon v-if="isOpen" :size="10" />
-    </button>
+      <CloseIcon v-if="isOpen" :size="14" />
+      <KeyIcon v-else :size="20" />
+    </MeshPanelButton>
     <MeshInformation
       v-if="isOpen"
       :id="contentsId"
@@ -29,8 +29,10 @@
 import { ref, useId } from 'vue'
 import { useDisclosure } from '@sentinel/ui/composables/useDisclosure'
 import CloseIcon from '@sentinel/ui/icons/CloseIcon.vue'
+import KeyIcon from '@sentinel/ui/icons/KeyIcon.vue'
 import type { MeshStatus } from '../api/meshTypes'
 import type { MeshGround } from '../map/meshPalette'
+import MeshPanelButton from '../panel/MeshPanelButton.vue'
 import MeshInformation from './MeshInformation.vue'
 
 defineProps<{
@@ -42,7 +44,7 @@ defineProps<{
 
 const { open: isOpen, toggle } = useDisclosure()
 const contentsId = useId()
-const button = ref<HTMLButtonElement | null>(null)
+const button = ref<InstanceType<typeof MeshPanelButton> | null>(null)
 
 /** Close it, from its button or from what it opened, with the keyboard back on the button that opened it. */
 function close(): void {
@@ -70,30 +72,7 @@ function close(): void {
 }
 
 .mesh-map-key-button {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 10px;
-  height: 44px;
-  padding: 0 16px;
-  border: 0;
   color: var(--mesh-ink, #ffffff);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.mesh-map-key-button:hover {
-  color: var(--mesh-accent-ink, #ffffff);
-}
-
-.mesh-map-key-button:focus-visible {
-  outline: none !important;
-  background: var(--mesh-focus-bg, #ffffff);
-  color: var(--mesh-focus-ink, #000000);
 }
 
 .mesh-map-key-contents {

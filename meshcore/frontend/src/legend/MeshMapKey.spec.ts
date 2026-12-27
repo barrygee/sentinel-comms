@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { axe } from 'jest-axe'
+import CloseIcon from '@sentinel/ui/icons/CloseIcon.vue'
+import KeyIcon from '@sentinel/ui/icons/KeyIcon.vue'
 import MeshInformation from './MeshInformation.vue'
 import MeshMapKey from './MeshMapKey.vue'
 
@@ -10,6 +12,11 @@ import MeshMapKey from './MeshMapKey.vue'
 let key: VueWrapper
 const button = () => key.get('button')
 const contents = () => key.findComponent(MeshInformation)
+/** Which icons its button has. */
+const iconsShown = () => [
+  ...(key.findComponent(KeyIcon).exists() ? ['key'] : []),
+  ...(key.findComponent(CloseIcon).exists() ? ['close'] : []),
+]
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -19,7 +26,7 @@ afterEach(() => key.unmount())
 
 describe('MeshMapKey', () => {
   it('opens what the symbols mean, for the map on screen, and closes it', async () => {
-    expect(button().text()).toBe('Key')
+    expect(iconsShown()).toEqual(['key'])
     expect(button().attributes('aria-expanded')).toBe('false')
     expect(button().attributes('aria-controls')).toBeUndefined()
     expect(contents().exists()).toBe(false)
@@ -27,8 +34,18 @@ describe('MeshMapKey', () => {
     expect(button().attributes('aria-expanded')).toBe('true')
     expect(button().attributes('aria-controls')).toBe(contents().attributes('id'))
     expect(contents().props()).toEqual({ status: null, ground: 'mint' })
+    expect(iconsShown()).toEqual(['close'])
     await button().trigger('click')
     expect(contents().exists()).toBe(false)
+    expect(iconsShown()).toEqual(['key'])
+  })
+
+  it('is called Key, open or closed, in words only a pointer or a screen reader finds', async () => {
+    for (let press = 0; press < 2; press++) {
+      expect(button().text()).toBe('')
+      expect(button().attributes()).toMatchObject({ 'aria-label': 'Key', title: 'Key' })
+      await button().trigger('click')
+    }
   })
 
   it('closes with Escape, back to its button', async () => {
