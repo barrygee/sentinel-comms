@@ -418,4 +418,44 @@ describe('MeshPacketList', () => {
       expect(list.find('ul').exists()).toBe(false)
     })
   })
+
+  describe('a message sent from here', () => {
+    const sending = meshHearing({ rawHex: '1500aa', route: travelled(ALICE), receivedAt: NOW })
+    const heading = (list: Awaited<ReturnType<typeof mountList>>['list'], start: string) =>
+      list
+        .findAll('h3')
+        .find((found) => found.text().startsWith(start))
+        ?.text()
+
+    it('says it hasn’t been heard back, and when and what was transmitted', async () => {
+      const row = heard('p', { type: 'grp_txt', route: travelled(ALICE), observationCount: 0 })
+      const { headers, list, open, facts } = await mountList([row], {
+        hearings: [sending],
+        firstHeardAt: NOW,
+      })
+      expect(headers()[0]!.get('.mesh-packet-row-counts').text()).toBe(
+        'Transmitted · not heard back',
+      )
+      await open()
+      expect(facts().Transmitted).toBe(dateAndTime(NOW))
+      expect(facts()['First heard']).toBeUndefined()
+      expect(heading(list, 'Heard by')).toBe('Heard by 0')
+      expect(list.findAll('.mesh-hearing')).toHaveLength(0)
+      expect(heading(list, 'Raw bytes')).toBe('Raw bytes, as transmitted')
+    })
+
+    it('doesn’t count sending it as a hearing, and gives the bytes that were heard', async () => {
+      const hearing = meshHearing({
+        rawHex: '1501bbaa',
+        route: travelled(ALICE, HILLTOP, SHED),
+        receivedAt: NOW + 2_000,
+      })
+      const { list, open } = await mountList([heard('p')], { hearings: [sending, hearing] })
+      await open()
+      expect(heading(list, 'Heard by')).toBe('Heard by 1')
+      expect(list.findAll('.mesh-hearing')).toHaveLength(1)
+      expect(heading(list, 'Raw bytes')).toBe('Raw bytes, as first heard')
+      expect(list.text()).toContain('bb')
+    })
+  })
 })

@@ -44,6 +44,35 @@ describe('useMeshLogStore', () => {
       expect(hashesOf(log)).toEqual(['c', 'b', 'a'])
     })
 
+    it('shows how a message sent from here was first heard, once it is, and then keeps that', () => {
+      const log = useMeshLogStore()
+      const sender = routeStop('own', null, { kind: 'sender' })
+      const observer = routeStop('own', null, { kind: 'observer' })
+      const sentAt = HEARD_AT
+      const heard = (hop: string, receivedAt: number) =>
+        meshPacket('a', {
+          sender,
+          receivedAt,
+          route: travelled(sender, routeStop(hop, null), observer),
+        })
+      log.receive(meshPacket('a', { sender, observationCount: 0, route: travelled(sender) }))
+      log.receive(heard('hill', sentAt + 5))
+      log.receive(heard('dale', sentAt + 9))
+      const [row] = log.shownPackets
+      expect(row!.hearing.route.stops[1]!.publicKey).toBe('hill')
+      expect([row!.firstHeardAt, row!.lastHeardAt]).toEqual([sentAt, sentAt + 9])
+      expect(row!.observationCount).toBe(1)
+    })
+
+    it('keeps a sent message’s row when a hearing doesn’t meet the filters', () => {
+      const log = useMeshLogStore()
+      const sender = routeStop('own', null, { kind: 'sender' })
+      log.filterByNode('sender', 'own')
+      log.receive(meshPacket('a', { sender, route: travelled(sender) }))
+      log.receive(meshPacket('a', { sender: null, route: travelled(routeStop('hill', null)) }))
+      expect(log.shownPackets[0]!.hearing.route.stops).toEqual([sender])
+    })
+
     it('updates a listed packet in place, keeping the hearing it was listed for', () => {
       const log = logWith('b')
       const listed = meshPacket('a', {

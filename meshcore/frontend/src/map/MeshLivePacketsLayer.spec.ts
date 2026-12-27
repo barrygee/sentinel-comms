@@ -12,6 +12,7 @@ import { MeshLivePacketsLayer } from './MeshLivePacketsLayer'
 import { MeshTrafficCanvas } from './MeshTrafficCanvas'
 import { MESH_PALETTES } from './meshPalette'
 import { LEG_DURATION_MS, TRAIL_FADE_MS } from './packetAnimation'
+import { RING_COUNT, RING_DURATION_MS, RING_INTERVAL_MS } from './transmissionRing'
 
 /**
  * Packets moving on the map. What matters: each hop of a packet is drawn once
@@ -38,7 +39,8 @@ function drawnLayer() {
   const trails = () => frames().flatMap((frame) => frame.trails)
   /** The packets on the move. */
   const packets = () => frames().filter(({ packetAt }) => packetAt !== null)
-  return { map, layer, trails, packets }
+  const rings = () => drawOnCanvas.mock.lastCall?.[1] ?? []
+  return { map, layer, trails, packets, rings }
 }
 
 describe('MeshLivePacketsLayer', () => {
@@ -69,7 +71,7 @@ describe('MeshLivePacketsLayer', () => {
     expect(trails()).toEqual([
       { from: [0, 0], to: packets()[0]!.packetAt, certain: true, opacity: 0.8 },
     ])
-    expect(drawOnCanvas.mock.lastCall![1]).toBe(MESH_PALETTES.dark)
+    expect(drawOnCanvas.mock.lastCall![2]).toBe(MESH_PALETTES.dark)
 
     vi.advanceTimersByTime(LEG_DURATION_MS + TRAIL_FADE_MS)
     expect(trails()).toEqual([])
@@ -255,5 +257,34 @@ describe('MeshLivePacketsLayer', () => {
     const layer = new MeshLivePacketsLayer(new FakeMeshMap().asMap)
     layer.stop()
     expect(drawOnCanvas).not.toHaveBeenCalled()
+  })
+
+  describe('a transmission', () => {
+    it('spreads rings from where it was sent, then stops drawing', () => {
+      const { layer, rings } = drawnLayer()
+      layer.showTransmission('grp_txt', [1, 2])
+      vi.advanceTimersByTime(RING_DURATION_MS / 2)
+      expect(rings().length).toBeGreaterThan(0)
+      expect(rings().every(({ kind, at }) => kind === 'channel' && at.join() === '1,2')).toBe(true)
+      vi.advanceTimersByTime(RING_DURATION_MS + RING_COUNT * RING_INTERVAL_MS)
+      expect(rings()).toEqual([])
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('is dropped with the layer, and not drawn while it or the page is hidden', () => {
+      const { layer, rings } = drawnLayer()
+      layer.showTransmission('txt_msg', [1, 2])
+      vi.advanceTimersByTime(100)
+      expect(rings()).toHaveLength(1)
+      layer.setVisible(false)
+      expect(rings()).toEqual([])
+      layer.showTransmission('txt_msg', [1, 2])
+      expect(vi.getTimerCount()).toBe(0)
+      layer.setVisible(true)
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+      layer.showTransmission('txt_msg', [1, 2])
+      hidden.mockRestore()
+      expect(vi.getTimerCount()).toBe(0)
+    })
   })
 })

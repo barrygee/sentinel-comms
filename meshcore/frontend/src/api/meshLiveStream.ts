@@ -1,4 +1,4 @@
-import type { MeshNode, MeshPacket } from './meshTypes'
+import type { MeshNode, MeshPacket, MeshTransmission } from './meshTypes'
 
 /** How the live stream is doing. `reconnecting` covers every wait after the first attempt. */
 export type MeshStreamState = 'connecting' | 'live' | 'reconnecting'
@@ -12,6 +12,8 @@ export interface MeshLiveStreamHandlers {
   onPacket(packet: MeshPacket): void
   /** A node has announced itself, for the first time or again. */
   onNode(node: MeshNode): void
+  /** The operator's own radio has sent a message. */
+  onTransmission?(transmission: MeshTransmission): void
   /**
    * Called on every connection, the first included. The stream replays
    * nothing, so this is when to read `GET /nodes` and `GET /packets`.
@@ -76,6 +78,10 @@ export function openMeshLiveStream(
     opened.addEventListener('node', (event) => {
       const node = parseEvent<MeshNode>(event as MessageEvent<string>)
       if (node !== null) handlers.onNode(node)
+    })
+    opened.addEventListener('transmission', (event) => {
+      const transmission = parseEvent<MeshTransmission>(event as MessageEvent<string>)
+      if (transmission !== null) handlers.onTransmission?.(transmission)
     })
     opened.addEventListener('error', () => {
       setState('reconnecting')

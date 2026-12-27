@@ -7,6 +7,7 @@ confirmed stays so until the operator sends it again.
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 import time
 from collections.abc import Awaitable, Callable, Sequence
@@ -32,6 +33,8 @@ from sentinel_meshcore.store.mesh_reader import MeshReader
 from sentinel_meshcore.store.mesh_store import MeshStore, ReadableMessage
 from sentinel_meshcore.store.radio_changes import DEFAULT_SCOPE, LOCATION, RadioChanges
 from sentinel_meshcore.store.tables import MeshMessage, MeshRadio
+
+logger = logging.getLogger(__name__)
 
 # What fits in one packet with room to spare: the firmware cuts a longer one short, or refuses it.
 MAX_MESSAGE_BYTES = 150
@@ -78,6 +81,7 @@ class MessageSender:
         current_radio: Callable[[], SendingRadio | None],
         channel_label: Callable[[ChannelKey], str],
         choices_changed: Callable[[], Awaitable[None]],
+        transmitted: Callable[[ReadyRadio, OutgoingMessage], Awaitable[None]],
     ) -> None:
         self.login = login
         self._scopes = scopes
@@ -88,6 +92,7 @@ class MessageSender:
         self._current_radio = current_radio
         self._channel_label = channel_label
         self._choices_changed = choices_changed
+        self._transmitted = transmitted
         # One at a time, so that two sent together can't both fit in the last of the hour's airtime.
         self._sending = asyncio.Lock()
 
@@ -210,15 +215,22 @@ class MessageSender:
             )
             sent_at_ms = int(time.time() * 1000)
             record = await self._store.add_outgoing(self._readable(radio, target, text, sent_at_ms // 1000), sent_at_ms)
+            message = OutgoingMessage(record.id, target, text, record.sender_timestamp, scope)
             try:
-                await connection.send(OutgoingMessage(record.id, target, text, record.sender_timestamp, scope))
+                await connection.send(message)
             except OutcomeUnknownError:
                 await self._store.settle_outgoing(record.id, "unknown")
                 raise
             except SendingError:
                 await self._store.settle_outgoing(record.id, "failed")
                 raise
-            return await self._store.settle_outgoing(record.id, "sent") or record
+            settled = await self._store.settle_outgoing(record.id, "sent") or record
+            try:
+                await self._transmitted(radio, message)
+            except Exception:
+                # It is on its way whether or not it can be shown.
+                logger.exception("MeshCore: could not show a transmitted message")
+            return settled
 
     def _find_target(
         self, radio: ReadyRadio, channel_index: int | None, channel_name: str | None, contact_key: str | None

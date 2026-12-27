@@ -19,19 +19,28 @@ from dataclasses import replace
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from sentinel_meshcore.config import BrokerConfig, CompanionConfig, MeshcoreConfig, SourceConfig
+from sentinel_meshcore.config import (
+    COMPANION_SOURCE_ID,
+    BrokerConfig,
+    CompanionConfig,
+    MeshcoreConfig,
+    SourceConfig,
+)
 from sentinel_meshcore.live.broadcaster import LiveBroadcaster
 from sentinel_meshcore.observation import PacketObservation
 from sentinel_meshcore.operator_settings import OperatorSettings
 from sentinel_meshcore.packet.channels import ChannelKey, ChannelKeyring, split_sender
 from sentinel_meshcore.packet.decoder import decode_packet
+from sentinel_meshcore.packet.kinds import PayloadType
 from sentinel_meshcore.packet.reader import MalformedPacketError
 from sentinel_meshcore.packet_log import PacketLog
 from sentinel_meshcore.radio_reports import ReportedMessage, ReportedRadio
 from sentinel_meshcore.reported_node import ReportedNode
 from sentinel_meshcore.sending.login import SendingLogin
 from sentinel_meshcore.sending.message_sender import MessageSender
+from sentinel_meshcore.sending.outgoing import ChannelTarget, OutgoingMessage, ReadyRadio
 from sentinel_meshcore.sending.scopes import ChannelScopes
+from sentinel_meshcore.sending.transmission import channel_packet
 from sentinel_meshcore.sources.companion import CompanionSource
 from sentinel_meshcore.sources.mqtt import MqttBrokerSource
 from sentinel_meshcore.sources.supervisor import RunnableSource, SourceSupervisor, WantedSource
@@ -44,7 +53,7 @@ from sentinel_meshcore.store.source_passwords import SourcePasswords
 from sentinel_meshcore.store.tables import MeshNode
 from sentinel_meshcore.topology.directory import KnownNode, NodeDirectory
 from sentinel_meshcore.topology.links import LinkCounter
-from sentinel_meshcore.views import NodeView, PacketView
+from sentinel_meshcore.views import NodeView, PacketView, TransmissionView
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +111,7 @@ class MeshcoreContainer:
             self._companion_source,
             self._channel_label,
             self.operator_settings.notify,
+            self._show_transmission,
         )
         self._listening = True
         self._prune_task: asyncio.Task[None] | None = None
@@ -268,6 +278,24 @@ class MeshcoreContainer:
     async def message_delivered(self, message_id: int) -> None:
         """Record that a direct message sent from here arrived."""
         await self._store.confirm_delivery(message_id)
+
+    async def _show_transmission(self, radio: ReadyRadio, message: OutgoingMessage) -> None:
+        """Tell the open maps that the radio sent a message, and log its packet where that can be known."""
+        on_channel = isinstance(message.target, ChannelTarget)
+        if self.live.has_listeners:
+            payload_type = PayloadType.GRP_TXT if on_channel else PayloadType.TXT_MSG
+            view = TransmissionView(public_key=radio.public_key, type=payload_type.name.lower())
+            self.live.send("transmission", view.to_json())
+        if isinstance(message.target, ChannelTarget):
+            await self.ingest(
+                PacketObservation(
+                    source_id=COMPANION_SOURCE_ID,
+                    observer_key=radio.public_key,
+                    received_at_ms=int(time.time() * 1000),
+                    raw_bytes=channel_packet(radio, message.target.channel, message),
+                    transmitted=True,
+                )
+            )
 
     def _channel_label(self, channel: ChannelKey) -> str:
         """What a channel is called here: the operator's name for its key wins over the radio's."""

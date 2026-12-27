@@ -1,5 +1,5 @@
 <template>
-  <MeshDetailSection :heading="`Heard by ${detail.hearings.length.toLocaleString()}`">
+  <MeshDetailSection :heading="`Heard by ${hearings.length.toLocaleString()}`">
     <ol class="mesh-hearings">
       <MeshHearingEntry
         v-for="(hearing, index) in listed"
@@ -8,8 +8,8 @@
         :first-heard-at="detail.firstHeardAt"
       />
     </ol>
-    <MeshLogButton v-if="listed.length < detail.hearings.length" @click="showsAll = true">
-      Show all {{ detail.hearings.length.toLocaleString() }}
+    <MeshLogButton v-if="listed.length < hearings.length" @click="showsAll = true">
+      Show all {{ hearings.length.toLocaleString() }}
     </MeshLogButton>
   </MeshDetailSection>
 </template>
@@ -21,14 +21,17 @@ import type { MeshPacketDetail } from '../api/meshTypes'
 import MeshDetailSection from './MeshDetailSection.vue'
 import MeshHearingEntry from './MeshHearingEntry.vue'
 import MeshLogButton from './MeshLogButton.vue'
+import { isTransmission } from './packetFilter'
 
 const HEARINGS_AT_FIRST = 5
 
 const props = defineProps<{ detail: MeshPacketDetail }>()
 
 const showsAll = ref(false)
+/** Without the operator's own radio sending it, which is no hearing. */
+const hearings = computed(() => props.detail.hearings.filter((hearing) => !isTransmission(hearing)))
 const listed = computed(() =>
-  showsAll.value ? props.detail.hearings : props.detail.hearings.slice(0, HEARINGS_AT_FIRST),
+  showsAll.value ? hearings.value : hearings.value.slice(0, HEARINGS_AT_FIRST),
 )
 </script>
 

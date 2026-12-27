@@ -3,6 +3,7 @@ import type { MeshPalette } from './meshPalette'
 import type { MeshPosition } from './meshPositions'
 import { MESH_PACKET_SYMBOLS, MESH_SHAPE_SIZE, type MeshPacketKind } from './meshSymbols'
 import type { PacketFrame } from './packetAnimation'
+import type { TransmissionRing } from './transmissionRing'
 
 const PACKET_SIZE_PX = 14
 const PACKET_OUTLINE_WIDTH_PX = 1.5
@@ -18,6 +19,11 @@ export interface DrawnFrame extends PacketFrame {
   kind: MeshPacketKind
 }
 
+/** A ring round the operator's own radio, and the kind of packet it sent. */
+export interface DrawnRing extends TransmissionRing {
+  kind: MeshPacketKind
+}
+
 /**
  * The moving packets' own canvas, over the map's. MapLibre prepares its sources in a worker
  * shared with the basemap and every label, so a source that changes each frame arrives late
@@ -28,6 +34,7 @@ export class MeshTrafficCanvas {
   private readonly context = this.canvas.getContext('2d')
   private readonly shapes = new Map<MeshPacketKind, Path2D>()
   private frames: readonly DrawnFrame[] = []
+  private rings: readonly DrawnRing[] = []
   private palette: MeshPalette | null = null
   private isBlank = true
 
@@ -41,9 +48,10 @@ export class MeshTrafficCanvas {
     map.on('render', this.redraw)
   }
 
-  /** Draw `frames` in place of those before. */
-  draw(frames: readonly DrawnFrame[], palette: MeshPalette): void {
+  /** Draw `frames` and `rings` in place of those before. */
+  draw(frames: readonly DrawnFrame[], rings: readonly DrawnRing[], palette: MeshPalette): void {
     this.frames = frames
+    this.rings = rings
     this.palette = palette
     this.redraw()
   }
@@ -57,12 +65,13 @@ export class MeshTrafficCanvas {
   private readonly redraw = (): void => {
     const { context, palette } = this
     if (!context || !palette) return
-    const isEmpty = this.frames.every(
-      ({ trails, packetAt }) => trails.length === 0 && packetAt === null,
-    )
+    const isEmpty =
+      this.rings.length === 0 &&
+      this.frames.every(({ trails, packetAt }) => trails.length === 0 && packetAt === null)
     if (isEmpty && this.isBlank) return
     this.clear(context)
     this.isBlank = isEmpty
+    for (const ring of this.rings) this.drawRing(context, ring, palette)
     for (const frame of this.frames) this.drawTrails(context, frame, palette)
     for (const frame of this.frames) this.drawPacket(context, frame, palette)
   }
@@ -77,6 +86,21 @@ export class MeshTrafficCanvas {
     if (this.canvas.height !== height) this.canvas.height = height
     context.setTransform(density, 0, 0, density, 0, 0)
     context.clearRect(0, 0, clientWidth, clientHeight)
+  }
+
+  private drawRing(
+    context: CanvasRenderingContext2D,
+    { kind, at, radiusPx, opacity }: DrawnRing,
+    palette: MeshPalette,
+  ): void {
+    const { x, y } = this.pixelOf(at, this.turnsTo(at))
+    context.beginPath()
+    context.arc(x, y, radiusPx, 0, 2 * Math.PI)
+    context.strokeStyle = palette.packets[kind]
+    context.globalAlpha = opacity
+    context.lineWidth = TRAIL_WIDTH_PX
+    context.stroke()
+    context.globalAlpha = 1
   }
 
   private drawTrails(

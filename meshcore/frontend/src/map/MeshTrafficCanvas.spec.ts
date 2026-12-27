@@ -39,6 +39,7 @@ function fakeContext() {
     translate: (x: number, y: number) => (shape = `at ${x},${y}`),
     beginPath: () => (shape = ''),
     moveTo: (x: number, y: number) => (shape = `line ${x},${y}`),
+    arc: (x: number, y: number, radius: number) => (shape = `ring ${x},${y} r${radius}`),
     lineTo: (x: number, y: number) => (shape += ` to ${x},${y}`),
     setLineDash: (pattern: number[]) => (dash = pattern),
     stroke: (path?: FakePath) =>
@@ -86,7 +87,7 @@ describe('MeshTrafficCanvas', () => {
     const traffic = new MeshTrafficCanvas(map.asMap)
     expect(canvas().getAttribute('aria-hidden')).toBe('true')
     expect(canvas().style.pointerEvents).toBe('none')
-    traffic.draw([{ ...NOTHING, packetAt: [1, 1] }], PALETTE)
+    traffic.draw([{ ...NOTHING, packetAt: [1, 1] }], [], PALETTE)
     expect([canvas().width, canvas().height]).toEqual([800, 600])
     expect(fake.context.setTransform).toHaveBeenLastCalledWith(2, 0, 0, 2, 0, 0)
     const added = canvas()
@@ -106,6 +107,7 @@ describe('MeshTrafficCanvas', () => {
           ],
         },
       ],
+      [],
       PALETTE,
     )
     const line = { shape: 'line 0,0 to 10,5', colour: PALETTE.packets.trace }
@@ -132,6 +134,7 @@ describe('MeshTrafficCanvas', () => {
         { ...NOTHING, packetAt: [20, 30] },
         { ...NOTHING, trails, packetAt: [50, 60] },
       ],
+      [],
       PALETTE,
     )
     const { path } = MESH_PACKET_SYMBOLS.trace
@@ -145,7 +148,7 @@ describe('MeshTrafficCanvas', () => {
 
   it('draws on the copy of the world in view', () => {
     map.centreLongitude = 350
-    new MeshTrafficCanvas(map.asMap).draw([{ ...NOTHING, packetAt: [7, 7] }], PALETTE)
+    new MeshTrafficCanvas(map.asMap).draw([{ ...NOTHING, packetAt: [7, 7] }], [], PALETTE)
     expect(fake.painted[0]!.shape).toContain('at 360,0')
   })
 
@@ -153,7 +156,7 @@ describe('MeshTrafficCanvas', () => {
     const traffic = new MeshTrafficCanvas(map.asMap)
     map.fire('render')
     expect(fake.context.clearRect).not.toHaveBeenCalled()
-    traffic.draw([{ ...NOTHING, packetAt: [7, 7] }], PALETTE)
+    traffic.draw([{ ...NOTHING, packetAt: [7, 7] }], [], PALETTE)
     map.fire('render')
     expect(fake.context.clearRect).toHaveBeenCalledTimes(2)
     traffic.remove()
@@ -163,16 +166,28 @@ describe('MeshTrafficCanvas', () => {
 
   it('is wiped once when the last packet has gone, then left alone', () => {
     const traffic = new MeshTrafficCanvas(map.asMap)
-    traffic.draw([{ ...NOTHING, packetAt: [7, 7] }], PALETTE)
-    traffic.draw([NOTHING], PALETTE)
+    traffic.draw([{ ...NOTHING, packetAt: [7, 7] }], [], PALETTE)
+    traffic.draw([NOTHING], [], PALETTE)
     expect(fake.painted).toEqual([])
-    traffic.draw([], PALETTE)
+    traffic.draw([], [], PALETTE)
     expect(fake.context.clearRect).toHaveBeenCalledTimes(2)
+  })
+
+  it('draws the rings of a transmission in its kind’s colour, and wipes them', () => {
+    const traffic = new MeshTrafficCanvas(map.asMap)
+    const ring = { kind: 'channel', at: [20, 30], radiusPx: 12, opacity: 0.5 } as const
+    traffic.draw([], [{ ...ring, at: [20, 30] }], PALETTE)
+    expect(fake.painted).toEqual([
+      { shape: 'ring 20,30 r12', colour: PALETTE.packets.channel, alpha: 0.5, width: 2, dash: [] },
+    ])
+    expect(fake.context.globalAlpha).toBe(1)
+    traffic.draw([], [], PALETTE)
+    expect(fake.painted).toEqual([])
   })
 
   it('draws nothing where the browser gives no canvas', () => {
     vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null)
     const traffic = new MeshTrafficCanvas(map.asMap)
-    expect(() => traffic.draw([{ ...NOTHING, packetAt: [7, 7] }], PALETTE)).not.toThrow()
+    expect(() => traffic.draw([{ ...NOTHING, packetAt: [7, 7] }], [], PALETTE)).not.toThrow()
   })
 })

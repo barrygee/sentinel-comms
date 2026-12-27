@@ -1,6 +1,7 @@
 """Turns one hearing of a packet into the route it took, as far as anyone can tell.
 
-Three kinds of route, by how the packet travels:
+Three kinds of route, by how the packet travels (and one that has yet to go
+anywhere: a packet its own sender reports, which is only at the sender):
 
 - a flooded packet's path is the repeaters it has been through, so its route runs
   from the sender, through them, to the observer;
@@ -49,6 +50,10 @@ class Hearing:
     hops: tuple[str, ...]
     # Set for a trace: the hops it has done, which its path field doesn't name.
     trace_hops: tuple[str, ...] | None = None
+
+    def is_transmission_of(self, ends: PacketEnds) -> bool:
+        """Whether this is the sender's own report of sending it: nobody hears themselves but through a repeater."""
+        return self.is_flood and not self.hops and self.trace_hops is None and self.observer_key == ends.sender_key
 
 
 @dataclass(frozen=True)
@@ -130,6 +135,15 @@ class RouteResolver:
         observer = self._key_place("observer", hearing.observer_key)
         done = hearing.trace_hops if hearing.trace_hops is not None else hearing.hops
         hops = [self._prefix_place("hop", hop) for hop in done]
+
+        if hearing.is_transmission_of(ends):
+            return ResolvedRoute(
+                meaning="travelled",
+                stops=self._choose([sender]) if sender is not None else (),
+                sender=self._alone(sender),
+                destination=self._alone(destination),
+                observer=self._choose([observer])[0],
+            )
 
         if hearing.trace_hops is not None or hearing.is_flood:
             starts_at_sender = [sender] if sender is not None and hearing.trace_hops is None else []

@@ -76,6 +76,7 @@ export function useMeshFeed(api: MeshApi, active: Ref<boolean>): void {
         store.putNode(node)
         for (const announced of announcedDuringRead) announced.push(node)
       },
+      onTransmission: store.receiveTransmission,
       onConnected: () => {
         refresh()
         void readRecentPackets(stream)

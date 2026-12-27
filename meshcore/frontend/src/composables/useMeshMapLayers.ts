@@ -7,7 +7,7 @@ import { MeshLivePacketsLayer } from '../map/MeshLivePacketsLayer'
 import { MeshNodesLayer, type MeshLabelFonts } from '../map/MeshNodesLayer'
 import { DEFAULT_MESH_LABEL_FIELDS, type MeshLabelFields } from '../map/meshLabel'
 import { MESH_PALETTES, type MeshGround } from '../map/meshPalette'
-import { routePlaces } from '../map/meshPositions'
+import { nodePosition, routePlaces } from '../map/meshPositions'
 import { putMeshImages } from '../map/meshSymbolImages'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import { MESH_ACTIVE_WINDOW_MS, useMeshStore, type MeshMapRequest } from '../stores/meshStore'
@@ -200,9 +200,15 @@ export function useMeshMapLayers({
     if (!log.accepts(packet)) return
     layers?.packets.play(packet, store.uncertainHopsShown)
   })
+  const stopHearingTransmissions = store.onTransmission((transmission) => {
+    if (!log.acceptsTransmission(transmission)) return
+    const from = nodePosition(store.nodes.get(transmission.publicKey))
+    if (from) layers?.packets.showTransmission(transmission.type, from)
+  })
   const stopShowing = store.onMapRequest(showOnMap)
   onScopeDispose(() => {
     stopListening()
+    stopHearingTransmissions()
     stopShowing()
     detach()
   })

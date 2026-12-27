@@ -122,7 +122,11 @@ class MeshStore:
             if is_new_observation:
                 new_observation = self._new_observation(observation, decoded)
                 session.add(new_observation)
-                packet.observation_count += 1
+                if observation.transmitted:
+                    # A channel message only claims a name, but this one's sender is known for certain.
+                    packet.source_key = observation.observer_key
+                else:
+                    packet.observation_count += 1
                 # Sources can deliver out of order.
                 packet.first_heard_ms = min(packet.first_heard_ms, observation.received_at_ms)
                 packet.last_heard_ms = max(packet.last_heard_ms, observation.received_at_ms)

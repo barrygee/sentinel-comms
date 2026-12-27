@@ -18,6 +18,7 @@ PUBLIC_CHANNEL_KEY = bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72")
 
 _MAC_BYTES = 2
 _CIPHER_BLOCK_BYTES = 16
+_PLAIN_TEXT_FLAGS = bytes(1)
 
 
 @dataclass(frozen=True)
@@ -34,13 +35,25 @@ class ChannelKey:
 
     def open(self, mac: bytes, ciphertext: bytes) -> bytes | None:
         """Decrypt ``ciphertext``, or return None when it wasn't sent with this key."""
-        # The firmware signs with the key zero-padded to 32 bytes; HMAC pads the same way, so it needs none here.
-        expected_mac = hmac.new(self.key, ciphertext, hashlib.sha256).digest()[:_MAC_BYTES]
-        if not hmac.compare_digest(expected_mac, mac):
+        if not hmac.compare_digest(self._mac_of(ciphertext), mac):
             return None
-        # AES-ECB is what the MeshCore protocol uses; this only reads it.
-        decryptor = Cipher(algorithms.AES(self.key), modes.ECB()).decryptor()
+        decryptor = self._cipher().decryptor()
         return decryptor.update(ciphertext) + decryptor.finalize()
+
+    def seal(self, plaintext: bytes) -> bytes:
+        """Encrypt ``plaintext`` as the firmware does: its MAC, then the ciphertext."""
+        encryptor = self._cipher().encryptor()
+        padded = plaintext + bytes(-len(plaintext) % _CIPHER_BLOCK_BYTES)
+        ciphertext = encryptor.update(padded) + encryptor.finalize()
+        return self._mac_of(ciphertext) + ciphertext
+
+    def _mac_of(self, ciphertext: bytes) -> bytes:
+        # The firmware signs with the key zero-padded to 32 bytes; HMAC pads the same way, so it needs none here.
+        return hmac.new(self.key, ciphertext, hashlib.sha256).digest()[:_MAC_BYTES]
+
+    def _cipher(self) -> Cipher[modes.ECB]:
+        # AES-ECB is what the MeshCore protocol uses. Nothing sealed here is transmitted: the radio seals its own.
+        return Cipher(algorithms.AES(self.key), modes.ECB())
 
 
 class ChannelKeyring:
@@ -104,6 +117,12 @@ def _read_message(channel_name: str, plaintext: bytes) -> ChannelMessage | None:
         return None
     sender_name, text = split_sender(clean_text(reader.take_rest()))
     return ChannelMessage(channel_name, timestamp, sender_name, text)
+
+
+def seal_channel_message(channel: ChannelKey, timestamp: int, body: str) -> bytes:
+    """The payload of a channel message whose ``body`` is "<sender>: <text>", as :func:`parse_channel_payload` reads it."""
+    plaintext = timestamp.to_bytes(4, "little") + _PLAIN_TEXT_FLAGS + body.encode()
+    return bytes([channel.channel_hash]) + channel.seal(plaintext)
 
 
 def parse_channel_payload(payload: bytes, keyring: ChannelKeyring, is_text: bool) -> ChannelPayload:
