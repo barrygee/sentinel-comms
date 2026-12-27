@@ -1,7 +1,11 @@
 import type { MapEdges } from '@sentinel/meshcore/map/mapFraming'
 
-/** The id of the mesh's panel along the bottom of the map. */
-export const COMMS_MESH_PANEL_ID = 'comms-mesh-panel'
+/**
+ * How much of the map's foot and right side the mesh's panel and chat cover, as CSS properties on
+ * the page: what sits there (the map's credit) moves clear by it.
+ */
+export const MAP_FOOT_COVER = '--map-foot-cover'
+export const MAP_SIDE_COVER = '--map-side-cover'
 /** From this width the sidebar sits beside the map; below it, over all of it. */
 const SIDEBAR_BESIDE_MAP = '(min-width: 769px)'
 
@@ -17,14 +21,22 @@ export function isSidebarOverMap(): boolean {
   return !matchMedia(SIDEBAR_BESIDE_MAP).matches
 }
 
+/** Whether the sidebar's panel is open with the map beside it. */
+export function isSidebarBesideMap(): boolean {
+  return !isSidebarOverMap() && document.body.hasAttribute('data-sidebar-open')
+}
+
+/** A cover set on the page (px), or 0 when there is none. */
+function coverOf(property: string): number {
+  return parseFloat(document.documentElement.style.getPropertyValue(property)) || 0
+}
+
 /** What covers each edge of the COMMS map, so that what is shown on it is clear of that. */
 export function commsMapCoveredEdges(): MapEdges {
-  const isSidebarBeside = !isSidebarOverMap() && document.body.hasAttribute('data-sidebar-open')
-  const panelHeight = document.getElementById(COMMS_MESH_PANEL_ID)?.offsetHeight ?? 0
   return {
     top: TOP_COVER_PX,
-    right: RAIL_WIDTH_PX,
-    bottom: FOOTER_COVER_PX + panelHeight,
-    left: isSidebarBeside ? OPEN_SIDEBAR_WIDTH_PX : 0,
+    right: RAIL_WIDTH_PX + coverOf(MAP_SIDE_COVER),
+    bottom: FOOTER_COVER_PX + coverOf(MAP_FOOT_COVER),
+    left: isSidebarBesideMap() ? OPEN_SIDEBAR_WIDTH_PX : 0,
   }
 }

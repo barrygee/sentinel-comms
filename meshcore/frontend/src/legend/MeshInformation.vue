@@ -1,5 +1,4 @@
 <template>
-  <!-- Focusable, so the keyboard can scroll it: nothing in it is a control. -->
   <section class="mesh-information" aria-label="Mesh information" tabindex="0">
     <MeshLegend :ground="ground" />
     <MeshDetailSection heading="Status">
@@ -9,7 +8,10 @@
 </template>
 
 <script setup lang="ts">
-/** What the mesh's symbols on the map mean, and the mesh at a glance. */
+/**
+ * What the mesh's symbols on the map mean, and the mesh at a glance. It takes the focus so that the
+ * keyboard can scroll it: nothing in it is a control.
+ */
 import type { MeshStatus } from '../api/meshTypes'
 import MeshDetailSection from '../log/MeshDetailSection.vue'
 import type { MeshGround } from '../map/meshPalette'
@@ -27,14 +29,12 @@ defineProps<{
 <style scoped>
 .mesh-information {
   display: grid;
-  flex: 1;
   align-content: start;
-  gap: 36px;
+  gap: 28px;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
-  /* Clears a host's own close button. */
-  padding: var(--mesh-header-inset, 20px) 24px 24px;
+  padding: 16px 20px 20px;
   color: var(--mesh-ink, #ffffff);
 }
 

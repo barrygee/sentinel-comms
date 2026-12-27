@@ -66,6 +66,15 @@ describe('commsSidebarFilter', () => {
     expect(railIds().filter((id) => commsSidebarFilter.isActive(id))).toEqual(['mesh'])
   })
 
+  it.each([
+    ['mesh', false],
+    ['aprs', true],
+    ['repeaters', true],
+  ] as const)('has a pane for %s: %s', (layer, hasPane) => {
+    useCommsStore().selectLayer(layer)
+    expect(commsSidebarFilter.hasPane!()).toBe(hasPane)
+  })
+
   it('keeps every APRS button usable with no receiver, as AIR does', () => {
     useCommsStore().selectLayer('aprs')
     // A radio merely decoding is not the designated receiver; the map's

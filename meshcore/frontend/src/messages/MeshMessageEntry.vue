@@ -1,13 +1,27 @@
 <template>
-  <li class="mesh-message" :class="{ 'mesh-message--own': message.direction === 'out' }">
-    <span class="mesh-message-head">
-      <span class="mesh-message-author">{{ author }}</span>
-      <time :datetime="new Date(message.recordedAt).toISOString()">{{
-        dateAndTime(message.recordedAt)
-      }}</time>
+  <li
+    class="mesh-message"
+    :class="{
+      'mesh-message--own': message.direction === 'out',
+      'mesh-message--continued': isContinued,
+    }"
+  >
+    <span class="mesh-message-author">{{ author }}</span>
+    <span class="mesh-message-body">
+      <span class="mesh-message-text"
+        ><template v-for="(part, index) in parts" :key="index"
+          ><strong v-if="part.isMention" class="mesh-message-mention">{{ part.text }}</strong
+          ><template v-else>{{ part.text }}</template></template
+        ></span
+      >
+      <span class="mesh-message-facts">
+        <time
+          :datetime="new Date(message.recordedAt).toISOString()"
+          :title="dateAndTime(message.recordedAt)"
+          >{{ hoursAndMinutes(message.recordedAt) }}</time
+        ><template v-if="delivery"> · {{ delivery }}</template>
+      </span>
     </span>
-    <span class="mesh-message-text">{{ message.text }}</span>
-    <span v-if="delivery" class="mesh-message-delivery">{{ delivery }}</span>
   </li>
 </template>
 
@@ -15,57 +29,96 @@
 /** One message: who wrote it, when, and what became of it if it was sent from here. */
 import { computed } from 'vue'
 import type { MeshMessage } from '../api/meshTypes'
-import { dateAndTime } from '../log/packetText'
+import { dateAndTime, hoursAndMinutes } from '../log/packetText'
 import { deliveryLabel } from './conversations'
+import { messageParts } from './messageText'
 
-const props = defineProps<{ message: MeshMessage }>()
+const props = defineProps<{
+  message: MeshMessage
+  /** Whether it follows another by its author, who then isn't shown again. */
+  isContinued: boolean
+}>()
 
 const author = computed(() =>
   props.message.direction === 'out' ? 'You' : (props.message.senderName ?? 'Unknown sender'),
 )
+const parts = computed(() => messageParts(props.message.text))
 const delivery = computed(() => deliveryLabel(props.message))
 </script>
 
 <style scoped>
 .mesh-message {
+  position: relative;
   display: grid;
   align-self: flex-start;
-  gap: 4px;
-  max-width: 92%;
-  padding: 8px 12px;
+  gap: 3px;
+  box-sizing: border-box;
+  max-width: min(88%, 620px);
+  margin-top: 14px;
+  padding: 9px 14px 10px;
   background: var(--mesh-control-bg, rgb(255 255 255 / 6%));
-  font-size: 13px;
-  line-height: 1.45;
 }
 
 .mesh-message--own {
   align-self: flex-end;
-  background: var(--mesh-selected-bg, rgb(255 255 255 / 20%));
+  background: color-mix(in srgb, var(--mesh-accent-ink, #ffffff) 22%, transparent);
 }
 
-.mesh-message-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-  justify-content: space-between;
+.mesh-message--continued {
+  margin-top: 3px;
 }
 
 .mesh-message-author {
+  font-size: 12px;
   font-weight: 600;
+  line-height: 1.4;
+  color: var(--mesh-accent-ink, #ffffff);
   overflow-wrap: anywhere;
 }
 
-.mesh-message-head time,
-.mesh-message-delivery {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+/* Kept for screen readers, which can't see which side a message is on or what it stands with. */
+:is(.mesh-message--own, .mesh-message--continued) .mesh-message-author {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The time ends the message's last line where it fits, and has its own where it doesn't. */
+.mesh-message-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
 }
 
 /* Line breaks as sent; doubled spaces as one, as the conversation list shows them. */
 .mesh-message-text {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-line;
+}
+
+.mesh-message-mention {
+  font-weight: 600;
+  color: var(--mesh-accent-ink, #ffffff);
+}
+
+.mesh-message-facts {
+  margin-left: auto;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+}
+
+/* Fainter ink is too hard to read on the tint, above all in red. */
+.mesh-message--own .mesh-message-facts {
+  color: var(--mesh-ink, #ffffff);
 }
 </style>

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { meshMessage } from '../testing/meshFixtures'
-import { loadReadMarkers, saveReadMarkers, unreadCount } from './readMarkers'
+import { loadReadMarkers, saveReadMarkers, unreadMessages } from './readMarkers'
 
 /** What has been read. What matters: only new messages from others count, and bad storage does no harm. */
 
@@ -37,18 +37,23 @@ describe('the saved markers', () => {
   })
 })
 
-describe('unreadCount', () => {
-  it('counts what came in since the conversation was last seen', () => {
+describe('unreadMessages', () => {
+  const unreadTimes = (...given: Parameters<typeof unreadMessages>) =>
+    unreadMessages(...given).map(({ recordedAt }) => recordedAt)
+
+  it('are those that came in since the conversation was last seen, oldest first', () => {
     const { messages, key } = conversation(4, 6, 8)
-    expect(unreadCount({ key, messages }, { countedFrom: 5, seenUntil: {} })).toBe(2)
-    expect(unreadCount({ key, messages }, { countedFrom: 5, seenUntil: { [key]: 6 } })).toBe(1)
+    expect(unreadTimes({ key, messages }, { countedFrom: 5, seenUntil: {} })).toEqual([6, 8])
+    expect(unreadTimes({ key, messages }, { countedFrom: 5, seenUntil: { [key]: 6 } })).toEqual([8])
     // Seen before counting began.
-    expect(unreadCount({ key, messages }, { countedFrom: 5, seenUntil: { [key]: 1 } })).toBe(2)
+    expect(unreadTimes({ key, messages }, { countedFrom: 5, seenUntil: { [key]: 1 } })).toEqual([
+      6, 8,
+    ])
   })
 
-  it('counts nothing before the first read, nor what was sent from here', () => {
-    expect(unreadCount(conversation(4), NOTHING_READ)).toBe(0)
+  it('are none before the first read, nor what was sent from here', () => {
+    expect(unreadTimes(conversation(4), NOTHING_READ)).toEqual([])
     const messages = [meshMessage(1, { recordedAt: 9, direction: 'out' })]
-    expect(unreadCount({ key: 'a', messages }, { countedFrom: 5, seenUntil: {} })).toBe(0)
+    expect(unreadTimes({ key: 'a', messages }, { countedFrom: 5, seenUntil: {} })).toEqual([])
   })
 })

@@ -7,6 +7,7 @@ import {
   durationLabel,
   heardByLabel,
   hopsLabel,
+  hoursAndMinutes,
   logTime,
   nodeLabel,
   positionLabel,
@@ -79,6 +80,11 @@ describe('what was sent from here', () => {
 })
 
 describe('times', () => {
+  it('go to the minute for a message', () => {
+    expect(hoursAndMinutes(new Date(2026, 0, 5, 9, 7, 42).getTime())).toBe('09:07')
+    expect(hoursAndMinutes(new Date(2026, 0, 5, 21, 30).getTime())).toBe('21:30')
+  })
+
   it('gives the operator’s own clock, without am or pm', () => {
     const options = { hour12: false }
     expect(timeOfDay(HEARD_AT)).toBe(new Date(HEARD_AT).toLocaleTimeString(undefined, options))

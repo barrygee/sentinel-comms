@@ -1,8 +1,5 @@
 <template>
-  <!-- MESH has its lists in the panel under the map; here is what its symbols mean. -->
-  <CommsMeshInformation v-if="commsStore.activeLayer === 'mesh'" :status="meshStatus" />
   <BaseFilterPanel
-    v-else
     :items="items"
     :query="commsStore.searchQuery"
     :expanded-key="commsStore.searchExpandedCallsign"
@@ -64,10 +61,9 @@
  *   labels, with its weather, telemetry and messages). Under them, folded
  *   BULLETINS and MESSAGES groups list what was heard (read-only), expanding
  *   to `CommsAprsMessageDetails`.
- * - MESH — the key to the MeshCore live map's symbols, and its figures
- *   (`CommsMeshInformation`, from `@sentinel/meshcore`, ADR 0012), in place of
- *   the searchable list: its packets, messages and nodes are in the panel along
- *   the bottom of the map (`CommsMeshPanel`).
+ * - MESH — nothing here: its key, lists and chat are over the map itself
+ *   (`CommsMeshWorkspace`), so the sidebar keeps its panel shut for it
+ *   (`commsSidebarFilter`).
  * - REPEATERS — every filtered UK repeater (ukrepeater.net) in the viewport,
  *   expanding to `CommsRepeaterDetails`, with BAND/MODE/STATUS chips above the
  *   search box that narrow the map and the list together.
@@ -84,8 +80,6 @@
  */
 import { computed } from 'vue'
 import BaseFilterPanel from '@sentinel/ui/base/BaseFilterPanel.vue'
-import type { MeshStatus } from '@sentinel/meshcore/api/meshTypes'
-import CommsMeshInformation from './CommsMeshInformation.vue'
 import CommsRepeaterFilters from './CommsRepeaterFilters.vue'
 import CommsRepeaterDetails from './CommsRepeaterDetails.vue'
 import CommsAprsStationAccordion from './filter/CommsAprsStationAccordion.vue'
@@ -95,11 +89,6 @@ import { useCommsStore } from './stores/comms'
 import { useCommsFilterResults } from './filter/useCommsFilterResults'
 import { useRepeaterFrequencyActions } from './filter/useRepeaterFrequencyActions'
 import { useCommsExpandedRow } from './filter/useCommsExpandedRow'
-
-defineProps<{
-  /** The MeshCore sources' status, or null before the first read (CommsView reads it). */
-  meshStatus: MeshStatus | null
-}>()
 
 const commsStore = useCommsStore()
 const stationsHeard = computed(

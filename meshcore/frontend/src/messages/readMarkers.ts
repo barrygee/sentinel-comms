@@ -1,3 +1,4 @@
+import type { MeshMessage } from '../api/meshTypes'
 import type { MeshConversation } from './conversations'
 
 const STORAGE_KEY = 'mesh_readMarkers'
@@ -32,14 +33,14 @@ export function saveReadMarkers(markers: MeshReadMarkers): void {
   }
 }
 
-/** How many of a conversation's messages came in since it was last seen. */
-export function unreadCount(
+/** A conversation's messages that came in since it was last seen, oldest first. */
+export function unreadMessages(
   { key, messages }: Pick<MeshConversation, 'key' | 'messages'>,
   { countedFrom, seenUntil }: MeshReadMarkers,
-): number {
-  if (countedFrom === null) return 0
+): MeshMessage[] {
+  if (countedFrom === null) return []
   const readUntil = Math.max(countedFrom, seenUntil[key] ?? 0)
   return messages.filter(
     ({ direction, recordedAt }) => direction === 'in' && recordedAt > readUntil,
-  ).length
+  )
 }
