@@ -74,17 +74,17 @@ describe('putMeshImages', () => {
   it('draws the label as a flat pill, stretched only where the name goes', () => {
     const map = new FakeMeshMap()
     putMeshImages(map.asMap, MESH_PALETTES.dark)
-    // 20 px for the dot, 2 px to stretch and 8 px, at twice the size.
+    // 26 px for the dot, 2 px to stretch and 12 px, at twice the size.
     expect(map.images.get(LABEL_IMAGE_ID)).toEqual({
-      width: 60,
-      height: 40,
-      rectangles: { '#000000': [0, 0, 60, 40] },
+      width: 80,
+      height: 52,
+      rectangles: { '#000000': [0, 0, 80, 52] },
     })
     const [, , options] = map.addImage.mock.calls.find(([id]) => id === LABEL_IMAGE_ID)!
     expect(options).toEqual({
       pixelRatio: 2,
-      stretchX: [[40, 44]],
-      content: [40, expect.closeTo(3.4), 44, expect.closeTo(34.6)],
+      stretchX: [[52, 56]],
+      content: [52, expect.closeTo(8.2), 56, expect.closeTo(41.8)],
     })
   })
 
@@ -93,9 +93,9 @@ describe('putMeshImages', () => {
     putMeshImages(map.asMap, MESH_PALETTES.dark)
     expect(map.images.get(OWN_LABEL_IMAGE_ID)).toEqual(map.images.get(LABEL_IMAGE_ID))
     putMeshImages(map.asMap, MESH_PALETTES.bright)
-    const rectangles = { '#000000': [0, 0, 60, 40] }
+    const rectangles = { '#000000': [0, 0, 80, 52] }
     const { path } = MESH_NODE_SYMBOLS.none
-    const label = { width: 60, height: 40, rectangles, path }
+    const label = { width: 80, height: 52, rectangles, path }
     expect(map.images.get(LABEL_IMAGE_ID)).toEqual({ ...label, fill: '#ffffff' })
     expect(map.images.get(OWN_LABEL_IMAGE_ID)).toEqual({ ...label, fill: '#7a5cff' })
     expect(map.images.get(nodeImageId('none'))).toMatchObject({ fill: '#000000' })
@@ -104,17 +104,17 @@ describe('putMeshImages', () => {
   it('draws the label for a node without a symbol as a pill without room for a dot', () => {
     const map = new FakeMeshMap()
     putMeshImages(map.asMap, MESH_PALETTES.dark)
-    // 8 px, 2 px to stretch and 8 px, at twice the size.
+    // 12 px, 2 px to stretch and 12 px, at twice the size.
     expect(map.images.get(BARE_LABEL_IMAGE_ID)).toEqual({
-      width: 36,
-      height: 40,
-      rectangles: { '#000000': [0, 0, 36, 40] },
+      width: 52,
+      height: 52,
+      rectangles: { '#000000': [0, 0, 52, 52] },
     })
     const [, , options] = map.addImage.mock.calls.find(([id]) => id === BARE_LABEL_IMAGE_ID)!
     expect(options).toEqual({
       pixelRatio: 2,
-      stretchX: [[16, 20]],
-      content: [16, expect.closeTo(3.4), 20, expect.closeTo(34.6)],
+      stretchX: [[24, 28]],
+      content: [24, expect.closeTo(8.2), 28, expect.closeTo(41.8)],
     })
   })
 

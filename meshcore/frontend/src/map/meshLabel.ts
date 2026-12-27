@@ -22,17 +22,17 @@ export const DEFAULT_MESH_LABEL_FIELDS: Readonly<MeshLabelFields> = {
 
 /**
  * The look of a node's name on the map: a flat pill with the node's dot at its
- * start. Smaller than Sentinel's other map labels, as there are often
- * many nodes close together. Its colour is the palette's `labelGround`.
+ * start. The size of Sentinel's other map labels (map-kit's `mapLabelParts`,
+ * which this package can't import). Its colour is the palette's `labelGround`.
  */
 export const MESH_LABEL = {
   /** The pill's height, and the side of the square at its start that the dot is in. */
-  heightPx: 20,
+  heightPx: 26,
   textColor: '#ffffff',
   /** What a value is, written small before it. */
   captionColor: 'rgba(255, 255, 255, 0.55)',
-  fontSizePx: 13,
-  valueFontSizePx: 11,
+  fontSizePx: 14,
+  valueFontSizePx: 12,
   captionFontSizePx: 10,
   letterSpacingEm: 0.03,
   /** MapLibre's own default, needed to centre the name on the pill. */
@@ -40,7 +40,7 @@ export const MESH_LABEL = {
   /** How far to lower the name (raise it, below 0) to centre its capitals on the pill. */
   nameDropPx: -0.5,
   /** Before the name on a label without a dot. */
-  startPaddingPx: 8,
+  startPaddingPx: 12,
   /** After the name. */
-  endPaddingPx: 8,
+  endPaddingPx: 12,
 } as const
