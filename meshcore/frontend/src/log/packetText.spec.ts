@@ -6,8 +6,11 @@ import {
   dateAndTime,
   durationLabel,
   hopsLabel,
+  logTime,
   nodeLabel,
+  positionLabel,
   readingLabel,
+  shortKey,
   stopLabel,
   timeOfDay,
 } from './packetText'
@@ -35,6 +38,13 @@ describe('names', () => {
   })
 })
 
+describe('places', () => {
+  it('gives latitude first, as people do, and the start of a key', () => {
+    expect(positionLabel([-1.5, 54])).toBe('54.00000, -1.50000')
+    expect(shortKey(KEY)).toBe('01234567')
+  })
+})
+
 describe('counts', () => {
   it('uses the singular for one only', () => {
     expect([0, 1, 2].map((count) => countLabel(count, 'hop'))).toEqual([
@@ -59,6 +69,17 @@ describe('times', () => {
     const options = { hour12: false }
     expect(timeOfDay(HEARD_AT)).toBe(new Date(HEARD_AT).toLocaleTimeString(undefined, options))
     expect(dateAndTime(HEARD_AT)).toBe(new Date(HEARD_AT).toLocaleString(undefined, options))
+  })
+
+  it('dates what wasn’t heard today', () => {
+    const noon = new Date(2027, 0, 15, 12).getTime()
+    const midnight = new Date(2027, 0, 15).getTime()
+    expect(logTime(midnight, noon)).toBe(timeOfDay(midnight))
+    const dayBefore = new Date(midnight - 1)
+    const date = dayBefore.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+    expect(logTime(midnight - 1, noon)).toBe(`${date} ${timeOfDay(midnight - 1)}`)
+    // The same day of another year is not today.
+    expect(logTime(new Date(2026, 0, 15, 12).getTime(), noon)).toContain(date.replace(/\d+/, '15'))
   })
 
   it.each([

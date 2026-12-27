@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import { axe } from 'jest-axe'
 import type { MeshApi } from '../api/meshApi'
-import type { MeshSourceStatus, MeshStatus } from '../api/meshTypes'
+import type { MeshPacketPage, MeshSourceStatus, MeshStatus } from '../api/meshTypes'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 import { useMeshStore } from '../stores/meshStore'
@@ -12,6 +12,7 @@ import {
   meshNode,
   meshPacket,
   meshPacketDetail,
+  meshPacketPage,
   meshSource,
   routeStop,
   travelled,
@@ -41,12 +42,13 @@ const LIVE = listening({})
 async function mountLog(
   meshStatus: MeshStatus | null = LIVE,
   hashes: string[] = [],
-  listPackets = vi.fn<MeshApi['listPackets']>(async () => ({
-    packets: hashes.map((hash) =>
-      meshPacket(hash, { receivedAt: Date.now(), route: travelled(routeStop('ab', [1, 2])) }),
+  listPackets = vi.fn<MeshApi['listPackets']>(async () =>
+    meshPacketPage(
+      hashes.map((hash) =>
+        meshPacket(hash, { receivedAt: Date.now(), route: travelled(routeStop('ab', [1, 2])) }),
+      ),
     ),
-    hasMore: false,
-  })),
+  ),
 ) {
   useMeshStore().streamState = 'live'
   const api = {
@@ -106,7 +108,7 @@ describe('MeshLiveLog', () => {
     [
       'with one source up and another down',
       listening({ state: 'reconnecting' }, {}),
-      'No packets heard in the last 24 hours.',
+      'No packets heard yet.',
     ],
   ])('says why it is empty %s', async (_label, meshStatus, expected) => {
     const { log, message } = await mountLog(meshStatus)
@@ -114,34 +116,27 @@ describe('MeshLiveLog', () => {
     expect(log.get('.mesh-live-log-message').attributes('role')).toBe('status')
   })
 
-  it('says so while it reads, then what found nothing: the day, the filters or live traffic alone', async () => {
-    const answer = deferred<{ packets: []; hasMore: false }>()
+  it('says so while it reads, then what found nothing', async () => {
+    const answer = deferred<MeshPacketPage>()
     const { message } = await mountLog(
       LIVE,
       [],
       vi.fn<MeshApi['listPackets']>().mockReturnValue(answer.promise),
     )
     expect(message()).toBe('Reading the packets…')
-    answer.resolve({ packets: [], hasMore: false })
+    answer.resolve(meshPacketPage())
     await flushPromises()
-    expect(message()).toBe('No packets heard in the last 24 hours.')
+    expect(message()).toBe('No packets heard yet.')
     useMeshLogStore().toggleKind('trace')
     await flushPromises()
     expect(message()).toBe('No packets match the filters.')
-    useMeshLogStore().clearFilters()
-    useMeshStore().retainedShown = false
-    await flushPromises()
-    expect(message()).toBe('No packets heard yet.')
   })
 
   it('offers to try a failed read again', async () => {
     const listPackets = vi
       .fn<MeshApi['listPackets']>()
       .mockRejectedValueOnce(new Error('down'))
-      .mockResolvedValue({
-        packets: [meshPacket('aa', { receivedAt: Date.now() })],
-        hasMore: false,
-      })
+      .mockResolvedValue(meshPacketPage([meshPacket('aa', { receivedAt: Date.now() })]))
     const { log, button, message } = await mountLog(LIVE, [], listPackets)
     expect(message()).toBe('The packets can’t be read.')
     await button('Try again').trigger('click')
@@ -164,6 +159,42 @@ describe('MeshLiveLog', () => {
     await button('Nodes').trigger('click')
     await button('Packets').trigger('click')
     expect(log.find('.mesh-packet-list').exists()).toBe(true)
+  })
+
+  it('says which node it is for once one is clicked on the map, and goes back to all', async () => {
+    useMeshStore().setNodes([meshNode('ab', { name: 'Hilltop' })])
+    const { log, button } = await mountLog(LIVE, ['aa'])
+    const chosen = () => log.get('.mesh-log-node')
+    expect(chosen().text()).toBe('')
+    expect(button('Show all')).toBeUndefined()
+    useMeshLogStore().showPacketsOf('node', 'ab')
+    await flushPromises()
+    expect(chosen().get('[role="status"]').text()).toBe('HilltopSent, passed on and received')
+    expect(log.get('.mesh-packet-row-part').text()).toBe('Passed on')
+    expect(await axe(log.element)).toHaveNoViolations()
+    await button('Show all').trigger('click')
+    expect(useMeshLogStore().nodeFilters.node).toBeNull()
+    expect(chosen().text()).toBe('')
+  })
+
+  it('names a node it doesn’t know by the start of its key', async () => {
+    const { log } = await mountLog()
+    useMeshLogStore().showPacketsOf('node', '0123456789')
+    await flushPromises()
+    expect(log.get('.mesh-log-node-name').text()).toBe('01234567')
+  })
+
+  it('looks further back when asked', async () => {
+    const listPackets = vi
+      .fn<MeshApi['listPackets']>()
+      .mockResolvedValue(meshPacketPage([meshPacket('old', { receivedAt: 5 })]))
+      .mockResolvedValueOnce(meshPacketPage([meshPacket('new', { receivedAt: 9 })], 7))
+    const { log, button } = await mountLog(LIVE, [], listPackets)
+    await button('Show older packets').trigger('click')
+    await flushPromises()
+    expect(listPackets).toHaveBeenLastCalledWith(expect.objectContaining({ until: 7 }))
+    expect(log.findAll('.mesh-packet-list li')).toHaveLength(2)
+    expect(button('Show older packets')).toBeUndefined()
   })
 
   it('goes to the messages', async () => {

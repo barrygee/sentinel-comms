@@ -25,6 +25,10 @@ class PacketsResponse(BaseModel):
 
     packets: list[PacketView]
     has_more: bool = Field(serialization_alias="hasMore", description="Older packets may match too")
+    next_until: int | None = Field(
+        serialization_alias="nextUntil",
+        description="The `until` to ask for the older ones with; they may include some already listed",
+    )
 
 
 class MessagesResponse(BaseModel):
@@ -39,6 +43,7 @@ def create_log_router(container: MeshcoreContainer) -> APIRouter:
 
     @router.get("/packets", response_model=PacketsResponse)
     async def list_packets(
+        node: PublicKeyFilter = None,
         sender: PublicKeyFilter = None,
         sender_name: Annotated[NameFilter, Query(alias="senderName")] = None,
         receiver: PublicKeyFilter = None,
@@ -46,11 +51,13 @@ def create_log_router(container: MeshcoreContainer) -> APIRouter:
         observer: PublicKeyFilter = None,
         packet_type: Annotated[list[PacketTypeName] | None, Query(alias="type", max_length=16)] = None,
         since: SinceMs = None,
+        until: SinceMs = None,
         limit: Limit = 100,
     ) -> PacketsResponse:
         """The latest packets that meet every filter given, each with the first hearing that does.
 
-        ``sender`` is the node a packet came from, and ``senderName`` the name a
+        ``node`` is one with any part in a packet: it sent it, passed it on, was to
+        receive it or heard it. ``sender`` is the node a packet came from, and ``senderName`` the name a
         channel message's sender claims (given both, either will do).
         ``receiver`` is the node it is for, or one that heard it. ``via`` is a
         repeater on its path. Packets often name nodes by a byte or two of their
@@ -60,15 +67,21 @@ def create_log_router(container: MeshcoreContainer) -> APIRouter:
             PacketCriteria(
                 payload_types=tuple(kind.value for kind in packet_type or ()),
                 since_ms=since,
+                until_ms=until,
                 sender_key=sender,
                 sender_name=sender_name,
                 receiver_key=receiver,
                 via_key=via,
                 observer_key=observer,
+                node_key=node,
             ),
             limit,
         )
-        return PacketsResponse(packets=[PacketView.of(logged) for logged in result.packets], has_more=result.has_more)
+        return PacketsResponse(
+            packets=[PacketView.of(logged) for logged in result.packets],
+            has_more=result.next_until_ms is not None,
+            next_until=result.next_until_ms,
+        )
 
     @router.get("/packets/{packet_hash}", response_model=PacketDetailView)
     async def get_packet(packet_hash: PacketHash) -> PacketDetailView:

@@ -1260,6 +1260,7 @@ describe('CommsView — MESH', () => {
       ground: { value: string }
       labelFields: { value: unknown }
       ownKeys: { value: ReadonlySet<string> }
+      onNodeChosen: () => void
     }
     const optionsGiven = () => meshLayerSpies.use.mock.lastCall![0] as MeshLayerOptions
 
@@ -1272,6 +1273,14 @@ describe('CommsView — MESH', () => {
       useThemeStore().setMapTheme('night')
       expect(optionsGiven().visible.value).toBe(true)
       expect(optionsGiven().ground.value).toBe('night')
+    })
+
+    it('bring the mesh log into view when a node is clicked', () => {
+      mountView()
+      const onOpen = vi.fn()
+      document.addEventListener('comms-open-mesh-log', onOpen, { once: true })
+      optionsGiven().onNodeChosen()
+      expect(onOpen).toHaveBeenCalledOnce()
     })
 
     it('are told the operator’s own radios, read again by the minute while MESH has a source', async () => {

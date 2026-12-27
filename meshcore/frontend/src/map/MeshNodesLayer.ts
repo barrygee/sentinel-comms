@@ -15,7 +15,7 @@ import { groupByCell } from './nodeGroups'
 import type { MeshPalette } from './meshPalette'
 import { ageLabel } from '../log/packetText'
 
-/** The zoom from which every node is named; further out only those on an active path or under the pointer are. */
+/** The zoom from which every node is named; further out only the chosen one and the one under the pointer are. */
 const NAMES_MIN_ZOOM = 9
 /** The zoom from which every node is drawn by itself, however close to another: one past the repeaters'. */
 const ALL_NODES_MIN_ZOOM = 11
@@ -35,6 +35,16 @@ const GROUP_CLICK_DURATION_MS = 300
 const INACTIVE_OPACITY = 0.45
 /** Enough of a key to tell nodes apart, for one that gives no name. */
 const SHORT_KEY_DIGITS = 8
+
+/** What a click acts on: a group, or a node by its dot or its label. */
+const CLICKABLE_LAYERS: string[] = [
+  MESH_LAYER.nodeGroups,
+  MESH_LAYER.nodes,
+  MESH_LAYER.nodeNames,
+  MESH_LAYER.hoveredNodeName,
+  MESH_LAYER.bareNodeNames,
+  MESH_LAYER.hoveredBareNodeName,
+]
 
 /** Emoji and the characters that join them. */
 const EMOJI =
@@ -90,7 +100,7 @@ interface NodeFeature extends GeoJSON.Feature<GeoJSON.Point> {
 /**
  * Every node with a known position, by role, faded when not heard from lately. Those close
  * together are one count until the map is near enough, as repeaters are; the operator's own
- * radios never are, nor are nodes on a path being drawn.
+ * radios never are, nor is the node the operator chose.
  */
 export class MeshNodesLayer extends MeshMapLayer {
   // The names have a source of their own: a tile waits for its labels' glyphs, and the symbols shouldn't.
@@ -104,23 +114,25 @@ export class MeshNodesLayer extends MeshMapLayer {
   constructor(
     map: Map,
     private readonly labelFonts: MeshLabelFonts,
+    /** Hears the public key of a node the operator clicks. */
+    private readonly onNodeClick: (publicKey: string) => void,
   ) {
     super(map)
     map.on('mousemove', MESH_LAYER.nodes, this.onHover)
     map.on('mouseleave', MESH_LAYER.nodes, this.onLeave)
     map.on('moveend', this.onMoveEnd)
-    map.on('click', MESH_LAYER.nodeGroups, this.onGroupClick)
-    map.on('mouseenter', MESH_LAYER.nodeGroups, this.onGroupEnter)
-    map.on('mouseleave', MESH_LAYER.nodeGroups, this.onGroupLeave)
+    map.on('click', CLICKABLE_LAYERS, this.onClick)
+    map.on('mouseenter', CLICKABLE_LAYERS, this.onClickableEnter)
+    map.on('mouseleave', CLICKABLE_LAYERS, this.onClickableLeave)
   }
 
   detach(): void {
     this.map.off('mousemove', MESH_LAYER.nodes, this.onHover)
     this.map.off('mouseleave', MESH_LAYER.nodes, this.onLeave)
     this.map.off('moveend', this.onMoveEnd)
-    this.map.off('click', MESH_LAYER.nodeGroups, this.onGroupClick)
-    this.map.off('mouseenter', MESH_LAYER.nodeGroups, this.onGroupEnter)
-    this.map.off('mouseleave', MESH_LAYER.nodeGroups, this.onGroupLeave)
+    this.map.off('click', CLICKABLE_LAYERS, this.onClick)
+    this.map.off('mouseenter', CLICKABLE_LAYERS, this.onClickableEnter)
+    this.map.off('mouseleave', CLICKABLE_LAYERS, this.onClickableLeave)
   }
 
   /** Choose what the labels show, from the next `draw` on. */
@@ -367,28 +379,23 @@ export class MeshNodesLayer extends MeshMapLayer {
     return this.labelFields.symbol ? MESH_LAYER.hoveredNodeName : MESH_LAYER.hoveredBareNodeName
   }
 
-  /** The nodes labelled at any zoom: those on a path being drawn, and the one under the pointer. */
+  /** The nodes labelled at any zoom: the chosen one, and the one under the pointer. */
   private get alwaysNamedFilter(): FilterSpecification {
-    const publicKeys = [...this.activeKeys]
-    if (this.hoveredKey !== null) publicKeys.push(this.hoveredKey)
+    const publicKeys = [this.chosenKey, this.hoveredKey].filter((key) => key !== null)
     return ['in', ['get', 'publicKey'], ['literal', publicKeys]]
   }
 
-  /** The nodes with a dot of their own: those in no group, and those on a path being drawn. */
+  /** The nodes with a dot of their own: those in no group, and the chosen one. */
   private get drawnApartFilter(): FilterSpecification {
-    return [
-      'any',
-      ['!', ['get', 'grouped']],
-      ['in', ['get', 'publicKey'], ['literal', [...this.activeKeys]]],
-    ]
+    return ['any', ['!', ['get', 'grouped']], ['==', ['get', 'publicKey'], this.chosenKey]]
   }
 
   private hoveredKey: string | null = null
-  private activeKeys: ReadonlySet<string> = new Set()
+  private chosenKey: string | null = null
 
-  /** Draw and label these nodes at any zoom, grouped or not, in place of those before. */
-  nameActive(publicKeys: ReadonlySet<string>): void {
-    this.activeKeys = publicKeys
+  /** Draw and label this node at any zoom, grouped or not, in place of the one before. */
+  setChosen(publicKey: string | null): void {
+    this.chosenKey = publicKey
     if (this.map.getLayer(MESH_LAYER.nodes)) {
       this.map.setFilter(MESH_LAYER.nodes, this.drawnApartFilter)
     }
@@ -418,9 +425,15 @@ export class MeshNodesLayer extends MeshMapLayer {
     if (this.map.getZoom() !== this.groupedAtZoom) this.drawFeatures()
   }
 
-  private readonly onGroupClick = ({ features }: MapLayerMouseEvent): void => {
-    const group = features?.[0]
-    if (!group) return
+  /** Only what is on top counts, where a node and a group overlap. */
+  private readonly onClick = ({ features }: MapLayerMouseEvent): void => {
+    const clicked = features?.[0]
+    if (!clicked) return
+    if (clicked.source === MESH_LAYER.nodeGroups) this.zoomToGroup(clicked)
+    else this.onNodeClick(clicked.properties.publicKey as string)
+  }
+
+  private zoomToGroup(group: GeoJSON.Feature): void {
     this.map.easeTo({
       center: (group.geometry as GeoJSON.Point).coordinates as MeshPosition,
       zoom: Math.max(this.map.getZoom() + GROUP_CLICK_ZOOM_STEP, NAMES_MIN_ZOOM),
@@ -428,11 +441,11 @@ export class MeshNodesLayer extends MeshMapLayer {
     })
   }
 
-  private readonly onGroupEnter = (): void => {
+  private readonly onClickableEnter = (): void => {
     this.map.getCanvas().style.cursor = 'pointer'
   }
 
-  private readonly onGroupLeave = (): void => {
+  private readonly onClickableLeave = (): void => {
     this.map.getCanvas().style.cursor = ''
   }
 }

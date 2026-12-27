@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { axe } from 'jest-axe'
 import { useSettingsStore } from '@sentinel/shell-api/stores/settings'
 import type { MeshSourceStatus, MeshStatus } from '@sentinel/meshcore/api/meshTypes'
+import { radioCondition } from '../testing/radioCondition'
 import CommsMeshCompanionControl from './CommsMeshCompanionControl.vue'
 
 /**
@@ -43,6 +44,7 @@ function companionSource(fields: Partial<MeshSourceStatus> = {}): MeshSourceStat
     lastPacketAt: null,
     nextAttemptAt: null,
     passwordSet: false,
+    condition: null,
     ...fields,
   }
 }
@@ -431,5 +433,26 @@ describe('accessibility', () => {
     await expect(apply()).rejects.toThrow()
     await flushPromises()
     expect(await axe(wrapper.element, rules)).toHaveNoViolations()
+  })
+})
+
+describe('what the connected radio says of itself', () => {
+  const showSaved = async (fields: Partial<MeshSourceStatus>) => {
+    stored = SAVED
+    status = { ...status!, sources: [companionSource(fields)] }
+    await show()
+    await press('Edit Shed')
+  }
+
+  it('is with its settings, the battery beside its name too', async () => {
+    const condition = radioCondition({ batteryMv: 3_987, model: 'Heltec T096' })
+    await showSaved({ condition })
+    expect(wrapper.get('.mesh-source-status').text()).toContain('Battery about 81% (3.99 V)')
+    expect(wrapper.get('.mesh-radio-condition').text()).toContain('Heltec T096')
+  })
+
+  it('is left out until the radio has said it', async () => {
+    await showSaved({ condition: null })
+    expect(wrapper.find('.mesh-radio-condition').exists()).toBe(false)
   })
 })

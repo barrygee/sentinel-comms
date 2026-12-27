@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { effectScope } from 'vue'
 import type { Map } from 'maplibre-gl'
 import { useMeshStore } from '@sentinel/meshcore/stores/meshStore'
-import { commsMapCoveredEdges, useMeshMapReveal } from './useMeshMapReveal'
+import { commsMapCoveredEdges, openMeshLog, useMeshMapReveal } from './useMeshMapReveal'
 
 /**
  * Making room for what the mesh log shows on the map. What matters: on a phone
@@ -84,5 +84,15 @@ describe('useMeshMapReveal', () => {
     scope.stop()
     ask()
     expect(onHide).not.toHaveBeenCalled()
+  })
+})
+
+describe('openMeshLog', () => {
+  it('asks the shell for the pane the log is in', () => {
+    const onOpen = vi.fn()
+    document.addEventListener('comms-open-mesh-log', onOpen)
+    openMeshLog()
+    document.removeEventListener('comms-open-mesh-log', onOpen)
+    expect(onOpen).toHaveBeenCalledOnce()
   })
 })

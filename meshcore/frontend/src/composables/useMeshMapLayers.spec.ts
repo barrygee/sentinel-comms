@@ -130,18 +130,83 @@ describe('useMeshMapLayers', () => {
     expect(images()).toEqual(['mesh-node-repeater', 'mesh-own-node-repeater'])
   })
 
-  it('names the nodes a live packet passes', () => {
+  it('leaves the nodes a live packet passes as they are', () => {
     const { map, store, onStyleLoaded } = runLayers()
+    store.setNodes(NODES)
     onStyleLoaded(map.asMap)
+    const before = map.featuresOf(MESH_LAYER.nodes)
     vi.advanceTimersByTime(1_000)
-    const route = travelled(routeStop('a', [0, 0]), routeStop('b', [1, 0]))
+    const route = ahead(routeStop('a', [0, 0]), routeStop('b', [1, 0]))
     store.receivePacket(meshPacket('aa', { route }))
     vi.advanceTimersByTime(100)
-    expect(map.filters.get(MESH_LAYER.hoveredNodeName)).toEqual([
-      'in',
-      ['get', 'publicKey'],
-      ['literal', ['a', 'b']],
-    ])
+    expect(framesDrawn()).toHaveLength(1)
+    expect(map.setFilter).not.toHaveBeenCalled()
+    expect(map.featuresOf(MESH_LAYER.nodes)).toBe(before)
+  })
+
+  describe('a clicked node', () => {
+    const click = (map: FakeMeshMap, publicKey: string) =>
+      map.fire('click', MESH_LAYER.nodes, {
+        features: [{ source: MESH_LAYER.nodes, properties: { publicKey } }],
+      })
+
+    it('has the log show its packets alone, tells the host, and is labelled', async () => {
+      const onNodeChosen = vi.fn(() => expect(useMeshLogStore().nodeFilters.node).toBe('a'))
+      const { map, store, onStyleLoaded } = runLayers(undefined, { onNodeChosen })
+      const log = useMeshLogStore()
+      log.view = 'nodes'
+      log.toggleKind('trace')
+      store.setNodes(NODES)
+      onStyleLoaded(map.asMap)
+      click(map, 'a')
+      expect(onNodeChosen).toHaveBeenCalledOnce()
+      expect(log).toMatchObject({ view: 'packets', kinds: [], activeFilterCount: 1 })
+      await nextTick()
+      expect(map.filters.get(MESH_LAYER.hoveredNodeName)).toEqual([
+        'in',
+        ['get', 'publicKey'],
+        ['literal', ['a']],
+      ])
+      // It is still labelled when a new style has every layer drawn afresh.
+      map.loadNewStyle()
+      onStyleLoaded(map.asMap)
+      expect(map.layers.get(MESH_LAYER.hoveredNodeName)).toMatchObject({
+        filter: ['in', ['get', 'publicKey'], ['literal', ['a']]],
+      })
+    })
+
+    it('needs nothing of the host', () => {
+      const { map, onStyleLoaded } = runLayers()
+      onStyleLoaded(map.asMap)
+      click(map, 'b')
+      expect(useMeshLogStore().nodeFilters.node).toBe('b')
+    })
+
+    it('stays on the map past its time for as long as the log is for it', async () => {
+      const { map, store, onStyleLoaded } = runLayers(undefined, { nodesShownForMinutes: ref(1) })
+      const log = useMeshLogStore()
+      store.setNodes(NODES)
+      onStyleLoaded(map.asMap)
+      const shown = () =>
+        map.featuresOf(MESH_LAYER.nodes).map(({ properties }) => properties!.publicKey)
+      expect(shown()).toEqual(['a'])
+      log.filterByNode('node', 'b')
+      await nextTick()
+      expect(shown()).toEqual(['a', 'b'])
+      log.filterByNode('node', null)
+      await nextTick()
+      expect(shown()).toEqual(['a'])
+    })
+
+    it('is remembered before there is a map to draw it on', async () => {
+      const { map, onStyleLoaded } = runLayers()
+      useMeshLogStore().filterByNode('node', 'a')
+      await nextTick()
+      onStyleLoaded(map.asMap)
+      expect(map.layers.get(MESH_LAYER.hoveredNodeName)).toMatchObject({
+        filter: ['in', ['get', 'publicKey'], ['literal', ['a']]],
+      })
+    })
   })
 
   it('redraws in order, nodes and all, when the label fields change', async () => {
@@ -223,35 +288,6 @@ describe('useMeshMapLayers', () => {
     ownKeys.value = new Set([[...store.nodes.keys()][1]!])
     await nextTick()
     expect(shown()).toHaveLength(2)
-  })
-
-  it('takes each node off the map as its time is up, but not while a packet is drawn through it', async () => {
-    const { map, store, onStyleLoaded } = runLayers(undefined, { nodesShownForMinutes: ref(1) })
-    const shown = () =>
-      map.featuresOf(MESH_LAYER.nodes).map(({ properties }) => properties!.publicKey)
-    const stops = [routeStop('a', [0, 0]), routeStop('b', [1, 0])]
-    const keys = stops.map(({ publicKey }) => publicKey!)
-    const [first, second, third] = [...keys, 'c'.repeat(64)] as [string, string, string]
-    const heardAt = (publicKey: string, lastActiveAt: number) => ({
-      ...meshNode(publicKey, { longitude: 1, lastActiveAt }),
-      publicKey,
-    })
-    // Their minute is up in a second.
-    const start = Date.now() - 59_000
-    store.setNodes([
-      heardAt(first, start - 5_000),
-      heardAt(second, start),
-      heardAt(third, start + 200),
-    ])
-    onStyleLoaded(map.asMap)
-    expect(shown()).toEqual([second, third])
-
-    store.receivePacket(meshPacket('aa', { route: ahead(...stops) }))
-    await vi.advanceTimersByTimeAsync(100)
-    expect(shown()).toEqual([first, second, third])
-    // A packet with hops still to come says nothing of when its nodes were last heard.
-    await vi.advanceTimersByTimeAsync(3_000)
-    expect(shown()).toEqual([])
   })
 
   it('takes nodes off the map one by one, to the millisecond', async () => {

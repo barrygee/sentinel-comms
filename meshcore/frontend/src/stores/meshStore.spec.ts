@@ -7,6 +7,7 @@ import {
   meshLink,
   meshNode,
   meshPacket,
+  meshPacketPage,
   routeStop,
   travelled,
 } from '../testing/meshFixtures'
@@ -45,11 +46,9 @@ describe('useMeshStore', () => {
   it('shows traffic from before the page was opened only while that is wanted', () => {
     const store = useMeshStore()
     vi.advanceTimersByTime(10 * MINUTE)
-    expect(store.shownSince(60 * MINUTE)).toBe(HEARD_AT - 50 * MINUTE)
+    expect(store.shownSince).toBeNull()
     store.retainedShown = false
-    expect(store.shownSince(60 * MINUTE)).toBe(HEARD_AT)
-    expect(store.shownSince(MINUTE)).toBe(HEARD_AT + 9 * MINUTE)
-    expect(store.shownSince(MINUTE, HEARD_AT + 5 * MINUTE)).toBe(HEARD_AT + 4 * MINUTE)
+    expect(store.shownSince).toBe(HEARD_AT)
   })
 
   it('replaces the nodes and links with each list read', () => {
@@ -77,10 +76,9 @@ describe('useMeshStore', () => {
 
     it('averages the distinct packets of the last five minutes', () => {
       const store = useMeshStore()
-      store.setRecentPackets({
-        packets: Array.from({ length: 9 }, (_unused, index) => meshPacket(`p${index}`)),
-        hasMore: false,
-      })
+      store.setRecentPackets(
+        meshPacketPage(Array.from({ length: 9 }, (_unused, index) => meshPacket(`p${index}`))),
+      )
       store.receivePacket(meshPacket('live'))
       store.receivePacket(meshPacket('live', { receivedAt: HEARD_AT + 1 }))
       expect(store.packetsPerMinute).toBe(2)
@@ -88,13 +86,12 @@ describe('useMeshStore', () => {
 
     it('forgets packets as they leave the window', () => {
       const store = useMeshStore()
-      store.setRecentPackets({
-        packets: [
+      store.setRecentPackets(
+        meshPacketPage([
           meshPacket('early', { receivedAt: HEARD_AT - 4 * MINUTE }),
           meshPacket('late', { receivedAt: HEARD_AT }),
-        ],
-        hasMore: false,
-      })
+        ]),
+      )
       expect(store.packetsPerMinute).toBe(2 / 5)
       vi.advanceTimersByTime(2 * MINUTE)
       store.tick()
@@ -106,7 +103,7 @@ describe('useMeshStore', () => {
 
     it('keeps a packet’s latest hearing, whichever arrives last', () => {
       const store = useMeshStore()
-      store.setRecentPackets({ packets: [], hasMore: false })
+      store.setRecentPackets(meshPacketPage())
       store.receivePacket(meshPacket('aa', { receivedAt: HEARD_AT }))
       store.receivePacket(meshPacket('aa', { receivedAt: HEARD_AT - 4 * MINUTE }))
       vi.advanceTimersByTime(2 * MINUTE)
@@ -116,29 +113,30 @@ describe('useMeshStore', () => {
 
     it('leaves out a packet that arrives after its hearing has left the window', () => {
       const store = useMeshStore()
-      store.setRecentPackets({ packets: [], hasMore: false })
+      store.setRecentPackets(meshPacketPage())
       store.receivePacket(meshPacket('late', { receivedAt: HEARD_AT - MESH_RATE_WINDOW_MS - 1 }))
       expect(store.packetsPerMinute).toBe(0)
     })
 
     it('averages over the time listed when there were too many packets to list', () => {
       const store = useMeshStore()
-      store.setRecentPackets({
-        packets: [
-          meshPacket('new', { receivedAt: HEARD_AT }),
-          meshPacket('old', { receivedAt: HEARD_AT - 2 * MINUTE }),
-        ],
-        hasMore: true,
-      })
+      store.setRecentPackets(
+        meshPacketPage(
+          [
+            meshPacket('new', { receivedAt: HEARD_AT }),
+            meshPacket('old', { receivedAt: HEARD_AT - 2 * MINUTE }),
+          ],
+          HEARD_AT,
+        ),
+      )
       expect(store.packetsPerMinute).toBe(1)
     })
 
     it('averages over a minute at least', () => {
       const store = useMeshStore()
-      store.setRecentPackets({
-        packets: [meshPacket('aa', { receivedAt: HEARD_AT - 1_000 })],
-        hasMore: true,
-      })
+      store.setRecentPackets(
+        meshPacketPage([meshPacket('aa', { receivedAt: HEARD_AT - 1_000 })], HEARD_AT),
+      )
       expect(store.packetsPerMinute).toBe(1)
     })
   })

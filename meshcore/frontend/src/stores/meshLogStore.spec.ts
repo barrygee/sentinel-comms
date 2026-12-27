@@ -1,8 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { HEARD_AT, meshNode, meshPacket, routeStop } from '../testing/meshFixtures'
+import {
+  HEARD_AT,
+  meshNode,
+  meshPacket,
+  meshPacketPage,
+  routeStop,
+  travelled,
+} from '../testing/meshFixtures'
 import { MESH_LOG_LIMIT, useMeshLogStore } from './meshLogStore'
-import { MESH_ACTIVE_WINDOW_MS, useMeshStore } from './meshStore'
+import { useMeshStore } from './meshStore'
 
 /**
  * The live log's state. What matters: a packet is one row however many hear
@@ -13,10 +20,9 @@ const from = (publicKey: string) => ({ sender: routeStop(publicKey, null) })
 
 function logWith(...hashes: string[]) {
   const log = useMeshLogStore()
-  log.finishRead({
-    packets: hashes.map((hash, index) => meshPacket(hash, { receivedAt: HEARD_AT - index })),
-    hasMore: false,
-  })
+  log.finishRead(
+    meshPacketPage(hashes.map((hash, index) => meshPacket(hash, { receivedAt: HEARD_AT - index }))),
+  )
   return log
 }
 const hashesOf = (log: ReturnType<typeof useMeshLogStore>) =>
@@ -62,28 +68,25 @@ describe('useMeshLogStore', () => {
       expect(log.shownPackets[1]).toMatchObject({ observationCount: 4, lastHeardAt: HEARD_AT + 5 })
     })
 
-    it('drops packets that are over a day old', () => {
+    it('lists all that is kept, or only what was heard since the page was opened', () => {
       const log = useMeshLogStore()
-      const mesh = useMeshStore()
-      mesh.tick()
-      log.receive(meshPacket('edge', { receivedAt: HEARD_AT - MESH_ACTIVE_WINDOW_MS }))
-      log.receive(meshPacket('old', { receivedAt: HEARD_AT - MESH_ACTIVE_WINDOW_MS - 1 }))
-      expect(hashesOf(log)).toEqual(['edge'])
-      vi.advanceTimersByTime(1)
-      mesh.tick()
-      expect(hashesOf(log)).toEqual([])
+      log.receive(meshPacket('before', { receivedAt: HEARD_AT - 1 }))
+      log.receive(meshPacket('since', { receivedAt: HEARD_AT }))
+      expect(hashesOf(log)).toEqual(['since', 'before'])
+      useMeshStore().retainedShown = false
+      expect(hashesOf(log)).toEqual(['since'])
     })
 
-    it('lets the oldest go when full, and says there are more', () => {
+    it('lets the oldest go when full, and says from when there are more', () => {
       const log = logWith(
         ...Array.from({ length: MESH_LOG_LIMIT }, (_unused, index) => `p${index}`),
       )
-      expect(log.hasMore).toBe(false)
+      expect(log.olderFrom).toBeNull()
       log.receive(meshPacket('new', { receivedAt: HEARD_AT + 1 }))
       expect(log.shownPackets).toHaveLength(MESH_LOG_LIMIT)
       expect(hashesOf(log)[0]).toBe('new')
       expect(hashesOf(log)).not.toContain(`p${MESH_LOG_LIMIT - 1}`)
-      expect(log.hasMore).toBe(true)
+      expect(log.olderFrom).toBe(HEARD_AT - MESH_LOG_LIMIT + 1)
     })
   })
 
@@ -94,10 +97,10 @@ describe('useMeshLogStore', () => {
       expect(log.readState).toBe('reading')
       log.receive(meshPacket('live', { receivedAt: HEARD_AT + 1 }))
       log.receive(meshPacket('both', { observationCount: 5 }))
-      log.finishRead({ packets: [meshPacket('both', { observationCount: 4 })], hasMore: true })
+      log.finishRead(meshPacketPage([meshPacket('both', { observationCount: 4 })], 7))
       expect(hashesOf(log)).toEqual(['live', 'both'])
       expect(log.shownPackets[1]!.observationCount).toBe(5)
-      expect(log).toMatchObject({ readState: 'ready', hasMore: true })
+      expect(log).toMatchObject({ readState: 'ready', olderFrom: 7 })
     })
 
     it('keeps the rows when it fails, and forgets what the next read will hold', () => {
@@ -107,8 +110,37 @@ describe('useMeshLogStore', () => {
       log.failRead()
       expect(log.readState).toBe('failed')
       expect(hashesOf(log)).toContain('kept')
-      log.finishRead({ packets: [], hasMore: false })
+      log.finishRead(meshPacketPage())
       expect(hashesOf(log)).toEqual([])
+    })
+
+    it('adds older packets, keeping the later news of one already listed', () => {
+      const log = useMeshLogStore()
+      log.finishRead(meshPacketPage([meshPacket('a', { observationCount: 2 })], 7))
+      log.olderState = 'reading'
+      const older = [meshPacket('a'), meshPacket('b', { receivedAt: HEARD_AT - 9 })]
+      log.finishOlderRead(meshPacketPage(older, 5))
+      expect(hashesOf(log)).toEqual(['a', 'b'])
+      expect(log.shownPackets[0]!.observationCount).toBe(2)
+      expect(log).toMatchObject({ olderFrom: 5, olderState: 'idle' })
+    })
+
+    it('makes room for the older packets, until the log is read afresh', () => {
+      const page = (count: number, name: string, at: number) =>
+        meshPacketPage(
+          Array.from({ length: count }, (_unused, index) =>
+            meshPacket(`${name}${index}`, { receivedAt: at }),
+          ),
+        )
+      const log = useMeshLogStore()
+      log.finishRead(page(MESH_LOG_LIMIT, 'new', HEARD_AT))
+      log.finishOlderRead(page(1, 'old', HEARD_AT - 9))
+      log.receive(meshPacket('live', { receivedAt: HEARD_AT + 1 }))
+      expect(hashesOf(log)).toHaveLength(MESH_LOG_LIMIT + 2)
+      expect(hashesOf(log).at(-1)).toBe('old0')
+      log.finishRead(page(MESH_LOG_LIMIT, 'new', HEARD_AT))
+      log.receive(meshPacket('later', { receivedAt: HEARD_AT + 2 }))
+      expect(hashesOf(log)).toHaveLength(MESH_LOG_LIMIT)
     })
   })
 
@@ -147,29 +179,46 @@ describe('useMeshLogStore', () => {
       log.toggleKind('trace')
       log.clearFilters()
       expect(log.activeFilterCount).toBe(0)
-      expect(log.nodeFilters).toEqual({ sender: null, via: null, receiver: null })
+      expect(log.nodeFilters).toEqual({ node: null, sender: null, via: null, receiver: null })
+    })
+
+    it('shows one node’s packets, whatever was asked for before', () => {
+      const log = useMeshLogStore()
+      log.view = 'nodes'
+      log.toggleKind('trace')
+      log.filterByNode('via', 'bob')
+      log.showPacketsOf('node', 'alice')
+      expect(log).toMatchObject({
+        view: 'packets',
+        kinds: [],
+        nodeFilters: { node: 'alice', sender: null, via: null, receiver: null },
+      })
+    })
+
+    it('says what the node the log is for did with a packet, and nothing without one', () => {
+      const log = useMeshLogStore()
+      const packet = meshPacket('a', { route: travelled(routeStop('alice', null)) })
+      expect(log.partInPacket(packet)).toBeNull()
+      log.filterByNode('node', 'alice')
+      expect(log.partInPacket(packet)).toBe('passedOn')
     })
 
     it('asks the API for the same', () => {
       const log = useMeshLogStore()
-      expect(log.apiFilters()).toEqual({
-        sender: undefined,
-        via: undefined,
-        receiver: undefined,
-        types: undefined,
-        since: HEARD_AT - MESH_ACTIVE_WINDOW_MS,
-        limit: MESH_LOG_LIMIT,
-      })
+      expect(log.apiFilters()).toEqual({ limit: MESH_LOG_LIMIT })
+      log.filterByNode('node', 'dale')
       log.filterByNode('sender', 'alice')
       log.filterByNode('via', 'hilltop')
       log.filterByNode('receiver', 'shed')
       log.toggleKind('channel')
+      useMeshStore().retainedShown = false
       expect(log.apiFilters()).toEqual({
+        node: 'dale',
         sender: 'alice',
         via: 'hilltop',
         receiver: 'shed',
         types: ['grp_txt', 'grp_data'],
-        since: HEARD_AT - MESH_ACTIVE_WINDOW_MS,
+        since: HEARD_AT,
         limit: MESH_LOG_LIMIT,
       })
     })

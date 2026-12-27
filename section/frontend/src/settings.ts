@@ -101,8 +101,9 @@ export function registerCommsSettings(): void {
       sectionLabel: 'COMMS',
       id: 'comms-mesh-retention',
       label: 'Mesh History',
-      desc: 'Minutes to keep packets, links and messages, from 1 to 10080 (a week)',
-      searchTerms: 'mesh meshcore history retention keep packets links messages minutes hours',
+      desc: 'How far back the traffic log goes: how long to keep packets, links and messages, from 1 minute to 14 days',
+      searchTerms:
+        'mesh meshcore history retention keep log packets links messages minutes hours days',
       control: { component: CommsMeshRetentionControl, inline: true, emits: ['stage', 'commit'] },
       page: 'MESH',
       groupLabel: 'MAP & HISTORY',

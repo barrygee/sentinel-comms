@@ -17,6 +17,7 @@ CHANNEL_SECRET = bytes(range(16))
 APP_START, GET_CONTACTS, GET_MESSAGE, DEVICE_QUERY, GET_CHANNEL = 0x01, 0x04, 0x0A, 0x16, 0x1F
 SEND_DIRECT, SEND_CHANNEL, RESET_PATH = 0x02, 0x03, 0x0D
 SET_LOCATION, SET_SCOPE, SET_DEFAULT_SCOPE, GET_DEFAULT_SCOPE = 0x0E, 0x36, 0x3F, 0x40
+GET_BATTERY, GET_STATS = 0x14, 0x38
 OK = b"\x00"
 ERROR = b"\x01\x02"
 NO_MORE_MESSAGES = b"\x0a"
@@ -69,6 +70,18 @@ def taken_frame(confirmation: bytes = b"\x01\x02\x03\x04") -> bytes:
 def delivered_frame(confirmation: bytes = b"\x01\x02\x03\x04") -> bytes:
     """The other node confirmed a direct message."""
     return b"\x82" + confirmation + struct.pack("<I", 900)
+
+
+def battery_frame(millivolts: int, storage: tuple[int, int] | None = None) -> bytes:
+    """The battery's voltage and, on boards that say, the storage used and in all, in kB."""
+    return b"\x0c" + struct.pack("<H", millivolts) + (struct.pack("<II", *storage) if storage else b"")
+
+
+def stats_frame(command: bytes, uptime_s: int, noise_floor_dbm: int) -> bytes:
+    """The statistics asked for: of the board (0) or of its reception (1)."""
+    if command[1] == 0:
+        return b"\x18\x00" + struct.pack("<HIHB", 4_000, uptime_s, 0, 0)
+    return b"\x18\x01" + struct.pack("<hbbII", noise_floor_dbm, -90, 20, 5, 6)
 
 
 def advert_notice_frame(key: str) -> bytes:

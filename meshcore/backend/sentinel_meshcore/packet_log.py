@@ -39,10 +39,27 @@ class LoggedPacket:
 
 @dataclass(frozen=True)
 class PacketSearchResult:
-    """The packets found, and whether older ones may match too."""
+    """The packets found, and the time to go on looking back from, or None when there are no more."""
 
     packets: list[LoggedPacket]
-    has_more: bool
+    next_until_ms: int | None
+
+
+def _is_sent_by(route: ResolvedRoute, key: str | None, name: str | None) -> bool:
+    sender = route.sender
+    if sender is None:
+        return False
+    return sender.named_as == name or (key is not None and sender.could_be(key))
+
+
+def _is_passed_on_by(route: ResolvedRoute, key: str) -> bool:
+    return any(stop.kind == "hop" and stop.could_be(key) for stop in route.stops)
+
+
+def _is_received_by(route: ResolvedRoute, key: str) -> bool:
+    if route.observer.public_key == key:
+        return True
+    return route.destination is not None and route.destination.could_be(key)
 
 
 def _meets(route: ResolvedRoute, criteria: PacketCriteria) -> bool:
@@ -51,18 +68,19 @@ def _meets(route: ResolvedRoute, criteria: PacketCriteria) -> bool:
     A node counts when it is chosen or among an ambiguous stop's candidates, so a
     filter never hides a packet that may well be the one wanted.
     """
-    sender, via_key, receiver_key = route.sender, criteria.via_key, criteria.receiver_key
-    if criteria.sender_key is not None or criteria.sender_name is not None:
-        if sender is None:
-            return False
-        is_named = sender.named_as == criteria.sender_name
-        if not is_named and not (criteria.sender_key is not None and sender.could_be(criteria.sender_key)):
-            return False
-    if via_key is not None and not any(stop.kind == "hop" and stop.could_be(via_key) for stop in route.stops):
+    sender_key, sender_name, node_key = criteria.sender_key, criteria.sender_name, criteria.node_key
+    if (sender_key is not None or sender_name is not None) and not _is_sent_by(route, sender_key, sender_name):
         return False
-    if receiver_key is not None and route.observer.public_key != receiver_key:
-        return route.destination is not None and route.destination.could_be(receiver_key)
-    return True
+    if criteria.via_key is not None and not _is_passed_on_by(route, criteria.via_key):
+        return False
+    if criteria.receiver_key is not None and not _is_received_by(route, criteria.receiver_key):
+        return False
+    return (
+        node_key is None
+        or _is_sent_by(route, node_key, criteria.node_name)
+        or _is_passed_on_by(route, node_key)
+        or _is_received_by(route, node_key)
+    )
 
 
 class PacketLog:
@@ -94,11 +112,10 @@ class PacketLog:
 
     async def search(self, criteria: PacketCriteria, limit: int) -> PacketSearchResult:
         """The latest ``limit`` packets meeting ``criteria``, each with the first hearing that does."""
-        if criteria.sender_key is not None and criteria.sender_name is None:
-            # Channel messages name their sender in words, not by key.
-            sender = self._directory.get(criteria.sender_key)
-            if sender is not None and sender.name:
-                criteria = replace(criteria, sender_name=sender.name)
+        # Channel messages name their sender in words, not by key.
+        if criteria.sender_name is None:
+            criteria = replace(criteria, sender_name=self._name_of(criteria.sender_key))
+        criteria = replace(criteria, node_name=self._name_of(criteria.node_key))
         matches: list[LoggedPacket] = []
         scanned = 0
         async with contextlib.aclosing(self._reader.packets(criteria, _PAGE_SIZE)) as pages:
@@ -108,12 +125,16 @@ class PacketLog:
                     if match is None:
                         continue
                     if len(matches) == limit:
-                        return PacketSearchResult(matches, has_more=True)
+                        return PacketSearchResult(matches, stored.packet.last_heard_ms)
                     matches.append(match)
                 scanned += len(page)
                 if scanned >= MAX_SCANNED:
-                    return PacketSearchResult(matches, has_more=True)
-        return PacketSearchResult(matches, has_more=False)
+                    return PacketSearchResult(matches, page[-1].packet.last_heard_ms)
+        return PacketSearchResult(matches, None)
+
+    def _name_of(self, public_key: str | None) -> str | None:
+        node = self._directory.get(public_key) if public_key is not None else None
+        return (node.name or None) if node is not None else None
 
     def _first_match(self, stored: PacketWithObservations, criteria: PacketCriteria) -> LoggedPacket | None:
         for observation in stored.observations:

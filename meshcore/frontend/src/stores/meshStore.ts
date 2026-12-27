@@ -43,11 +43,8 @@ export const useMeshStore = defineStore('mesh', () => {
   const retainedShown = ref(true)
   const openedAt = Date.now()
 
-  /** The time from which to show traffic, for something that looks back over `windowMs`. */
-  function shownSince(windowMs: number, until: number = Date.now()): number {
-    const windowStart = until - windowMs
-    return retainedShown.value ? windowStart : Math.max(windowStart, openedAt)
-  }
+  /** The time from which to show traffic, or null for all that is kept. */
+  const shownSince = computed(() => (retainedShown.value ? null : openedAt))
 
   /** Whether the links between nodes are drawn, when retained traffic is shown. */
   const linksShown = ref(true)

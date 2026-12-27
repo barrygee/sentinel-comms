@@ -4,26 +4,22 @@
       v-model="searchText"
       class="mesh-live-log-search"
       variant="panel"
-      :label="SEARCHES[view].label"
-      :placeholder="SEARCHES[view].placeholder"
+      :label="SEARCHES[log.view].label"
+      :placeholder="SEARCHES[log.view].placeholder"
     />
     <MeshLegendSection :status="status" :ground="ground" />
-    <MeshViewPicker v-model="view" />
+    <MeshViewPicker v-model="log.view" />
     <div class="mesh-live-log-list">
-      <template v-if="view === 'packets'">
+      <template v-if="log.view === 'packets'">
         <MeshLogFilters />
+        <MeshLogNode />
         <p class="mesh-live-log-message" role="status">{{ message }}</p>
         <MeshLogButton v-if="hasFailed" class="mesh-live-log-retry" @click="read">
           Try again
         </MeshLogButton>
-        <MeshPacketList :api="api" :packets="foundPackets" />
+        <MeshPacketList :api="api" :packets="foundPackets" @older-wanted="readOlder" />
       </template>
-      <MeshNodeList
-        v-else-if="view === 'nodes'"
-        :search-text="searchText"
-        :ground="ground"
-        @packets-wanted="view = 'packets'"
-      />
+      <MeshNodeList v-else-if="log.view === 'nodes'" :search-text="searchText" :ground="ground" />
       <MeshMessages v-else :api="api" :search-text="searchText" />
     </div>
   </section>
@@ -44,12 +40,12 @@ import type { MeshGround } from '../map/meshPalette'
 import { useMeshPacketLog } from '../composables/useMeshPacketLog'
 import MeshMessages from '../messages/MeshMessages.vue'
 import MeshNodeList from '../nodes/MeshNodeList.vue'
-import { useMeshLogStore } from '../stores/meshLogStore'
-import { useMeshStore } from '../stores/meshStore'
+import { useMeshLogStore, type MeshLogView } from '../stores/meshLogStore'
 import MeshLogButton from './MeshLogButton.vue'
 import MeshLogFilters from './MeshLogFilters.vue'
+import MeshLogNode from './MeshLogNode.vue'
 import MeshPacketList from './MeshPacketList.vue'
-import MeshViewPicker, { type MeshLogView } from './MeshViewPicker.vue'
+import MeshViewPicker from './MeshViewPicker.vue'
 import { searchPackets } from './packetSearch'
 import { sourceProblem } from './sourceProblem'
 
@@ -78,19 +74,17 @@ const props = defineProps<{
   ground: MeshGround
 }>()
 
-const view = ref<MeshLogView>('packets')
 const log = useMeshLogStore()
-const mesh = useMeshStore()
 /** Each view keeps its own search. */
 const searchTexts = ref<Record<MeshLogView, string>>({ packets: '', nodes: '', messages: '' })
 const searchText = computed({
-  get: () => searchTexts.value[view.value],
+  get: () => searchTexts.value[log.view],
   set: (text: string) => {
-    searchTexts.value[view.value] = text
+    searchTexts.value[log.view] = text
   },
 })
 const foundPackets = computed(() => searchPackets(log.shownPackets, searchTexts.value.packets))
-const { read } = useMeshPacketLog(
+const { read, readOlder } = useMeshPacketLog(
   props.api,
   computed(() => props.status?.configured === true),
 )
@@ -104,7 +98,7 @@ const message = computed(() => {
   if (problem !== null) return problem
   if (log.readState === 'reading') return 'Reading the packets…'
   if (log.activeFilterCount > 0) return 'No packets match the filters.'
-  return mesh.retainedShown ? 'No packets heard in the last 24 hours.' : 'No packets heard yet.'
+  return 'No packets heard yet.'
 })
 </script>
 

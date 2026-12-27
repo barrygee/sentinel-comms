@@ -4,7 +4,7 @@
       <span class="mesh-packet-row-heading">
         <MeshSymbolIcon :symbol="MESH_PACKET_SYMBOLS[meshPacketKind(packet.type)]" />
         <span class="mesh-packet-row-type">{{ typeLabel }}</span>
-        <span class="mesh-packet-row-time">{{ timeOfDay(packet.firstHeardAt) }}</span>
+        <span class="mesh-packet-row-time">{{ heardAt }}</span>
       </span>
       <span v-if="packet.message" class="mesh-packet-row-message">
         <strong v-if="packet.message.senderName">{{ packet.message.senderName }}: </strong
@@ -12,8 +12,12 @@
       </span>
       <MeshRoutePath class="mesh-packet-row-path" :route="packet.hearing.route" />
       <span class="mesh-packet-row-counts">
+        <strong v-if="part" class="mesh-packet-row-part">{{ PART_LABELS[part] }}</strong>
         {{ hopsLabel(packet.hearing) }} · heard by {{ packet.observationCount.toLocaleString() }}
       </span>
+    </template>
+    <template v-if="canReplay" #action>
+      <MeshReplayButton :packet-name="`${typeLabel}, ${heardAt}`" @click="emit('replay')" />
     </template>
     <slot />
   </MeshDisclosureRow>
@@ -23,15 +27,33 @@
 /** One packet in the log: what it is, what it says if readable, and the path it took. */
 import { computed } from 'vue'
 import type { MeshPacket } from '../api/meshTypes'
+import { routeLegs } from '../map/packetAnimation'
 import { MESH_PACKET_SYMBOLS, MESH_PACKET_TYPE_LABELS, meshPacketKind } from '../map/meshSymbols'
+import type { MeshNodePart } from './packetFilter'
 import MeshDisclosureRow from './MeshDisclosureRow.vue'
+import MeshReplayButton from './MeshReplayButton.vue'
 import MeshRoutePath from './MeshRoutePath.vue'
 import MeshSymbolIcon from './MeshSymbolIcon.vue'
-import { hopsLabel, timeOfDay } from './packetText'
+import { hopsLabel, logTime } from './packetText'
 
-const props = defineProps<{ packet: MeshPacket; open: boolean }>()
-const emit = defineEmits<{ toggle: [] }>()
+const PART_LABELS: Record<MeshNodePart, string> = {
+  sent: 'Sent',
+  passedOn: 'Passed on',
+  received: 'Received',
+}
 
+const props = defineProps<{
+  packet: MeshPacket
+  open: boolean
+  /** What the node the log is for did with it, when it is for one. */
+  part?: MeshNodePart | null
+  /** The time now (Unix ms), to tell today's packets from older ones. */
+  now: number
+}>()
+const emit = defineEmits<{ toggle: []; replay: [] }>()
+
+const heardAt = computed(() => logTime(props.packet.firstHeardAt, props.now))
+const canReplay = computed(() => routeLegs(props.packet.hearing.route).length > 0)
 const typeLabel = computed(() => {
   const label = MESH_PACKET_TYPE_LABELS[props.packet.type]
   return props.packet.channelName ? `${label} · ${props.packet.channelName}` : label
@@ -92,6 +114,12 @@ const typeLabel = computed(() => {
   letter-spacing: 0.04em;
   line-height: 1.8;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+}
+
+.mesh-packet-row-part {
+  margin-right: 8px;
+  font-weight: 600;
+  color: var(--mesh-accent-ink, #ffffff);
 }
 
 .mesh-packet-row-counts {

@@ -66,8 +66,8 @@ class TestApplySettings:
         assert mesh.container.config_error is None
 
     def test_comms_switched_off_still_keeps_history_as_long_as_asked(self):
-        mesh.apply_settings({"comms.enabled": False, "comms.meshRetentionMinutes": 10080})
-        assert mesh.container.config.retention_minutes == 10080
+        mesh.apply_settings({"comms.enabled": False, "comms.meshRetentionMinutes": 20160})
+        assert mesh.container.config.retention_minutes == 20160
 
     def test_missing_enabled_key_counts_as_on(self):
         mesh.apply_settings({"comms.meshBrokers": [BROKER]})
@@ -169,6 +169,7 @@ class TestReload:
                 "lastPacketAt": None,
                 "nextAttemptAt": None,
                 "passwordSet": False,
+                "condition": None,
             }
         ]
 

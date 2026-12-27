@@ -1,14 +1,29 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import type { MeshNode, MeshPacket, MeshPacketFilters, MeshPacketPage } from '../api/meshTypes'
-import { packetMeets, type MeshPacketCriteria } from '../log/packetFilter'
+import {
+  nodePart,
+  packetMeets,
+  type MeshNodePart,
+  type MeshPacketCriteria,
+} from '../log/packetFilter'
 import { meshPacketTypesOf, type MeshPacketKind } from '../map/meshSymbols'
-import { MESH_ACTIVE_WINDOW_MS, useMeshStore } from './meshStore'
+import { useMeshStore } from './meshStore'
 
-/** The most packets the log holds, which is also the most the API lists at once. */
+/** The most packets read at once (the API's own limit), and the room the log has for live ones. */
 export const MESH_LOG_LIMIT = 500
-/** The node filters, by where on a packet's way the node is. */
-export type MeshNodeFilter = 'sender' | 'via' | 'receiver'
+/** The node filters, by where on a packet's way the node is: anywhere, for `node`. */
+export type MeshNodeFilter = 'node' | 'sender' | 'via' | 'receiver'
+
+/** The lists the live log can show. */
+export type MeshLogView = 'packets' | 'nodes' | 'messages'
+
+const ANY_NODES: Record<MeshNodeFilter, string | null> = {
+  node: null,
+  sender: null,
+  via: null,
+  receiver: null,
+}
 
 /**
  * The live log: which packets the operator wants, and those heard. The filters
@@ -17,18 +32,19 @@ export type MeshNodeFilter = 'sender' | 'via' | 'receiver'
 export const useMeshLogStore = defineStore('meshLog', () => {
   const mesh = useMeshStore()
 
+  /** The list on show. */
+  const view = ref<MeshLogView>('packets')
   /** The public key each node filter asks for, or null for any node. */
-  const nodeFilters = ref<Record<MeshNodeFilter, string | null>>({
-    sender: null,
-    via: null,
-    receiver: null,
-  })
+  const nodeFilters = ref({ ...ANY_NODES })
   const kinds = ref<MeshPacketKind[]>([])
 
   /** Packets that meet the filters, by hash. */
   const packets = shallowRef<ReadonlyMap<string, MeshPacket>>(new Map())
-  /** Whether older packets in the window may match too. */
-  const hasMore = ref(false)
+  /** The time to go on looking back from, or null when every match is listed. */
+  const olderFrom = ref<number | null>(null)
+  const olderState = ref<'idle' | 'reading' | 'failed'>('idle')
+  /** The most packets held: the oldest make way for live ones. It grows as the operator looks back. */
+  let capacity = MESH_LOG_LIMIT
   const readState = ref<'reading' | 'ready' | 'failed'>('reading')
   // Hearings that arrive while the log is being read, which the answer may be too old to hold.
   let heardDuringRead: MeshPacket[] | null = null
@@ -50,6 +66,7 @@ export const useMeshLogStore = defineStore('meshLog', () => {
   }
 
   const criteria = computed<MeshPacketCriteria>(() => ({
+    node: wantedNode(nodeFilters.value.node),
     sender: wantedNode(nodeFilters.value.sender),
     via: wantedNode(nodeFilters.value.via),
     receiver: wantedNode(nodeFilters.value.receiver),
@@ -61,12 +78,12 @@ export const useMeshLogStore = defineStore('meshLog', () => {
       (kinds.value.length > 0 ? 1 : 0),
   )
 
-  /** The matching packets of the last {@link MESH_ACTIVE_WINDOW_MS}, newest first. */
+  /** The matching packets, newest first. */
   const shownPackets = computed<readonly MeshPacket[]>(() => {
-    const windowStart = mesh.shownSince(MESH_ACTIVE_WINDOW_MS, mesh.now)
+    const since = mesh.shownSince ?? 0
     // By first hearing, so a row stays put while more observers report the same packet.
     return [...packets.value.values()]
-      .filter((packet) => packet.lastHeardAt >= windowStart)
+      .filter((packet) => packet.lastHeardAt >= since)
       .sort((first, second) => second.firstHeardAt - first.firstHeardAt)
   })
   /** Whether a live packet belongs in the log and on the map. */
@@ -74,15 +91,22 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     return packetMeets(packet, criteria.value)
   }
 
+  /** What the node the log is for did with a packet, or null when it is for no one node. */
+  function partInPacket(packet: MeshPacket): MeshNodePart | null {
+    const { node } = criteria.value
+    return node && nodePart(packet, node)
+  }
+
   /** The API filters for what the log wants now. */
   function apiFilters(): MeshPacketFilters {
-    const { sender, via, receiver } = nodeFilters.value
+    const { node, sender, via, receiver } = nodeFilters.value
     return {
+      node: node ?? undefined,
       sender: sender ?? undefined,
       via: via ?? undefined,
       receiver: receiver ?? undefined,
       types: kinds.value.length > 0 ? meshPacketTypesOf(kinds.value) : undefined,
-      since: mesh.shownSince(MESH_ACTIVE_WINDOW_MS),
+      since: mesh.shownSince ?? undefined,
       limit: MESH_LOG_LIMIT,
     }
   }
@@ -110,12 +134,12 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     heardDuringRead?.push(packet)
     const updated = new Map(packets.value)
     putHearing(updated, packet)
-    if (updated.size > MESH_LOG_LIMIT) {
+    if (updated.size > capacity) {
       const [oldest] = [...updated.values()].sort(
         (first, second) => first.lastHeardAt - second.lastHeardAt,
       )
       updated.delete(oldest!.hash)
-      hasMore.value = true
+      olderFrom.value = oldest!.lastHeardAt
     }
     packets.value = updated
   }
@@ -123,6 +147,7 @@ export const useMeshLogStore = defineStore('meshLog', () => {
   function beginRead(): void {
     heardDuringRead = []
     readState.value = 'reading'
+    olderState.value = 'idle'
   }
 
   /** Take in the packets a read found, with any heard while it was on its way. */
@@ -131,8 +156,21 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     for (const packet of heardDuringRead ?? []) putHearing(updated, packet)
     heardDuringRead = null
     packets.value = updated
-    hasMore.value = page.hasMore
+    olderFrom.value = page.nextUntil
+    capacity = MESH_LOG_LIMIT
     readState.value = 'ready'
+  }
+
+  /** Take in packets from before those listed. */
+  function finishOlderRead(page: MeshPacketPage): void {
+    // One listed already has the later news.
+    packets.value = new Map([
+      ...page.packets.map((packet) => [packet.hash, packet] as const),
+      ...packets.value,
+    ])
+    olderFrom.value = page.nextUntil
+    capacity = packets.value.size + MESH_LOG_LIMIT
+    olderState.value = 'idle'
   }
 
   function failRead(): void {
@@ -165,27 +203,39 @@ export const useMeshLogStore = defineStore('meshLog', () => {
   }
 
   function clearFilters(): void {
-    nodeFilters.value = { sender: null, via: null, receiver: null }
+    nodeFilters.value = { ...ANY_NODES }
     clearKinds()
   }
 
+  /** List the packets with this node in this place, whatever else was asked for before. */
+  function showPacketsOf(filter: MeshNodeFilter, publicKey: string): void {
+    clearFilters()
+    filterByNode(filter, publicKey)
+    view.value = 'packets'
+  }
+
   return {
+    view,
     nodeFilters,
     kinds,
-    hasMore,
+    olderFrom,
+    olderState,
     readState,
     activeFilterCount,
     shownPackets,
     accepts,
+    partInPacket,
     apiFilters,
     receive,
     beginRead,
     finishRead,
+    finishOlderRead,
     failRead,
     filterByNode,
     toggleKind,
     clearKinds,
     clearFilters,
+    showPacketsOf,
   }
 })
 

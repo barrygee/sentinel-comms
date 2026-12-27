@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { axe } from 'jest-axe'
 import type { MeshSourceStatus } from '@sentinel/meshcore/api/meshTypes'
+import { radioCondition } from '../testing/radioCondition'
 import MeshSourceStatusLine from './MeshSourceStatusLine.vue'
 
 /** A saved broker's connection, in words. What matters: each state reads differently, and a failure says why. */
@@ -20,6 +21,7 @@ function line(fields: Partial<MeshSourceStatus>) {
     lastPacketAt: null,
     nextAttemptAt: null,
     passwordSet: false,
+    condition: null,
     ...fields,
   }
   return mount(MeshSourceStatusLine, { props: { status } })
@@ -34,6 +36,19 @@ describe('MeshSourceStatusLine', () => {
     [
       { packets: 1234, lastPacketAt: LAST_PACKET_AT },
       `Connected. ${(1234).toLocaleString()} packets, last at ${LAST_HEARD}`,
+    ],
+    [
+      { condition: radioCondition({ batteryMv: 3_987 }) },
+      'Connected. No packets yet. Battery about 81% (3.99 V)',
+    ],
+    [{ condition: radioCondition() }, 'Connected. No packets yet'],
+    [
+      {
+        state: 'reconnecting',
+        error: 'out of range',
+        condition: radioCondition({ batteryMv: 3_987 }),
+      },
+      'Not connected: out of range. Trying again',
     ],
     [
       { state: 'reconnecting', error: 'wrong username or password', packets: 5 },

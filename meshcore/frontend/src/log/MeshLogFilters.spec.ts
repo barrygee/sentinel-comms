@@ -48,6 +48,7 @@ describe('MeshLogFilters', () => {
   })
 
   it.each([
+    ['Node', 'node'],
     ['Sender', 'sender'],
     ['Via', 'via'],
     ['Receiver', 'receiver'],

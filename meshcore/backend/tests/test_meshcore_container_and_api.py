@@ -17,7 +17,7 @@ from sentinel_meshcore.api.router import create_meshcore_router
 from sentinel_meshcore.config import MeshcoreConfig
 from sentinel_meshcore.container import MeshcoreContainer, UnknownBrokerError
 from sentinel_meshcore.sources import bluetooth
-from sentinel_meshcore.status import SourceStatus
+from sentinel_meshcore.status import RadioCondition, SourceStatus
 
 
 def config(**document) -> MeshcoreConfig:
@@ -113,6 +113,7 @@ class TestStatusEndpoint:
                     "lastPacketAt": None,
                     "nextAttemptAt": None,
                     "passwordSet": False,
+                    "condition": None,
                 }
             ],
         }
@@ -245,6 +246,25 @@ class TestSources:
         container.apply_config(config(brokers=[{**LAN, "enabled": False}]))
         sources.status = SourceStatus("mqtt:lan", "mqtt", "Shed", "live")
         assert container.source_statuses()[0].state == "disabled"
+
+
+class TestRadioCondition:
+    def test_is_given_as_far_as_the_radio_says(self, container, monkeypatch):
+        condition = RadioCondition(battery_mv=3_987, storage_used_kb=0, model="Heltec T096", noise_floor_dbm=-112)
+        status = SourceStatus("companion", "companion", "Companion", "live", condition=condition)
+        monkeypatch.setattr(container, "source_statuses", lambda: [status])
+        app = FastAPI()
+        app.include_router(create_meshcore_router(container), prefix="/mesh")
+        [source] = TestClient(app).get("/mesh/status").json()["sources"]
+        assert source["condition"] == {
+            "batteryMv": 3_987,
+            "storageUsedKb": 0,
+            "storageTotalKb": None,
+            "model": "Heltec T096",
+            "firmware": None,
+            "uptimeS": None,
+            "noiseFloorDbm": -112,
+        }
 
 
 class TestPasswordEndpoint:

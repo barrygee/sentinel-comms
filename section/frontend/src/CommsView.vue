@@ -64,7 +64,7 @@ import { useMeshRadios } from '@sentinel/meshcore/composables/useMeshRadios'
 import { useMeshMapLayers } from '@sentinel/meshcore/composables/useMeshMapLayers'
 import { MESH_LAYER_IDS } from '@sentinel/meshcore/map/meshLayerIds'
 import { commsMeshApi, meshGroundFor } from './composables/commsMesh'
-import { commsMapCoveredEdges, useMeshMapReveal } from './composables/useMeshMapReveal'
+import { commsMapCoveredEdges, openMeshLog, useMeshMapReveal } from './composables/useMeshMapReveal'
 import MapLibreMap from '@sentinel/map-kit/MapLibreMap.vue'
 import CommsSideMenu from './CommsSideMenu.vue'
 import CommsFilter from './CommsFilter.vue'
@@ -124,6 +124,7 @@ const meshMapLayers = useMeshMapLayers({
   labelFields: toRef(commsStore, 'meshLabelFields'),
   ownKeys: ownMeshKeys,
   nodesShownForMinutes: toRef(commsStore, 'meshNodesShownMinutes'),
+  onNodeChosen: openMeshLog,
   labelFonts: { latin: 'Barlow Condensed Medium', other: 'Noto Sans Regular' },
   coveredEdges: commsMapCoveredEdges,
 })

@@ -10,7 +10,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from sentinel_meshcore.config import CompanionConfig
@@ -34,6 +34,7 @@ from sentinel_meshcore.sending.scopes import scope_key
 from sentinel_meshcore.sources.bluetooth import BluetoothUnavailableError, describe_bluetooth_failure
 from sentinel_meshcore.sources.radio_link import ANSWER_LIMIT_S, RadioUnavailableError, open_radio
 from sentinel_meshcore.sources.reconnecting import ReconnectingSource, describe_connection_failure, now_ms
+from sentinel_meshcore.status import RadioCondition, SourceStatus
 
 if TYPE_CHECKING:
     from meshcore import MeshCore
@@ -58,6 +59,8 @@ MAX_AWAITED_CONFIRMATIONS = 100
 CONFIRMATION_LIMIT_S = 30
 # The shortest time between reading the contacts again because the radio heard someone new.
 CONTACTS_REFRESH_S = 60.0
+# How often the radio is asked for its battery and the rest of its condition.
+CONDITION_REFRESH_S = 300.0
 
 _NO_ANSWER = "The companion radio didn’t answer, so the message may or may not have been transmitted."
 _LOCATION_UNANSWERED = "The companion radio didn’t answer, so its location may or may not have changed."
@@ -141,6 +144,12 @@ class CompanionSource(ReconnectingSource):
         self._scope: str | None = None
         # The scope the radio falls back on, as in ReadyRadio.
         self._default_scope: str | None = None
+        self._condition = RadioCondition()
+        self._condition_read_at = 0.0  # time.monotonic()
+
+    def status(self) -> SourceStatus:
+        """How the connection is doing, and the radio while it is connected."""
+        return replace(super().status(), condition=self._condition if self._radio is not None else None)
 
     async def _listen(self) -> None:
         """Connect, read what the radio knows, and hand on what it hears until the connection ends."""
@@ -152,6 +161,7 @@ class CompanionSource(ReconnectingSource):
             await self._read_nodes(radio)
             await self._read_channels(radio)
             await self._read_default_scope(radio)
+            await self._read_condition(radio)
             # First, as learning of the radio may at once bring it something to do.
             self._radio = radio
             await self._listener.learn_radio(self._describe_radio(radio))
@@ -159,6 +169,8 @@ class CompanionSource(ReconnectingSource):
             await self._read_messages(radio)
             while True:
                 await self._take_next(radio)
+                if time.monotonic() - self._condition_read_at >= CONDITION_REFRESH_S:
+                    await self._read_condition(radio)
         finally:
             self._radio = None
             self._scope = None
@@ -457,6 +469,11 @@ class CompanionSource(ReconnectingSource):
     async def _read_channels(self, radio: MeshCore) -> None:
         """Learn the channels set up on the radio, so their packets can be read."""
         device = await radio.commands.send_device_query()
+        described = {} if device.is_error() else device.payload
+        self._condition = RadioCondition(
+            model=clean_text(described.get("model", "").encode()) or None,
+            firmware=clean_text(described.get("ver", "").encode()) or None,
+        )
         reported_count = DEFAULT_CHANNEL_COUNT if device.is_error() else device.payload.get("max_channels")
         self._channels = {}
         for index in range(min(reported_count or DEFAULT_CHANNEL_COUNT, MAX_CHANNEL_COUNT)):
@@ -477,6 +494,26 @@ class CompanionSource(ReconnectingSource):
             self._default_scope = None
             return
         self._default_scope = clean_text(answer.payload.get("scope_name", "").encode()).removeprefix("#")
+
+    async def _read_condition(self, radio: MeshCore) -> None:
+        """Ask the radio about itself; nothing is transmitted. Older firmware refuses some of this."""
+        self._condition_read_at = time.monotonic()
+        battery = await radio.commands.get_bat()
+        if not battery.is_error():
+            self._condition = replace(
+                self._condition,
+                # A board that can't measure its battery says 0.
+                battery_mv=battery.payload["level"] or None,
+                storage_used_kb=battery.payload.get("used_kb"),
+                storage_total_kb=battery.payload.get("total_kb") or None,
+            )
+        core = await radio.commands.get_stats_core()
+        if not core.is_error():
+            self._condition = replace(self._condition, uptime_s=core.payload["uptime_secs"])
+        reception = await radio.commands.get_stats_radio()
+        if not reception.is_error():
+            # 0 until it has measured any.
+            self._condition = replace(self._condition, noise_floor_dbm=reception.payload["noise_floor"] or None)
 
     async def _read_messages(self, radio: MeshCore) -> None:
         """Take the messages waiting on the radio, unless the operator leaves those to their phone."""

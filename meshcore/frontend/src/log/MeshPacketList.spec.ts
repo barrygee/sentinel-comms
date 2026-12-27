@@ -2,20 +2,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { MeshApi } from '../api/meshApi'
-import type { MeshPacket, MeshPacketDetail } from '../api/meshTypes'
+import type { MeshNode, MeshPacket, MeshPacketDetail } from '../api/meshTypes'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import { useMeshStore } from '../stores/meshStore'
 import { deferred } from '../testing/deferred'
 import {
   ahead,
+  HEARD_AT,
   meshHearing,
+  meshNode,
   meshPacket,
   meshPacketDetail,
+  meshPacketPage,
   routeStop,
   travelled,
 } from '../testing/meshFixtures'
 import MeshPacketList from './MeshPacketList.vue'
-import { dateAndTime, timeOfDay } from './packetText'
+import { dateAndTime, logTime, timeOfDay } from './packetText'
 
 /**
  * The log's rows. What matters: a row reads as the packet's story (what, who,
@@ -26,6 +29,7 @@ import { dateAndTime, timeOfDay } from './packetText'
 const NOW = Date.now()
 const ALICE = routeStop('aa', null, { kind: 'sender', name: 'Alice' })
 const HILLTOP = routeStop('bb', [1, 2], { name: 'Hilltop' })
+const SHED = routeStop('dd', [3, 4], { kind: 'observer', name: 'Shed' })
 
 /** What a sighted operator reads: without the text meant for screen readers. */
 function visibleText(element: Element): string {
@@ -37,9 +41,9 @@ function visibleText(element: Element): string {
 async function mountList(
   packets: MeshPacket[],
   detail: Partial<MeshPacketDetail> = {},
-  hasMore = false,
+  nextUntil: number | null = null,
 ) {
-  useMeshLogStore().finishRead({ packets, hasMore })
+  useMeshLogStore().finishRead(meshPacketPage(packets, nextUntil))
   const getPacket = vi.fn<MeshApi['getPacket']>(async (hash) => meshPacketDetail(hash, detail))
   const list = mount(MeshPacketList, {
     props: { api: { getPacket }, packets: useMeshLogStore().shownPackets },
@@ -77,7 +81,7 @@ describe('MeshPacketList', () => {
         }),
       ])
       expect(visibleText(headers()[0]!.element)).toBe(
-        `Channel message · Public${timeOfDay(NOW)}Alice: HelloAlice → Hilltop1 hop · heard by 3`,
+        `Channel message · Public${timeOfDay(NOW)}Alice: HelloAlice → Hilltop 1 hop · heard by 3`,
       )
     })
 
@@ -89,6 +93,22 @@ describe('MeshPacketList', () => {
       expect(headers()[0]!.get('.mesh-packet-row-message').text()).toBe('Anonymous')
       expect(headers()[0]!.get('.mesh-packet-row-type').text()).toBe('Advert')
       expect(headers()[1]!.find('.mesh-packet-row-message').exists()).toBe(false)
+    })
+
+    it('dates a packet not heard today', async () => {
+      const { headers } = await mountList([heard('p', { receivedAt: HEARD_AT })])
+      expect(headers()[0]!.get('.mesh-packet-row-time').text()).toBe(logTime(HEARD_AT, NOW))
+      expect(logTime(HEARD_AT, NOW)).not.toBe(timeOfDay(HEARD_AT))
+    })
+
+    it.each([
+      ['Sent', { sender: ALICE }],
+      ['Passed on', { route: travelled(routeStop('aa', null)) }],
+      ['Received', { destination: routeStop('aa', null, { kind: 'destination' }) }],
+    ])('says what the node the log is for did: %s', async (part, fields) => {
+      useMeshLogStore().filterByNode('node', 'aa')
+      const { headers } = await mountList([heard('p', fields)])
+      expect(headers()[0]!.get('.mesh-packet-row-part').text()).toBe(part)
     })
 
     it('says a route is still to come, and marks what is uncertain in words too', async () => {
@@ -112,6 +132,62 @@ describe('MeshPacketList', () => {
         'to',
         '(uncertain)',
       ])
+    })
+  })
+
+  describe('replaying from a row', () => {
+    const drawable = (hash: string, receivedAt = NOW) =>
+      heard(hash, { route: travelled(HILLTOP, SHED), receivedAt })
+    const replayButtons = (list: Awaited<ReturnType<typeof mountList>>['list']) =>
+      list.findAll('button[aria-label^="Replay on map"]')
+    function requests() {
+      const onRequest = vi.fn()
+      useMeshStore().onMapRequest(onRequest)
+      return onRequest
+    }
+
+    it('draws every route the packet was heard on, and leaves the row shut', async () => {
+      const onRequest = requests()
+      const { list, headers, getPacket } = await mountList([drawable('a')])
+      const [replay] = replayButtons(list)
+      expect(replay!.attributes('aria-label')).toBe(`Replay on map: Advert, ${timeOfDay(NOW)}`)
+      await replay!.trigger('click')
+      await flushPromises()
+      expect(getPacket).toHaveBeenCalledExactlyOnceWith('a')
+      expect(onRequest).toHaveBeenCalledExactlyOnceWith({
+        kind: 'replay',
+        packet: meshPacketDetail('a'),
+      })
+      expect(headers()[0]!.attributes('aria-expanded')).toBe('false')
+    })
+
+    it('draws the route listed when the rest can’t be read', async () => {
+      const onRequest = requests()
+      const packet = drawable('a')
+      const { list, getPacket } = await mountList([packet])
+      getPacket.mockRejectedValueOnce(new Error('gone'))
+      await replayButtons(list)[0]!.trigger('click')
+      await flushPromises()
+      const [{ kind, packet: replayed }] = onRequest.mock.lastCall!
+      expect(kind).toBe('replay')
+      expect(replayed).toMatchObject({ hash: 'a', hearings: [packet.hearing] })
+    })
+
+    it('draws only the last one asked for', async () => {
+      const onRequest = requests()
+      const slow = deferred<MeshPacketDetail>()
+      const { list, getPacket } = await mountList([drawable('a'), drawable('b', NOW - 1)])
+      getPacket.mockReturnValueOnce(slow.promise)
+      await replayButtons(list)[0]!.trigger('click')
+      await replayButtons(list)[1]!.trigger('click')
+      slow.resolve(meshPacketDetail('a'))
+      await flushPromises()
+      expect(onRequest.mock.calls.map(([{ packet }]) => packet.hash)).toEqual(['b'])
+    })
+
+    it('isn’t offered for a packet with nothing to draw', async () => {
+      const { list } = await mountList([heard('a', { route: travelled(HILLTOP) })])
+      expect(replayButtons(list)).toHaveLength(0)
     })
   })
 
@@ -186,37 +262,84 @@ describe('MeshPacketList', () => {
       expect(list.findAll('.mesh-hearing')).toHaveLength(0)
     })
 
-    it('gives each hearing’s delay, readings, path and doubts', async () => {
-      const observer = routeStop('ob', null, { kind: 'observer', name: 'Shed' })
-      const doubtful = routeStop('cc', null, {
-        namedAs: 'c',
-        ambiguous: true,
-        candidates: [
-          { publicKey: 'cc', name: 'Dale' },
-          { publicKey: 'c0c0c0c0c0', name: null },
-        ],
-      })
+    it('gives each hearing’s delay and readings', async () => {
       const { list, open } = await mountList([heard('a')], {
         firstHeardAt: NOW,
         hearings: [
-          meshHearing({ observer, receivedAt: NOW, snr: 0, rssi: -90, route: travelled(HILLTOP) }),
-          meshHearing({
-            observer,
-            receivedAt: NOW + 120,
-            route: travelled(doubtful, routeStop(null, null, { namedAs: 'ee' })),
-          }),
+          meshHearing({ observer: SHED, receivedAt: NOW, snr: 0, rssi: -90 }),
+          meshHearing({ observer: SHED, receivedAt: NOW + 120, route: travelled(HILLTOP, SHED) }),
         ],
       })
       await open()
-      const [first, second] = list.findAll('.mesh-hearing').map(({ element }) => element)
-      expect(visibleText(first!)).toBe('ShedFirst SNR 0 dB · RSSI -90 dBm · 1 hopHilltop')
-      expect(first!.querySelector('ul')).toBeNull()
-      expect(visibleText(second!.children[0]!)).toBe('Shed+120 ms')
-      expect(visibleText(second!.children[1]!)).toBe('SNR – · RSSI – · 2 hops')
-      expect([...second!.querySelectorAll('li')].map(visibleText)).toEqual([
-        '⚠ c: may be Dale, c0c0c0c0, or a node not heard yet',
-        '⚠ ee: no known node fits',
+      const lines = list
+        .findAll('.mesh-hearing')
+        .map((hearing) => hearing.findAll('p').map(({ element }) => visibleText(element)))
+      expect(lines).toEqual([
+        ['ShedFirst', 'SNR 0 dB · RSSI -90 dBm · Heard directly'],
+        ['Shed+120 ms', 'SNR – · RSSI – · 1 hop'],
       ])
+    })
+
+    describe('each step of a route', () => {
+      async function stepsOf(route: ReturnType<typeof travelled>, nodes: MeshNode[] = []) {
+        useMeshStore().setNodes(nodes)
+        const { list, open } = await mountList([heard('a')], { hearings: [meshHearing({ route })] })
+        await open()
+        const steps = list
+          .findAll('.mesh-route-step')
+          .map((step) =>
+            step
+              .findAll('.mesh-route-step-part, .mesh-route-step-name, .mesh-route-step-detail')
+              .map(({ element }) => visibleText(element)),
+          )
+        return { list, steps }
+      }
+
+      it('says what each node did, its name, role, key and place, in order', async () => {
+        const { list, steps } = await stepsOf(
+          travelled(ALICE, HILLTOP, SHED, routeStop('ee', null, { kind: 'destination' })),
+          [meshNode('aa', { role: 'companion' }), meshNode('bb')],
+        )
+        expect(steps).toEqual([
+          ['Sent by', 'Alice', 'Companion · key aa', 'Position not known'],
+          ['Passed on by', 'Hilltop', 'Repeater · key bb', '2.00000, 1.00000'],
+          // Not among the known nodes, so its role isn't known either.
+          ['Heard by', 'Shed', 'key dd', '4.00000, 3.00000'],
+          ['For', 'ee', 'key ee', 'Position not known'],
+        ])
+        expect(list.get('.mesh-route-steps ol').element.children).toHaveLength(4)
+      })
+
+      it('says how sure it is of a node', async () => {
+        const candidates = [
+          { publicKey: 'cc', name: 'Dale' },
+          { publicKey: 'c0c0c0c0c0', name: null },
+        ]
+        const { steps } = await stepsOf(
+          travelled(
+            routeStop('cc', null, { namedAs: 'c', name: 'Dale', ambiguous: true, candidates }),
+            routeStop(null, null, { namedAs: 'ee' }),
+          ),
+        )
+        expect(steps).toEqual([
+          [
+            'Passed on by',
+            'Dale ⚠',
+            'key cc',
+            'Position not known',
+            'The packet says c: may be Dale, c0c0c0c0, or a node not heard yet',
+          ],
+          ['Passed on by', 'ee ⚠', 'The packet says ee: no known node fits'],
+        ])
+      })
+
+      it('says when they are still to come', async () => {
+        const { list, steps } = await stepsOf(ahead(HILLTOP))
+        expect(steps[0]![0]).toBe('To be passed on by')
+        expect(list.get('.mesh-route-steps').text()).toMatch(/^Still to come/)
+        const past = await stepsOf(travelled(HILLTOP))
+        expect(past.list.get('.mesh-route-steps').text()).not.toContain('Still to come')
+      })
     })
 
     it('lists five hearings, and the rest when asked', async () => {
@@ -233,7 +356,7 @@ describe('MeshPacketList', () => {
     it('asks the map to replay the packet', async () => {
       const onRequest = vi.fn()
       useMeshStore().onMapRequest(onRequest)
-      const hearings = [meshHearing({ route: travelled(HILLTOP) })]
+      const hearings = [meshHearing({ route: travelled(HILLTOP, SHED) })]
       const { open, button } = await mountList([heard('a')], { hearings })
       await open()
       await button('Replay on map')!.trigger('click')
@@ -243,11 +366,13 @@ describe('MeshPacketList', () => {
       })
     })
 
-    it('says why a packet with no place known can’t be replayed', async () => {
-      const { list, open, button } = await mountList([heard('a')])
+    it('says why a packet can’t be replayed with fewer than two places known', async () => {
+      const { list, open, button } = await mountList([heard('a')], {
+        hearings: [HILLTOP, SHED].map((stop) => meshHearing({ route: travelled(stop) })),
+      })
       await open()
       expect(button('Replay on map')!.attributes('disabled')).toBeDefined()
-      expect(list.text()).toContain('No place on its path is known.')
+      expect(list.text()).toContain('Fewer than two places on its path are known.')
     })
   })
 
@@ -256,19 +381,39 @@ describe('MeshPacketList', () => {
       heard(`p${index}`, { receivedAt: NOW - index }),
     )
 
-    it('lists a hundred rows, more on request, then says older ones exist', async () => {
-      const { list, headers, button } = await mountList(many, {}, true)
-      const note = 'Older packets aren’t listed. Use a filter to find them.'
+    it('lists a hundred rows, more on request, then offers older ones', async () => {
+      const { headers, button, list } = await mountList(many, {}, NOW - 200)
       expect(headers()).toHaveLength(100)
-      expect(list.text()).not.toContain(note)
+      expect(button('Show older packets')).toBeUndefined()
       await button('Show more')!.trigger('click')
       expect(headers()).toHaveLength(101)
       expect(button('Show more')).toBeUndefined()
-      expect(list.text()).toContain(note)
+      await button('Show older packets')!.trigger('click')
+      expect(list.emitted('olderWanted')).toHaveLength(1)
     })
 
-    it('shows neither with nothing listed', async () => {
-      const { list } = await mountList([], {}, true)
+    it('makes room for the older rows it asked for', async () => {
+      const { list, headers, button } = await mountList(many.slice(0, 100), {}, NOW - 200)
+      await button('Show older packets')!.trigger('click')
+      await list.setProps({ packets: many })
+      expect(headers()).toHaveLength(101)
+    })
+
+    it('says while older ones are read, and when they can’t be', async () => {
+      const { list, button } = await mountList(many.slice(0, 1), {}, NOW - 200)
+      const log = useMeshLogStore()
+      log.olderState = 'reading'
+      await list.vm.$nextTick()
+      expect(button('Reading older packets…')!.attributes('disabled')).toBeDefined()
+      expect(list.find('[role="alert"]').exists()).toBe(false)
+      log.olderState = 'failed'
+      await list.vm.$nextTick()
+      expect(list.get('[role="alert"]').text()).toBe('Older packets can’t be read. Try again.')
+      expect(button('Show older packets')!.attributes('disabled')).toBeUndefined()
+    })
+
+    it('shows nothing with nothing listed', async () => {
+      const { list } = await mountList([])
       expect(list.text()).toBe('')
       expect(list.find('ul').exists()).toBe(false)
     })

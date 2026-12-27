@@ -5,8 +5,11 @@
         v-for="packet in listed"
         :key="packet.hash"
         :packet="packet"
+        :part="log.partInPacket(packet)"
         :open="packet.hash === openHash"
+        :now="mesh.now"
         @toggle="toggle(packet.hash)"
+        @replay="replay(packet)"
       >
         <p v-if="detail === null" class="mesh-packet-list-reading" role="status">
           {{
@@ -29,9 +32,18 @@
     >
       Show more
     </MeshLogButton>
-    <p v-else-if="log.hasMore && listed.length > 0" class="mesh-packet-list-note">
-      Older packets aren’t listed. Use a filter to find them.
-    </p>
+    <template v-else-if="log.olderFrom !== null">
+      <MeshLogButton
+        class="mesh-packet-list-more"
+        :disabled="log.olderState === 'reading'"
+        @click="showOlder"
+      >
+        {{ log.olderState === 'reading' ? 'Reading older packets…' : 'Show older packets' }}
+      </MeshLogButton>
+      <p v-if="log.olderState === 'failed'" class="mesh-packet-list-note" role="alert">
+        Older packets can’t be read. Try again.
+      </p>
+    </template>
   </div>
 </template>
 
@@ -39,7 +51,7 @@
 /** The log's rows, one open at a time. */
 import { computed, ref } from 'vue'
 import type { MeshApi } from '../api/meshApi'
-import type { MeshPacket } from '../api/meshTypes'
+import type { MeshPacket, MeshPacketDetail as MeshPacketDetails } from '../api/meshTypes'
 import { useMeshPacketDetail } from '../composables/useMeshPacketDetail'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import { useMeshStore } from '../stores/meshStore'
@@ -53,6 +65,10 @@ const props = defineProps<{
   api: Pick<MeshApi, 'getPacket'>
   /** The packets to list, newest first. */
   packets: readonly MeshPacket[]
+}>()
+const emit = defineEmits<{
+  /** The operator wants the packets from before those listed. */
+  olderWanted: []
 }>()
 
 const mesh = useMeshStore()
@@ -68,6 +84,23 @@ const { detail, failed } = useMeshPacketDetail(props.api, openPacket)
 
 function toggle(hash: string): void {
   openHash.value = openHash.value === hash ? null : hash
+}
+
+function showOlder(): void {
+  rowLimit.value += ROWS_AT_A_TIME
+  emit('olderWanted')
+}
+
+let latestReplay = 0
+
+/** Draw a packet on the map again: along every route it was heard on, or the one listed if those can't be read. */
+async function replay(packet: MeshPacket): Promise<void> {
+  latestReplay += 1
+  const thisReplay = latestReplay
+  const whole = await props.api
+    .getPacket(packet.hash)
+    .catch((): MeshPacketDetails => ({ ...packet, details: {}, hearings: [packet.hearing] }))
+  if (thisReplay === latestReplay) mesh.requestOnMap({ kind: 'replay', packet: whole })
 }
 </script>
 

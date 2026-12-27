@@ -8,7 +8,7 @@ import { MESH_NODE_SYMBOLS, MESH_PACKET_SYMBOLS } from '../map/meshSymbols'
 import MeshLegendSection from './MeshLegendSection.vue'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import { useMeshStore } from '../stores/meshStore'
-import { meshNode, meshPacket, meshSource } from '../testing/meshFixtures'
+import { meshNode, meshPacket, meshPacketPage, meshSource } from '../testing/meshFixtures'
 
 /**
  * The legend: the mesh's figures, the symbols and the layer switches. What
@@ -72,12 +72,13 @@ describe('MeshLegendSection', () => {
       const store = useMeshStore()
       const receivedAt = Date.now()
       vi.spyOn(Date, 'now').mockReturnValue(receivedAt)
-      store.setRecentPackets({
-        packets: Array.from({ length: count }, (_unused, index) =>
-          meshPacket(`p${index}`, { receivedAt }),
+      store.setRecentPackets(
+        meshPacketPage(
+          Array.from({ length: count }, (_unused, index) =>
+            meshPacket(`p${index}`, { receivedAt }),
+          ),
         ),
-        hasMore: false,
-      })
+      )
       expect(figuresOf(mountLegend())['Per min']).toBe(shown)
     })
 

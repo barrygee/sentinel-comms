@@ -11,8 +11,9 @@
     </template>
     <div class="mesh-node-row-detail">
       <MeshFactList :facts="facts" />
-      <MeshDetailSection heading="Show packets it">
+      <MeshDetailSection heading="Show packets">
         <div class="mesh-node-row-actions">
+          <MeshLogButton @click="emit('filter', 'node')">All</MeshLogButton>
           <MeshLogButton @click="emit('filter', 'sender')">Sent</MeshLogButton>
           <MeshLogButton @click="emit('filter', 'via')">Passed on</MeshLogButton>
           <MeshLogButton @click="emit('filter', 'receiver')">Received</MeshLogButton>
@@ -38,7 +39,7 @@ import MeshDisclosureRow from '../log/MeshDisclosureRow.vue'
 import MeshFactList, { type MeshFact } from '../log/MeshFactList.vue'
 import MeshLogButton from '../log/MeshLogButton.vue'
 import MeshSymbolIcon from '../log/MeshSymbolIcon.vue'
-import { ageLabel, dateAndTime, nodeLabel } from '../log/packetText'
+import { ageLabel, dateAndTime, nodeLabel, positionLabel } from '../log/packetText'
 
 const props = defineProps<{
   node: MeshNode
@@ -59,9 +60,7 @@ const position = computed(() => nodePosition(props.node))
 const facts = computed<MeshFact[]>(() => [
   {
     label: 'Position',
-    value: position.value
-      ? `${position.value[1].toFixed(5)}, ${position.value[0].toFixed(5)}`
-      : 'Not given',
+    value: position.value ? positionLabel(position.value) : 'Not given',
   },
   { label: 'Last advert', value: dateAndTime(props.node.lastHeardAt) },
   { label: 'First heard', value: dateAndTime(props.node.firstHeardAt) },
