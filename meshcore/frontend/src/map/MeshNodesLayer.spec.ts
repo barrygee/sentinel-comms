@@ -153,12 +153,10 @@ describe('MeshNodesLayer', () => {
   })
 
   describe('what the labels show', () => {
-    /** A label's text, further out than zoom 9 and from there on. */
-    function textByZoom(map: FakeMeshMap): { far: unknown[]; near: unknown[] } {
-      const layout = map.layers.get(MESH_LAYER.nodeNames)!.layout as Record<string, unknown>
-      const [step, zoom, far, nearFrom, near] = layout['text-field'] as unknown[]
-      expect([step, zoom, nearFrom]).toEqual(['step', ['zoom'], 9])
-      return { far: far as unknown[], near: near as unknown[] }
+    /** A label's text. */
+    function textOf(map: FakeMeshMap): unknown[] {
+      const layout = map.layers.get(MESH_LAYER.nodeNames)!.layout as Record<string, unknown[]>
+      return layout['text-field']!
     }
 
     /** The parts of a label's text, each with its drawn size in pixels. */
@@ -173,22 +171,21 @@ describe('MeshNodesLayer', () => {
       return written
     }
 
-    it('is the name alone to begin with, at every zoom', () => {
+    it('is the name alone to begin with', () => {
       const { map } = drawnLayer()
-      const { far, near } = textByZoom(map)
-      expect(partsOf(map, far)).toEqual([[['get', 'name'], 13]])
-      expect(near).toEqual(far)
-      expect(map.layers.get(MESH_LAYER.nodeNames)!.minzoom).toBe(0)
+      expect(partsOf(map, textOf(map))).toEqual([[['get', 'name'], 13]])
     })
 
-    it('is still the name alone further out than zoom 9, whatever else is wanted', () => {
-      const { map } = drawnLayer({ role: true, position: true })
-      expect(partsOf(map, textByZoom(map).far)).toEqual([[['get', 'name'], 13]])
+    it('is nothing further out than zoom 9, but for the node pointed at', () => {
+      const { map } = drawnLayer()
+      expect(map.layers.get(MESH_LAYER.nodeNames)!.minzoom).toBe(9)
+      expect(map.layers.get(MESH_LAYER.hoveredNodeName)!.minzoom ?? 0).toBe(0)
+      expect(map.layers.get(MESH_LAYER.nodes)!.minzoom ?? 0).toBe(0)
     })
 
     it('adds each field wanted after the name, small, behind its caption', () => {
       const { map } = drawnLayer({ role: true, heard: true, key: true, position: true })
-      expect(partsOf(map, textByZoom(map).near)).toEqual([
+      expect(partsOf(map, textOf(map))).toEqual([
         [['get', 'name'], 13],
         ['   ROLE ', 10],
         [['get', 'role'], 11],
@@ -201,11 +198,9 @@ describe('MeshNodesLayer', () => {
       ])
     })
 
-    it('starts with the first field, from zoom 9 on, when the name is off', () => {
+    it('starts with the first field when the name is off', () => {
       const { map } = drawnLayer({ name: false, key: true })
-      const { minzoom, layout } = map.layers.get(MESH_LAYER.nodeNames)!
-      expect(minzoom).toBe(9)
-      expect(partsOf(map, (layout as Record<string, unknown[]>)['text-field']!)).toEqual([
+      expect(partsOf(map, textOf(map))).toEqual([
         ['KEY ', 10],
         [['get', 'key'], 11],
       ])

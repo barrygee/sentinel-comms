@@ -1,29 +1,33 @@
 <template>
   <div class="mesh-packet-detail">
-    <div class="mesh-packet-detail-replay">
-      <MeshLogButton :disabled="!canReplay" @click="emit('replay', detail)">
-        Replay on map
-      </MeshLogButton>
-      <span v-if="!canReplay" class="mesh-packet-detail-note">
-        Fewer than two places on its path are known.
-      </span>
-    </div>
-    <MeshFactList :facts="packetFacts" />
+    <MeshDetailSection heading="Packet">
+      <MeshFactList :facts="packetFacts" />
+      <div class="mesh-packet-detail-replay">
+        <MeshLogButton :disabled="!canReplay" @click="emit('replay', detail)">
+          Replay on map
+        </MeshLogButton>
+        <span v-if="!canReplay" class="mesh-packet-detail-note">
+          Fewer than two places on its path are known.
+        </span>
+      </div>
+    </MeshDetailSection>
     <MeshHearings class="mesh-packet-detail-hearings" :detail="detail" />
-    <MeshDetailSection v-if="contents.length > 0" heading="Contents">
-      <MeshFactList :facts="contents" />
-    </MeshDetailSection>
-    <MeshDetailSection
-      v-if="rawBytes.length > 0"
-      :heading="wasHeard ? 'Raw bytes, as first heard' : 'Raw bytes, as transmitted'"
-    >
-      <MeshFactList :facts="rawBytes" />
-    </MeshDetailSection>
+    <div class="mesh-packet-detail-payload">
+      <MeshDetailSection v-if="decoded.length > 0" heading="Decoded payload">
+        <MeshFactList :facts="decoded" />
+      </MeshDetailSection>
+      <MeshDetailSection
+        v-if="rawBytes.length > 0"
+        :heading="wasHeard ? 'Raw bytes, as first heard' : 'Raw bytes, as transmitted'"
+      >
+        <MeshFactList :facts="rawBytes" />
+      </MeshDetailSection>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-/** Everything known about one packet: who heard it, by which paths, its contents and its bytes. */
+/** Everything known about one packet: who heard it, by which paths, what it says and its bytes. */
 import { computed } from 'vue'
 import type { MeshPacketDetail } from '../api/meshTypes'
 import { routeLegs } from '../map/packetAnimation'
@@ -63,7 +67,7 @@ const packetFacts = computed<MeshFact[]>(() => {
   facts.push({ label: 'Packet hash', value: hash, isCode: true })
   return facts
 })
-const contents = computed<MeshFact[]>(() => payloadFields(props.detail.details))
+const decoded = computed<MeshFact[]>(() => payloadFields(props.detail))
 const rawBytes = computed<MeshFact[]>(() => {
   const { hearings } = props.detail
   const firstHearing = hearings.find((hearing) => !isTransmission(hearing)) ?? hearings[0]
@@ -77,17 +81,25 @@ const rawBytes = computed<MeshFact[]>(() => {
 </script>
 
 <style scoped>
-.mesh-packet-detail {
+.mesh-packet-detail,
+.mesh-packet-detail-payload {
   display: grid;
-  gap: 26px;
+  gap: 32px;
 }
 
-/* The facts beside who heard it. The last row takes up what is left of the longer side. */
+.mesh-packet-detail {
+  padding-top: 12px;
+}
+
+/*
+ * Under the columns of the row it opens from (MeshPacketRow): the facts under its time, symbol
+ * and kind, who heard it under its text. The last row takes up what is left of the longer side.
+ */
 @container mesh-panel (min-width: 760px) {
   .mesh-packet-detail {
-    grid-template: repeat(4, auto) 1fr / minmax(0, 340px) minmax(0, 1fr);
+    grid-template: auto 1fr / 262px minmax(0, 1fr);
     align-items: start;
-    gap: 20px 40px;
+    gap: 32px 12px;
   }
 
   .mesh-packet-detail-hearings {
@@ -95,11 +107,34 @@ const rawBytes = computed<MeshFact[]>(() => {
   }
 }
 
+/* And the payload under its path, so that a short path leaves no empty half. */
+@container mesh-panel (min-width: 1000px) {
+  .mesh-packet-detail {
+    grid-template: auto / 292px minmax(0, 1fr) minmax(0, 1fr) 210px;
+    /* The row's chevron and the gap before it. */
+    padding-right: 22px;
+  }
+
+  .mesh-packet-detail-hearings {
+    padding-right: 8px;
+  }
+
+  .mesh-packet-detail-payload {
+    grid-area: 1 / 3 / auto / -1;
+  }
+}
+
+/* A heading stands further from its rows than they do from each other. */
+.mesh-packet-detail :deep(.mesh-detail-section) {
+  gap: 16px;
+}
+
 .mesh-packet-detail-replay {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 14px;
+  margin-top: 10px;
 }
 
 .mesh-packet-detail-note {

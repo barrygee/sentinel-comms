@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { effectScope, nextTick, ref } from 'vue'
+import type { MeshTransmission } from '../api/meshTypes'
 import { DEFAULT_MESH_LABEL_FIELDS } from '../map/meshLabel'
 import type { MapEdges } from '../map/mapFraming'
 import { MESH_LAYER } from '../map/meshLayerIds'
@@ -434,7 +435,11 @@ describe('useMeshMapLayers', () => {
   })
 
   describe('a message sent from here', () => {
-    const sent = { publicKey: 'a', type: 'grp_txt' } as const
+    const sent: MeshTransmission = {
+      publicKey: 'a',
+      type: 'grp_txt',
+      expectedHops: [{ step: 0, fromPublicKey: 'a', toPublicKey: 'b' }],
+    }
     const ringsDrawn = () => vi.mocked(MeshTrafficCanvas.prototype.draw).mock.lastCall?.[1] ?? []
 
     it('spreads from the radio, until the map is let go', () => {
@@ -449,6 +454,22 @@ describe('useMeshMapLayers', () => {
       store.receiveTransmission(sent)
       vi.advanceTimersByTime(100)
       expect(ringsDrawn()).toEqual([])
+    })
+
+    it.each([
+      ['with', true, [[0, 51]]],
+      ['without', false, []],
+    ])('goes on along its expected way only %s uncertain hops', (_label, shown, trailStarts) => {
+      const { map, store, onStyleLoaded } = runLayers()
+      store.setNodes(NODES)
+      store.uncertainHopsShown = shown
+      onStyleLoaded(map.asMap)
+      store.receiveTransmission(sent)
+      vi.advanceTimersByTime(100)
+      const trails = framesDrawn().flatMap((frame) => frame.trails)
+      expect(trails.map(({ from }) => from)).toEqual(trailStarts)
+      expect(trails.every(({ certain }) => !certain)).toBe(true)
+      expect(ringsDrawn()).toHaveLength(1)
     })
 
     it.each([

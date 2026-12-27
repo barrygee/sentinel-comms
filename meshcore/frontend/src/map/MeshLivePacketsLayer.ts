@@ -1,5 +1,6 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import type { MeshPacket, MeshPacketDetail, MeshPacketType } from '../api/meshTypes'
+import type { ExpectedLeg } from './expectedLegs'
 import type { MeshPalette } from './meshPalette'
 import type { MeshPosition } from './meshPositions'
 import { MeshTrafficCanvas, type DrawnFrame, type DrawnRing } from './MeshTrafficCanvas'
@@ -57,10 +58,22 @@ export class MeshLivePacketsLayer {
     this.animate({ kind: meshPacketKind(packet.type), legs, startedAt: performance.now() })
   }
 
-  /** Draw a message leaving the operator's own radio, from where it is. */
-  showTransmission(type: MeshPacketType, from: MeshPosition): void {
+  /**
+   * Draw a message leaving the operator's own radio, from where it is, and going
+   * on along the hops it is expected to make.
+   */
+  showTransmission(
+    type: MeshPacketType,
+    from: MeshPosition,
+    expectedLegs: readonly ExpectedLeg[],
+  ): void {
     if (!this.isShown || document.hidden) return
-    this.transmissions.push({ kind: meshPacketKind(type), from, startedAt: performance.now() })
+    const kind = meshPacketKind(type)
+    const startedAt = performance.now()
+    this.transmissions.push({ kind, from, startedAt })
+    for (const { step, leg } of expectedLegs) {
+      this.animate({ kind, legs: [leg], startedAt, delayMs: this.delayBefore(step) })
+    }
     this.requestFrame()
   }
 
@@ -85,7 +98,7 @@ export class MeshLivePacketsLayer {
         kind,
         legs,
         startedAt,
-        delayMs: this.reducedMotion.matches ? 0 : firstNew * LEG_DURATION_MS,
+        delayMs: this.delayBefore(firstNew),
       })
     }
   }
@@ -113,6 +126,11 @@ export class MeshLivePacketsLayer {
   detach(): void {
     this.stop()
     this.canvas.remove()
+  }
+
+  /** How long after its packet sets off a hop starts. Where nothing may move, all show at once. */
+  private delayBefore(hopIndex: number): number {
+    return this.reducedMotion.matches ? 0 : hopIndex * LEG_DURATION_MS
   }
 
   private animate(animation: PacketAnimation): void {

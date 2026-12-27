@@ -8,6 +8,7 @@ import {
   routeStop,
   travelled,
 } from '../testing/meshFixtures'
+import type { ExpectedLeg } from './expectedLegs'
 import { MeshLivePacketsLayer } from './MeshLivePacketsLayer'
 import { MeshTrafficCanvas } from './MeshTrafficCanvas'
 import { MESH_PALETTES } from './meshPalette'
@@ -262,7 +263,7 @@ describe('MeshLivePacketsLayer', () => {
   describe('a transmission', () => {
     it('spreads rings from where it was sent, then stops drawing', () => {
       const { layer, rings } = drawnLayer()
-      layer.showTransmission('grp_txt', [1, 2])
+      layer.showTransmission('grp_txt', [1, 2], [])
       vi.advanceTimersByTime(RING_DURATION_MS / 2)
       expect(rings().length).toBeGreaterThan(0)
       expect(rings().every(({ kind, at }) => kind === 'channel' && at.join() === '1,2')).toBe(true)
@@ -271,18 +272,46 @@ describe('MeshLivePacketsLayer', () => {
       expect(vi.getTimerCount()).toBe(0)
     })
 
+    describe('along the hops it is expected to make', () => {
+      const expectedLegs = [
+        { step: 0, leg: { from: [0, 0], to: [1, 0], certain: false } },
+        { step: 0, leg: { from: [0, 0], to: [1, 1], certain: false } },
+        { step: 1, leg: { from: [1, 0], to: [2, 0], certain: false } },
+      ] satisfies ExpectedLeg[]
+
+      it('goes step by step, every hop of a step at once', () => {
+        const { layer, packets } = drawnLayer()
+        layer.showTransmission('grp_txt', [0, 0], expectedLegs)
+        vi.advanceTimersByTime(LEG_DURATION_MS / 2)
+        expect(packets()).toHaveLength(2)
+        vi.advanceTimersByTime(LEG_DURATION_MS)
+        expect(packets()).toHaveLength(1)
+        expect(packets()[0]!.kind).toBe('channel')
+        expect(packets()[0]!.packetAt![0]).toBeGreaterThan(1)
+      })
+
+      it('shows them all at once, still, where nothing may move', () => {
+        reducedMotion = true
+        const { layer, trails, packets } = drawnLayer()
+        layer.showTransmission('grp_txt', [0, 0], expectedLegs)
+        vi.advanceTimersByTime(20)
+        expect(trails()).toHaveLength(3)
+        expect(packets()).toEqual([])
+      })
+    })
+
     it('is dropped with the layer, and not drawn while it or the page is hidden', () => {
       const { layer, rings } = drawnLayer()
-      layer.showTransmission('txt_msg', [1, 2])
+      layer.showTransmission('txt_msg', [1, 2], [])
       vi.advanceTimersByTime(100)
       expect(rings()).toHaveLength(1)
       layer.setVisible(false)
       expect(rings()).toEqual([])
-      layer.showTransmission('txt_msg', [1, 2])
+      layer.showTransmission('txt_msg', [1, 2], [])
       expect(vi.getTimerCount()).toBe(0)
       layer.setVisible(true)
       const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
-      layer.showTransmission('txt_msg', [1, 2])
+      layer.showTransmission('txt_msg', [1, 2], [])
       hidden.mockRestore()
       expect(vi.getTimerCount()).toBe(0)
     })

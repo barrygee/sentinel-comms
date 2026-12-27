@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { MeshPacket } from '../api/meshTypes'
+import type { MeshPacket, MeshTransmission } from '../api/meshTypes'
 import { meshHearing, meshNode, meshPacket, routeStop, travelled } from '../testing/meshFixtures'
 import {
   isTransmission,
@@ -133,7 +133,7 @@ describe('transmissionMeets', () => {
     ['its kind', { kinds: ['advert', 'channel'] }, true],
     ['another kind', { kinds: ['advert'] }, false],
   ])('answers a filter for %s', (_label, criteria, expected) => {
-    const sent = { publicKey: 'aa', type: 'grp_txt' } as const
+    const sent: MeshTransmission = { publicKey: 'aa', type: 'grp_txt', expectedHops: [] }
     expect(transmissionMeets(sent, { ...anything, ...criteria })).toBe(expected)
   })
 })

@@ -4,12 +4,11 @@
     <ol class="mesh-route-steps-list">
       <li v-for="(step, index) in steps" :key="index" class="mesh-route-step">
         <span class="mesh-route-step-number" aria-hidden="true">{{ index + 1 }}</span>
+        <span class="mesh-route-step-part">{{ step.part }}</span>
         <div class="mesh-route-step-text">
-          <span class="mesh-route-step-part">{{ step.part }}</span>
           <strong class="mesh-route-step-name"><MeshRouteStopName :stop="step.stop" /></strong>
-          <span v-for="detail in step.details" :key="detail" class="mesh-route-step-detail">
-            {{ detail }}
-          </span>
+          <span v-if="step.known" class="mesh-route-step-detail">{{ step.known }}</span>
+          <span v-if="step.uncertainty" class="mesh-route-step-detail">{{ step.uncertainty }}</span>
         </div>
       </li>
     </ol>
@@ -48,21 +47,22 @@ const steps = computed(() =>
   props.route.stops.map((stop) => ({
     stop,
     part: PART_LABELS[props.route.meaning][stop.kind],
-    details: detailsOf(stop),
+    known: knownOf(stop),
+    uncertainty: stop.ambiguous || stop.publicKey === null ? uncertaintyOf(stop) : null,
   })),
 )
 
-function detailsOf(stop: MeshRouteStop): string[] {
-  const details: string[] = []
-  if (stop.publicKey !== null) {
-    const node = mesh.nodes.get(stop.publicKey)
-    const role = node ? `${MESH_NODE_SYMBOLS[node.role].label} · ` : ''
-    details.push(`${role}key ${shortKey(stop.publicKey)}`)
-    const position = nodePosition(stop)
-    details.push(position ? positionLabel(position) : 'Position not known')
-  }
-  if (stop.ambiguous || stop.publicKey === null) details.push(uncertaintyOf(stop))
-  return details
+/** The role, key and position of the node at a stop, or null when no known node fits. */
+function knownOf(stop: MeshRouteStop): string | null {
+  if (stop.publicKey === null) return null
+  const node = mesh.nodes.get(stop.publicKey)
+  const position = nodePosition(stop)
+  return [
+    ...(node ? [MESH_NODE_SYMBOLS[node.role].label] : []),
+    `key ${shortKey(stop.publicKey)}`,
+    // Kept on one line: half a position reads as something else.
+    position ? positionLabel(position).replace(' ', '\u00a0') : 'position not known',
+  ].join(' · ')
 }
 
 function uncertaintyOf({ namedAs, candidates }: MeshRouteStop): string {
@@ -92,24 +92,25 @@ function uncertaintyOf({ namedAs, candidates }: MeshRouteStop): string {
   font-size: 11px;
   font-weight: 400;
   letter-spacing: 0.04em;
-  line-height: 1.45;
+  line-height: 20px;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 
 .mesh-route-step {
   position: relative;
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
+  grid-template-columns: 18px 76px minmax(0, 1fr);
+  align-items: baseline;
   gap: 10px;
-  padding-bottom: 16px;
+  padding-bottom: 24px;
 }
 
 /* The way on to the next step. */
 .mesh-route-step:not(:last-child)::before {
   content: '';
   position: absolute;
-  top: 20px;
-  bottom: 2px;
+  top: 26px;
+  bottom: 6px;
   left: 8px;
   width: 1px;
   background: currentcolor;
@@ -134,6 +135,7 @@ function uncertaintyOf({ namedAs, candidates }: MeshRouteStop): string {
 .mesh-route-step-name {
   font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  line-height: 20px;
+  letter-spacing: 0.02em;
 }
 </style>

@@ -22,8 +22,8 @@ export const DEFAULT_MESH_LABEL_FIELDS: Readonly<MeshLabelFields> = {
 
 /**
  * The look of a node's name on the map: a flat pill with the node's dot at its
- * start. Smaller than Sentinel's other map labels, as every node is named at
- * every zoom. Its colour is the palette's `labelGround`.
+ * start. Smaller than Sentinel's other map labels, as there are often
+ * many nodes close together. Its colour is the palette's `labelGround`.
  */
 export const MESH_LABEL = {
   /** The pill's height, and the side of the square at its start that the dot is in. */

@@ -105,6 +105,8 @@ function showOlder(): void {
 <style scoped>
 .mesh-packet-list {
   display: grid;
+  /* A long message is cut short, not let widen the list. */
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
 }
 

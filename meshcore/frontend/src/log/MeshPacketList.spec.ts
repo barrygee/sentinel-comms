@@ -178,10 +178,11 @@ describe('MeshPacketList', () => {
   })
 
   describe('the detail', () => {
-    it('gives the packet’s facts, contents and bytes', async () => {
+    it('gives the packet’s facts, decoded payload and bytes', async () => {
       const { open, facts } = await mountList([heard('a')], {
         firstHeardAt: NOW,
         lastHeardAt: NOW + 250,
+        message: { senderName: null, text: 'Hello', senderTimestamp: NOW / 1000 },
         details: { signature_valid: true },
         hearings: [
           meshHearing({ rawHex: '1141aabbff' }),
@@ -194,6 +195,8 @@ describe('MeshPacketList', () => {
         'Spread over': '250 ms',
         'Hop names': '2 bytes each',
         'Packet hash': 'a',
+        Message: 'Hello',
+        Sent: dateAndTime(NOW),
         'Signature valid': 'Yes',
         Header: '11',
         'Path length': '41',
@@ -206,7 +209,7 @@ describe('MeshPacketList', () => {
       const { list, open, facts } = await mountList([heard('a')])
       await open()
       expect(Object.keys(facts())).toEqual(['First heard', 'Packet hash'])
-      expect(list.findAll('h3').map((heading) => heading.text())).toEqual(['Heard by 1'])
+      expect(list.findAll('h3').map((heading) => heading.text())).toEqual(['Packet', 'Heard by 1'])
     })
 
     it('copes with a packet whose hearings have gone', async () => {
@@ -255,11 +258,11 @@ describe('MeshPacketList', () => {
           [meshNode('aa', { role: 'companion' }), meshNode('bb')],
         )
         expect(steps).toEqual([
-          ['Sent by', 'Alice', 'Companion · key aa', 'Position not known'],
-          ['Passed on by', 'Hilltop', 'Repeater · key bb', '2.00000, 1.00000'],
+          ['Sent by', 'Alice', 'Companion · key aa · position not known'],
+          ['Passed on by', 'Hilltop', 'Repeater · key bb · 2.00000, 1.00000'],
           // Not among the known nodes, so its role isn't known either.
-          ['Heard by', 'Shed', 'key dd', '4.00000, 3.00000'],
-          ['For', 'ee', 'key ee', 'Position not known'],
+          ['Heard by', 'Shed', 'key dd · 4.00000, 3.00000'],
+          ['For', 'ee', 'key ee · position not known'],
         ])
         expect(list.get('.mesh-route-steps ol').element.children).toHaveLength(4)
       })
@@ -279,8 +282,7 @@ describe('MeshPacketList', () => {
           [
             'Passed on by',
             'Dale ⚠',
-            'key cc',
-            'Position not known',
+            'key cc · position not known',
             'The packet says c: may be Dale, c0c0c0c0, or a node not heard yet',
           ],
           ['Passed on by', 'ee ⚠', 'The packet says ee: no known node fits'],
