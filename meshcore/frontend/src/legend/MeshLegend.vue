@@ -2,10 +2,6 @@
   <div class="mesh-legend">
     <MeshLegendGroup heading="Nodes" :entries="nodeEntries" />
     <MeshLegendGroup heading="Packets" :entries="packetEntries" :ground-colour="palette.ground" />
-    <p class="mesh-legend-note">
-      A solid trail is a hop the packet made. A dashed one is a best guess, or a hop still to come.
-      Faded nodes haven’t been heard from for 24 hours.
-    </p>
   </div>
 </template>
 
@@ -45,14 +41,6 @@ const packetEntries = computed<MeshLegendEntry[]>(() =>
   grid-template-columns: repeat(2, minmax(0, 1fr));
   /* The shorter list keeps its own height beside the longer one. */
   align-items: start;
-  gap: 26px 16px;
-}
-
-.mesh-legend-note {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+  gap: 16px;
 }
 </style>

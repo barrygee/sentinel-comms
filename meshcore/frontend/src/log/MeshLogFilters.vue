@@ -38,7 +38,7 @@ const log = useMeshLogStore()
 const expanded = ref(false)
 const bodyId = useId()
 const title = computed(() =>
-  log.activeFilterCount > 0 ? `Packet filters (${log.activeFilterCount} on)` : 'Packet filters',
+  log.activeFilterCount > 0 ? `Filter traffic (${log.activeFilterCount} on)` : 'Filter traffic',
 )
 </script>
 

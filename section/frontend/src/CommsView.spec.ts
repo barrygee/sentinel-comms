@@ -1218,6 +1218,20 @@ describe('CommsView — MESH', () => {
     expect(useMeshStore().retainedShown).toBe(true)
   })
 
+  it('draws links and uncertain hops only while their settings say so', async () => {
+    const comms = useCommsStore()
+    const mesh = useMeshStore()
+    mountView()
+    expect([mesh.linksShown, mesh.uncertainHopsShown]).toEqual([true, true])
+    comms.setMeshLinksShown(false)
+    await nextTick()
+    expect([mesh.linksShown, mesh.uncertainHopsShown]).toEqual([false, true])
+    comms.setMeshUncertainHopsShown(false)
+    comms.setMeshLinksShown(true)
+    await nextTick()
+    expect([mesh.linksShown, mesh.uncertainHopsShown]).toEqual([true, false])
+  })
+
   describe('live feed', () => {
     const closeStream = vi.fn()
 

@@ -381,6 +381,27 @@ describe('comms store', () => {
       expect(store.meshTraffic).toBe(expected)
     })
 
+    it.each(['meshLinksShown', 'meshUncertainHopsShown'] as const)(
+      'adopts a saved %s only when it is true or false',
+      async (setting) => {
+        const store = useCommsStore()
+        expect(store[setting]).toBe(true)
+        for (const [saved, expected] of [
+          [false, false],
+          ['true', false],
+          [undefined, false],
+          [true, true],
+        ]) {
+          vi.stubGlobal(
+            'fetch',
+            vi.fn().mockResolvedValue({ ok: true, json: async () => ({ [setting]: saved }) }),
+          )
+          await store.hydrateDefaultLayers()
+          expect(store[setting]).toBe(expected)
+        }
+      },
+    )
+
     it.each([
       [1, 1],
       [20_160, 20_160],

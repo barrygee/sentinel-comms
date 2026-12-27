@@ -41,10 +41,10 @@ describe('MeshLogFilters', () => {
     const filters = mount(MeshLogFilters)
     const header = filters.get('button[aria-expanded]')
     expect(header.attributes('aria-expanded')).toBe('false')
-    expect(header.text()).toBe('Packet filters')
+    expect(header.text()).toBe('Filter traffic')
     useMeshLogStore().filterByNode('via', 'aa11')
     await filters.vm.$nextTick()
-    expect(header.text()).toBe('Packet filters (1 on)')
+    expect(header.text()).toBe('Filter traffic (1 on)')
   })
 
   it.each([
@@ -88,15 +88,15 @@ describe('MeshLogFilters', () => {
 
   it('switches kinds of packet on and off, or back to all', async () => {
     const { button, log } = await mountFilters()
-    expect(button('All')!.attributes('aria-pressed')).toBe('true')
+    expect(button('All types')!.attributes('aria-pressed')).toBe('true')
     for (const { label } of Object.values(MESH_PACKET_SYMBOLS)) {
       expect(button(label)!.attributes('aria-pressed')).toBe('false')
     }
     await button(MESH_PACKET_SYMBOLS.trace.label)!.trigger('click')
     expect(log.kinds).toEqual(['trace'])
     expect(button(MESH_PACKET_SYMBOLS.trace.label)!.attributes('aria-pressed')).toBe('true')
-    expect(button('All')!.attributes('aria-pressed')).toBe('false')
-    await button('All')!.trigger('click')
+    expect(button('All types')!.attributes('aria-pressed')).toBe('false')
+    await button('All types')!.trigger('click')
     expect(log.kinds).toEqual([])
   })
 

@@ -4,8 +4,8 @@
     :class="{ 'mesh-setting-table--wide-control': wideControl }"
     role="group"
     :aria-label="label"
-    :field-header="nameHeader"
-    :columns="[{ key: 'control', label: controlHeader }]"
+    :field-header="nameHeader ?? ''"
+    :columns="[{ key: 'control', label: controlHeader ?? '' }]"
     :rows="tableRows"
     :is-checked="isTicked"
   >
@@ -29,8 +29,9 @@ import LabelFieldsTable from '@sentinel/ui/base/LabelFieldsTable.vue'
 const props = defineProps<{
   /** What the table is, for assistive technology. */
   label: string
-  nameHeader: string
-  controlHeader: string
+  /** Column headings, left out where the rows speak for themselves. */
+  nameHeader?: string
+  controlHeader?: string
   rows: { key: string; label: string }[]
   /** Room for a drop-down in each row rather than a button. */
   wideControl?: boolean

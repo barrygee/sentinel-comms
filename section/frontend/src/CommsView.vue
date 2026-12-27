@@ -40,7 +40,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onBeforeUnmount, onMounted, onUnmounted, watch, toRef } from 'vue'
+import {
+  ref,
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  onUnmounted,
+  watch,
+  watchEffect,
+  toRef,
+} from 'vue'
 import type { Map } from 'maplibre-gl'
 import { basemapStyleUrl, setMapStyle } from '@sentinel/map-kit/utils/mapStyle'
 import { useThemeStore } from '@sentinel/shell-api/stores/theme'
@@ -111,6 +120,10 @@ watch(
   },
   { immediate: true },
 )
+watchEffect(() => {
+  meshStore.linksShown = commsStore.meshLinksShown
+  meshStore.uncertainHopsShown = commsStore.meshUncertainHopsShown
+})
 useMeshFeed(commsMeshApi, meshFeedWanted)
 // The operator's own radios are drawn apart; one just connected shows within the minute.
 const { known: meshRadios } = useMeshRadios(commsMeshApi, meshFeedWanted, OWN_RADIOS_POLL_MS)

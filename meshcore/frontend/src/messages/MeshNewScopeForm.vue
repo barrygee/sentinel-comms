@@ -74,16 +74,29 @@ defineExpose({ focus: () => nameField.value?.focus() })
   gap: 12px;
 }
 
+/* The caption on its own line, then the name and its button side by side, then any error. The field's
+   own parts are placed on this grid, so the button stays level with the name whatever is under it. */
 .mesh-new-scope--inline {
-  display: flex;
-  /* By their text, so the button stays level with the name when an error is under it. */
-  align-items: baseline;
-  gap: 16px;
+  grid-template-columns: minmax(0, 240px) auto;
+  justify-content: start;
+  align-items: center;
+  gap: 8px 16px;
 }
 
-/* Room for a name beside its caption, and less where there is less. */
 .mesh-new-scope--inline .mesh-new-scope-name {
-  flex: 0 1 calc(var(--ba-form-field-label-width, 110px) + 254px);
+  display: contents;
+}
+
+.mesh-new-scope--inline .mesh-new-scope-name > :deep(*) {
+  grid-column: 1 / -1;
+}
+
+.mesh-new-scope--inline .mesh-new-scope-name > :deep(input) {
+  grid-area: 2 / 1;
+}
+
+.mesh-new-scope--inline .mesh-new-scope-actions {
+  grid-area: 2 / 2;
 }
 
 .mesh-new-scope-actions {
