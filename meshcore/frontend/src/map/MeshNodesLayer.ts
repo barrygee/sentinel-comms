@@ -15,8 +15,8 @@ import { groupByCell } from './nodeGroups'
 import type { MeshPalette } from './meshPalette'
 import { ageLabel } from '../log/packetText'
 
-/** The zoom from which labels show every value wanted; further out there is room for the name only. */
-const DETAILS_MIN_ZOOM = 9
+/** The zoom from which nodes are labelled; further out there are only their dots and the groups. */
+const LABELS_MIN_ZOOM = 9
 /** The zoom from which every node is drawn by itself, however close to another. */
 const ALL_NODES_MIN_ZOOM = 7
 /** A count's filled middle, and the ring round it (px). */
@@ -332,20 +332,10 @@ export class MeshNodesLayer extends MeshMapLayer {
         id: hasSymbol ? MESH_LAYER.nodeNames : MESH_LAYER.bareNodeNames,
         type: 'symbol',
         source: MESH_LAYER.nodeNames,
-        // Without a name there is nothing short to show further out.
-        minzoom: this.labelFields.name ? 0 : DETAILS_MIN_ZOOM,
+        minzoom: LABELS_MIN_ZOOM,
         filter: ['!', ['get', 'grouped']],
         layout: {
           ...layout,
-          'text-field': this.labelFields.name
-            ? [
-                'step',
-                ['zoom'],
-                ['format', ...text.slice(0, 2)],
-                DETAILS_MIN_ZOOM,
-                ['format', ...text],
-              ]
-            : layout['text-field'],
           'symbol-sort-key': ['-', ['get', 'order']],
         },
         paint: {
@@ -441,7 +431,7 @@ export class MeshNodesLayer extends MeshMapLayer {
   private zoomToGroup(group: GeoJSON.Feature): void {
     this.map.easeTo({
       center: (group.geometry as GeoJSON.Point).coordinates as MeshPosition,
-      zoom: Math.max(this.map.getZoom() + GROUP_CLICK_ZOOM_STEP, DETAILS_MIN_ZOOM),
+      zoom: Math.max(this.map.getZoom() + GROUP_CLICK_ZOOM_STEP, LABELS_MIN_ZOOM),
       duration: GROUP_CLICK_DURATION_MS,
     })
   }
