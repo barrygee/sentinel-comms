@@ -23,6 +23,10 @@
           @pin="setPin"
           @cancel="revert"
         >
+          <MeshRadioCondition
+            v-if="companionStatus?.condition"
+            :condition="companionStatus.condition"
+          />
           <MeshRadioLocationSection :radio="companionRadio" :known="known" @changed="readRadios" />
         </MeshCompanionForm>
       </MeshSourceRow>
@@ -58,6 +62,7 @@ import { useMeshStatus } from '@sentinel/meshcore/composables/useMeshStatus'
 import { COMPANION_SOURCE_ID } from '@sentinel/meshcore/api/meshTypes'
 import MeshCompanionForm from './MeshCompanionForm.vue'
 import MeshPastRadioRow from './MeshPastRadioRow.vue'
+import MeshRadioCondition from './MeshRadioCondition.vue'
 import MeshRadioLocationSection from './MeshRadioLocationSection.vue'
 import MeshSourceRow from './MeshSourceRow.vue'
 import { commsMeshApi } from '../composables/commsMesh'

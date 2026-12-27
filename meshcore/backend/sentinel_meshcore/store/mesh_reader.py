@@ -21,12 +21,16 @@ class PacketCriteria:
 
     payload_types: tuple[str, ...] = ()
     since_ms: int | None = None
+    until_ms: int | None = None
     sender_key: str | None = None
     # The name a channel message's sender claims: the sender's own node's name, or one typed in.
     sender_name: str | None = None
     receiver_key: str | None = None
     via_key: str | None = None
     observer_key: str | None = None
+    # A node with any part in the packet (sent it, passed it on, was to receive it or heard it), and its name.
+    node_key: str | None = None
+    node_name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -48,11 +52,40 @@ def _heard_by(observer_key: str) -> ColumnElement[bool]:
     )
 
 
+def _sent_by(key: str | None, name: str | None) -> list[ColumnElement[bool]]:
+    """The ways a packet can show who sent it: a key, or the name a channel message claims."""
+    ways: list[ColumnElement[bool]] = []
+    if key is not None:
+        ways.append(MeshPacket.source_key.in_(_named_by(key)))
+    if name is not None:
+        ways.append(
+            MeshPacket.packet_hash.in_(
+                select(MeshMessage.packet_hash).where(
+                    MeshMessage.sender_name == name, MeshMessage.packet_hash.is_not(None)
+                )
+            )
+        )
+    return ways
+
+
+def _received_by(key: str) -> ColumnElement[bool]:
+    return or_(MeshPacket.destination_key.in_(_named_by(key)), _heard_by(key))
+
+
+def _passed_on_by(key: str) -> ColumnElement[bool]:
+    path = "," + MeshObservation.path + ","
+    through = select(MeshObservation.packet_hash).where(
+        or_(*(path.contains(f",{key[:digits]},") for digits in _HOP_PREFIX_DIGITS))
+    )
+    # A trace's hops are in its payload, not its path.
+    return or_(MeshPacket.packet_hash.in_(through), MeshPacket.payload_type == "trace")
+
+
 def _conditions(criteria: PacketCriteria) -> list[ColumnElement[bool]]:
     """The criteria as SQL.
 
-    Names in packets are short, so for ``sender_key``, ``receiver_key`` and
-    ``via_key`` this also lets other nodes' packets through: the caller resolves
+    Names in packets are short, so for ``sender_key``, ``receiver_key``,
+    ``via_key`` and ``node_key`` this also lets other nodes' packets through: the caller resolves
     each route to tell.
     """
     conditions: list[ColumnElement[bool]] = []
@@ -60,32 +93,24 @@ def _conditions(criteria: PacketCriteria) -> list[ColumnElement[bool]]:
         conditions.append(MeshPacket.payload_type.in_(criteria.payload_types))
     if criteria.since_ms is not None:
         conditions.append(MeshPacket.last_heard_ms >= criteria.since_ms)
-    from_sender = []
-    if criteria.sender_key is not None:
-        from_sender.append(MeshPacket.source_key.in_(_named_by(criteria.sender_key)))
-    if criteria.sender_name is not None:
-        from_sender.append(
-            MeshPacket.packet_hash.in_(
-                select(MeshMessage.packet_hash).where(
-                    MeshMessage.sender_name == criteria.sender_name, MeshMessage.packet_hash.is_not(None)
-                )
-            )
-        )
-    if from_sender:
+    if criteria.until_ms is not None:
+        conditions.append(MeshPacket.last_heard_ms <= criteria.until_ms)
+    if from_sender := _sent_by(criteria.sender_key, criteria.sender_name):
         conditions.append(or_(*from_sender))
     if criteria.receiver_key is not None:
-        conditions.append(
-            or_(MeshPacket.destination_key.in_(_named_by(criteria.receiver_key)), _heard_by(criteria.receiver_key))
-        )
+        conditions.append(_received_by(criteria.receiver_key))
     if criteria.observer_key is not None:
         conditions.append(_heard_by(criteria.observer_key))
     if criteria.via_key is not None:
-        path = "," + MeshObservation.path + ","
-        through = select(MeshObservation.packet_hash).where(
-            or_(*(path.contains(f",{criteria.via_key[:digits]},") for digits in _HOP_PREFIX_DIGITS))
+        conditions.append(_passed_on_by(criteria.via_key))
+    if criteria.node_key is not None:
+        conditions.append(
+            or_(
+                *_sent_by(criteria.node_key, criteria.node_name),
+                _received_by(criteria.node_key),
+                _passed_on_by(criteria.node_key),
+            )
         )
-        # A trace's hops are in its payload, not its path.
-        conditions.append(or_(MeshPacket.packet_hash.in_(through), MeshPacket.payload_type == "trace"))
     return conditions
 
 

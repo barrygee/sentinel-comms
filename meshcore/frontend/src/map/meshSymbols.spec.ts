@@ -4,7 +4,7 @@ import { MESH_LABEL } from './meshLabel'
 import { MESH_LAYER, MESH_LAYER_IDS } from './meshLayerIds'
 import { MESH_PALETTES, nodeColourOnPanel, type MeshGround } from './meshPalette'
 import { meshHearing, routeStop, travelled } from '../testing/meshFixtures'
-import { nodePosition, nodesAt, routePlaces } from './meshPositions'
+import { nodePosition, routePlaces } from './meshPositions'
 import {
   MESH_NODE_SYMBOLS,
   MESH_PACKET_SYMBOLS,
@@ -161,19 +161,6 @@ describe('nodePosition', () => {
     ['no longitude', { latitude: 1, longitude: null }],
   ])('is null with %s', (_label, place) => {
     expect(nodePosition(place)).toBeNull()
-  })
-})
-
-describe('nodesAt', () => {
-  it('names the known nodes at the places given, and no others', () => {
-    const route = travelled(
-      routeStop('a', [1, 2]),
-      routeStop('b', [3, 4]),
-      routeStop('c', null),
-      routeStop(null, [1, 2]),
-    )
-    expect(nodesAt(route, [[1, 2]])).toEqual(['a'])
-    expect(nodesAt(route, [])).toEqual([])
   })
 })
 

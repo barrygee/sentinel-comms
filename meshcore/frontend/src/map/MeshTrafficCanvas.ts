@@ -12,7 +12,6 @@ const UNCERTAIN_TRAIL_DASH_PX = [4.5, 6]
 const GLOW_WIDTH_PX = 6
 /** How strong a trail's glow is beside the trail itself. */
 const GLOW_STRENGTH = 0.2
-const FULL_TURN = 2 * Math.PI
 
 /** One packet at one moment, and what kind it is. */
 export interface DrawnFrame extends PacketFrame {
@@ -59,13 +58,12 @@ export class MeshTrafficCanvas {
     const { context, palette } = this
     if (!context || !palette) return
     const isEmpty = this.frames.every(
-      ({ trails, rings, packetAt }) => trails.length + rings.length === 0 && packetAt === null,
+      ({ trails, packetAt }) => trails.length === 0 && packetAt === null,
     )
     if (isEmpty && this.isBlank) return
     this.clear(context)
     this.isBlank = isEmpty
     for (const frame of this.frames) this.drawTrails(context, frame, palette)
-    for (const frame of this.frames) this.drawRings(context, frame, palette)
     for (const frame of this.frames) this.drawPacket(context, frame, palette)
   }
 
@@ -106,23 +104,6 @@ export class MeshTrafficCanvas {
       }
       context.stroke()
       context.setLineDash([])
-    }
-    context.globalAlpha = 1
-  }
-
-  private drawRings(
-    context: CanvasRenderingContext2D,
-    { kind, rings }: DrawnFrame,
-    palette: MeshPalette,
-  ): void {
-    context.strokeStyle = palette.packets[kind]
-    for (const { at, radius, width, opacity } of rings) {
-      const { x, y } = this.pixelOf(at, this.turnsTo(at))
-      context.beginPath()
-      context.arc(x, y, radius + width / 2, 0, FULL_TURN)
-      context.globalAlpha = opacity
-      context.lineWidth = width
-      context.stroke()
     }
     context.globalAlpha = 1
   }

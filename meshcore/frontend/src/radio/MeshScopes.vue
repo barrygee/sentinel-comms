@@ -10,25 +10,48 @@
       :is-saving="isSaving"
       :add="(name) => add(name, read)"
     />
-    <ul v-if="scopes.length > 0" class="mesh-scopes-list" aria-label="Scopes">
-      <MeshScopeRow
-        v-for="scope in scopes"
-        :key="scope"
-        :scope="scope"
-        :used-by="channelsUsing(scope)"
-        @remove="remove(scope, read)"
-      />
-    </ul>
+    <MeshSettingTable
+      v-if="scopes.length > 0"
+      label="Scopes added"
+      name-header="Scope"
+      control-header="Remove"
+      :rows="scopes.map((scope) => ({ key: scope, label: scope }))"
+    >
+      <template #detail="{ rowKey }">
+        <span class="mesh-scopes-use">{{ useOf(rowKey) }}</span>
+      </template>
+      <!-- Offered for one in use too: the server refuses, and says which channel to change first. -->
+      <template #control="{ rowKey }">
+        <BaseArmedRemoveAction
+          :subject="`scope ${rowKey}`"
+          tooltip-side="left"
+          @confirm="remove(rowKey, read)"
+        />
+      </template>
+    </MeshSettingTable>
     <MeshPaneNote v-else>No scopes yet.</MeshPaneNote>
     <MeshDetailSection heading="Channels">
       <MeshPaneNote v-if="channels.length === 0">
         Connect the companion radio to choose scopes for its channels.
       </MeshPaneNote>
-      <ul v-else class="mesh-scopes-channels">
-        <li v-for="channel in channels" :key="channel.index">
-          <MeshChannelScope named :api="api" :channel="channel" :scopes="scopes" @changed="read" />
-        </li>
-      </ul>
+      <MeshSettingTable
+        v-else
+        label="Scope of each channel"
+        name-header="Channel"
+        control-header="Scope"
+        :rows="channels.map(({ index, name }) => ({ key: String(index), label: name }))"
+        wide-control
+      >
+        <template #control="{ rowKey }">
+          <MeshChannelScope
+            uncaptioned
+            :api="api"
+            :channel="channelAt(rowKey)"
+            :scopes="scopes"
+            @changed="read"
+          />
+        </template>
+      </MeshSettingTable>
     </MeshDetailSection>
     <MeshDefaultScope
       v-if="store.sending?.radio"
@@ -59,6 +82,8 @@ export type MeshScopesApi = Pick<
 <script setup lang="ts">
 /** The scopes a channel can be limited to, which one each of the radio's channels uses, and the radio's own. */
 import { computed, ref } from 'vue'
+import BaseArmedRemoveAction from '@sentinel/ui/base/BaseArmedRemoveAction.vue'
+import type { MeshSendingChannel } from '../api/meshTypes'
 import { useRadioChange } from '../composables/useRadioChange'
 import MeshDetailSection from '../log/MeshDetailSection.vue'
 import MeshChannelScope from '../messages/MeshChannelScope.vue'
@@ -67,7 +92,7 @@ import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 import MeshDefaultScope from './MeshDefaultScope.vue'
 import MeshPaneNote from './MeshPaneNote.vue'
 import MeshRadioPane from './MeshRadioPane.vue'
-import MeshScopeRow from './MeshScopeRow.vue'
+import MeshSettingTable from './MeshSettingTable.vue'
 
 const props = defineProps<{ api: MeshScopesApi }>()
 
@@ -81,8 +106,17 @@ const scopes = computed(() => store.sending?.scopes ?? [])
 
 const channels = computed(() => store.sending?.radio?.channels ?? [])
 
-function channelsUsing(scope: string): string[] {
-  return channels.value.filter((channel) => channel.scope === scope).map(({ name }) => name)
+/** The channel of a table row, which is keyed by its index on the radio. */
+function channelAt(rowKey: string): MeshSendingChannel {
+  return channels.value.find(({ index }) => String(index) === rowKey)!
+}
+
+/** Which of the radio's channels are limited to `scope`, in words. */
+function useOf(scope: string): string {
+  const usedBy = channels.value.filter((channel) => channel.scope === scope)
+  return usedBy.length > 0
+    ? `Used by ${usedBy.map(({ name }) => name).join(', ')}`
+    : 'Not used by a channel'
 }
 
 async function add(name: string, read: () => Promise<void>): Promise<boolean> {
@@ -101,17 +135,11 @@ async function remove(scope: string, read: () => Promise<void>): Promise<void> {
 </script>
 
 <style scoped>
-.mesh-scopes-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mesh-scopes-channels {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.mesh-scopes-use {
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
+  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 </style>

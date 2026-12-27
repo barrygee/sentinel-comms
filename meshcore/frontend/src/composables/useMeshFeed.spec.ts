@@ -6,7 +6,7 @@ import type { MeshApi } from '../api/meshApi'
 import { openMeshLiveStream, type MeshLiveStreamHandlers } from '../api/meshLiveStream'
 import type { MeshNode } from '../api/meshTypes'
 import { MESH_ACTIVE_WINDOW_MS, MESH_RATE_WINDOW_MS, useMeshStore } from '../stores/meshStore'
-import { HEARD_AT, meshLink, meshNode, meshPacket } from '../testing/meshFixtures'
+import { HEARD_AT, meshLink, meshNode, meshPacket, meshPacketPage } from '../testing/meshFixtures'
 import { MESH_REFRESH_MS, MESH_TICK_MS, useMeshFeed } from './useMeshFeed'
 
 /**
@@ -42,10 +42,7 @@ function fakeApi() {
     setRadioLocation: vi.fn<MeshApi['setRadioLocation']>(),
     listNodes: vi.fn<MeshApi['listNodes']>(async () => [meshNode('a')]),
     listLinks: vi.fn<MeshApi['listLinks']>(async () => [meshLink('a', 'b', 1)]),
-    listPackets: vi.fn<MeshApi['listPackets']>(async () => ({
-      packets: [meshPacket('aa')],
-      hasMore: false,
-    })),
+    listPackets: vi.fn<MeshApi['listPackets']>(async () => meshPacketPage([meshPacket('aa')])),
   }
 }
 
@@ -182,7 +179,7 @@ describe('useMeshFeed', () => {
     api.listNodes.mockImplementationOnce(() => released.then(() => [meshNode('a')]))
     api.listLinks.mockImplementationOnce(() => released.then(() => [meshLink('a', 'b', 1)]))
     api.listPackets.mockImplementationOnce(() =>
-      released.then(() => ({ packets: [meshPacket('aa')], hasMore: false })),
+      released.then(() => meshPacketPage([meshPacket('aa')])),
     )
     handlers.onStateChange!('live')
     handlers.onConnected()

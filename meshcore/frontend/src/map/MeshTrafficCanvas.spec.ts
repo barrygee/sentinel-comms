@@ -40,7 +40,6 @@ function fakeContext() {
     beginPath: () => (shape = ''),
     moveTo: (x: number, y: number) => (shape = `line ${x},${y}`),
     lineTo: (x: number, y: number) => (shape += ` to ${x},${y}`),
-    arc: (x: number, y: number, radius: number) => (shape = `ring ${x},${y} r${radius}`),
     setLineDash: (pattern: number[]) => (dash = pattern),
     stroke: (path?: FakePath) =>
       painted.push({
@@ -61,7 +60,7 @@ function fakeContext() {
 }
 
 const PALETTE = MESH_PALETTES.dark
-const NOTHING: DrawnFrame = { kind: 'trace', trails: [], rings: [], packetAt: null }
+const NOTHING: DrawnFrame = { kind: 'trace', trails: [], packetAt: null }
 
 let fake: ReturnType<typeof fakeContext>
 let map: FakeMeshMap
@@ -116,14 +115,6 @@ describe('MeshTrafficCanvas', () => {
       { ...line, alpha: 0.5, width: 2, dash: [] },
       glow,
       { ...line, alpha: 0.5, width: 1.5, dash: [4.5, 6] },
-    ])
-  })
-
-  it('draws a ring outside its radius', () => {
-    const rings = [{ at: [3, 4] as [number, number], radius: 8, width: 3, opacity: 0.7 }]
-    new MeshTrafficCanvas(map.asMap).draw([{ ...NOTHING, rings }], PALETTE)
-    expect(fake.painted).toEqual([
-      { shape: 'ring 3,4 r9.5', colour: PALETTE.packets.trace, alpha: 0.7, width: 3, dash: [] },
     ])
   })
 

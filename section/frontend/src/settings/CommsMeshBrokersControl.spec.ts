@@ -46,6 +46,7 @@ function source(brokerId: string, fields: Partial<MeshSourceStatus> = {}): MeshS
     packets: 0,
     lastPacketAt: null,
     nextAttemptAt: null,
+    condition: null,
     passwordSet: false,
     ...fields,
   }

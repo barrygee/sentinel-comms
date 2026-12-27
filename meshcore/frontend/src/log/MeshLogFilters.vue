@@ -28,6 +28,7 @@ import MeshLogButton from './MeshLogButton.vue'
 import MeshNodePicker from './MeshNodePicker.vue'
 
 const NODE_FILTERS: readonly { filter: MeshNodeFilter; label: string }[] = [
+  { filter: 'node', label: 'Node' },
   { filter: 'sender', label: 'Sender' },
   { filter: 'via', label: 'Via' },
   { filter: 'receiver', label: 'Receiver' },

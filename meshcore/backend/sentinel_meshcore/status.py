@@ -11,6 +11,20 @@ SourceKind = Literal["companion", "mqtt"]
 
 
 @dataclass(frozen=True)
+class RadioCondition:
+    """How a companion radio is, as it last said. Its firmware or hardware may leave any of it out."""
+
+    battery_mv: int | None = None
+    storage_used_kb: int | None = None
+    storage_total_kb: int | None = None
+    model: str | None = None
+    firmware: str | None = None
+    uptime_s: int | None = None
+    # How much radio noise there is where it stands: the lower, the further it hears.
+    noise_floor_dbm: int | None = None
+
+
+@dataclass(frozen=True)
 class SourceStatus:
     """One source's state, as the status endpoint reports it."""
 
@@ -26,3 +40,5 @@ class SourceStatus:
     next_attempt_at_ms: int | None = None
     # Whether it has a saved password (a companion radio: its Bluetooth PIN), which is never reported itself.
     password_set: bool = False
+    # A connected companion radio's own condition.
+    condition: RadioCondition | None = None

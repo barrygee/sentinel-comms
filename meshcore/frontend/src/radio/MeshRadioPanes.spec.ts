@@ -140,7 +140,9 @@ describe('the pane', () => {
 })
 
 describe('MeshScopes', () => {
-  const rows = () => wrapper.findAll('.mesh-scopes-list > li').map((row) => row.text())
+  const tableRows = (label: string) =>
+    wrapper.findAll(`[role="group"][aria-label="${label}"] .lft-row`)
+  const rows = () => tableRows('Scopes added').map((row) => row.text())
 
   it('lists the scopes with the channels that use them, each with a way to remove it', async () => {
     sending = withRadio({
@@ -176,9 +178,9 @@ describe('MeshScopes', () => {
       ],
     })
     await show(MeshScopes)
-    const channels = () => wrapper.findAll('.mesh-scopes-channels > li')
+    const channels = () => tableRows('Scope of each channel')
     const chosen = () => channels().map((row) => row.get('[role="combobox"]').text())
-    expect(channels().map((row) => row.get('span').text())).toEqual(['Public', '#test'])
+    expect(channels().map((row) => row.get('.lft-row-name').text())).toEqual(['Public', '#test'])
     expect(chosen()).toEqual(['The radio’s own setting', 'northeast'])
     await channels()[0]!.get('[role="combobox"]').trigger('click')
     await chooseSetting(wrapper, 'yorkshire')
@@ -194,7 +196,7 @@ describe('MeshScopes', () => {
     sending = read()
     await show(MeshScopes)
     expect(wrapper.text()).toContain('Connect the companion radio')
-    expect(wrapper.find('.mesh-scopes-channels').exists()).toBe(false)
+    expect(tableRows('Scope of each channel')).toHaveLength(0)
   })
 
   it('adds one, and is ready for the next', async () => {

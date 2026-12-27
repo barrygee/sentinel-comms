@@ -15,22 +15,18 @@
   </div>
 </template>
 
-<script lang="ts">
-/** The lists the live log can show. */
-export type MeshLogView = 'packets' | 'nodes' | 'messages'
+<script setup lang="ts">
+/** Chooses which list the live log shows. Folded away until wanted, with the choice in its title. */
+import { computed, ref, useId } from 'vue'
+import BaseAccordionSection from '@sentinel/ui/base/BaseAccordionSection.vue'
+import type { MeshLogView } from '../stores/meshLogStore'
+import MeshLogButton from './MeshLogButton.vue'
 
 const MESH_LOG_VIEW_LABELS: Record<MeshLogView, string> = {
   packets: 'Packets',
   nodes: 'Nodes',
   messages: 'Channels',
 }
-</script>
-
-<script setup lang="ts">
-/** Chooses which list the live log shows. Folded away until wanted, with the choice in its title. */
-import { computed, ref, useId } from 'vue'
-import BaseAccordionSection from '@sentinel/ui/base/BaseAccordionSection.vue'
-import MeshLogButton from './MeshLogButton.vue'
 
 const view = defineModel<MeshLogView>({ required: true })
 

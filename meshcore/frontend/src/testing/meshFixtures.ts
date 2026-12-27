@@ -5,6 +5,7 @@ import type {
   MeshHearing,
   MeshPacket,
   MeshPacketDetail,
+  MeshPacketPage,
   MeshRoute,
   MeshRouteStop,
   MeshSending,
@@ -104,6 +105,14 @@ export function meshPacket(
   }
 }
 
+/** One page of the log, the last unless there is a time to go on looking back from. */
+export function meshPacketPage(
+  packets: MeshPacket[] = [],
+  nextUntil: number | null = null,
+): MeshPacketPage {
+  return { packets, hasMore: nextUntil !== null, nextUntil }
+}
+
 /** One observer's hearing of a packet. */
 export function meshHearing(fields: Partial<MeshHearing> = {}): MeshHearing {
   return { ...meshPacket('any').hearing, ...fields }
@@ -129,6 +138,7 @@ export function meshSource(fields: Partial<MeshSourceStatus> = {}): MeshSourceSt
     lastPacketAt: null,
     nextAttemptAt: null,
     passwordSet: false,
+    condition: null,
     ...fields,
   }
 }

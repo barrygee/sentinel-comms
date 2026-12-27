@@ -279,6 +279,13 @@ class TestFilters:
         assert await found(client, receiver=KEYS[WALKER]) == [to_walker]
         assert await found(client, receiver=KEYS[LISTENER]) == [overheard]
 
+    async def test_receiver_shows_its_own_hearing_not_an_earlier_one(self, client, container, known_nodes):
+        raw = flooded_text("x")
+        await ingest(container, raw, observer_key=STRANGER_KEY)
+        await ingest(container, raw, at_ms=START_MS + 5)
+        [packet] = (await client.get("/packets", params={"receiver": KEYS[LISTENER]})).json()["packets"]
+        assert packet["hearing"]["observer"]["name"] == "Listener"
+
     async def test_via_a_repeater_whatever_the_name_length(self, client, container, known_nodes):
         expected = []
         for size in (1, 2, 3):
@@ -309,13 +316,52 @@ class TestFilters:
         # A last page that is exactly full.
         assert await found(client, since=START_MS + 1) == hashes[:0:-1]
 
+    async def test_until_leaves_out_what_was_heard_later(self, client, container):
+        hashes = [await ingest(container, flooded_text(str(number)), at_ms=START_MS + number) for number in range(3)]
+        assert await found(client, until=START_MS + 1) == [hashes[1], hashes[0]]
+        assert await found(client, until=START_MS + 1, since=START_MS + 1) == [hashes[1]]
+
+    async def test_next_until_leads_through_the_whole_log(self, client, container):
+        hashes = [await ingest(container, flooded_text(str(number)), at_ms=START_MS + number) for number in range(5)]
+        seen, until = [], None
+        for _ in range(3):
+            body = (await client.get("/packets", params={"limit": 2, **({"until": until} if until else {})})).json()
+            seen.extend(packet["hash"] for packet in body["packets"])
+            until = body["nextUntil"]
+        assert seen == hashes[::-1]
+        assert until is None
+
+    async def test_node_is_any_part_in_a_packet(self, client, container, known_nodes):
+        """Sent by key or by claimed name, passed on, addressed to it, or heard by it; nothing else."""
+        hill_byte = KEYS[HILL][:2]
+        sent = await ingest(container, direct_text("aa", hill_byte), observer_key=STRANGER_KEY, at_ms=START_MS + 1)
+        named = await ingest(
+            container, flooded_text("mine", sender="Hill"), observer_key=STRANGER_KEY, at_ms=START_MS + 2
+        )
+        passed_on = await ingest(container, flooded_text("x", HILL), observer_key=STRANGER_KEY, at_ms=START_MS + 3)
+        addressed = await ingest(container, direct_text(hill_byte, "00"), observer_key=STRANGER_KEY, at_ms=START_MS + 4)
+        overheard = await ingest(container, flooded_text("y"), observer_key=KEYS[HILL], at_ms=START_MS + 5)
+        await ingest(container, flooded_text("z", PEAK), observer_key=STRANGER_KEY, at_ms=START_MS + 6)
+        assert await found(client, node=KEYS[HILL], since=START_MS + 1) == [
+            overheard,
+            addressed,
+            passed_on,
+            named,
+            sent,
+        ]
+
+    async def test_a_node_never_heard_of_is_in_nothing(self, client, container):
+        await ingest(container, flooded_text("x"))
+        assert await found(client, node=STRANGER_KEY) == []
+
     async def test_a_long_search_stops_and_says_so(self, client, container, monkeypatch):
         monkeypatch.setattr(packet_log_module, "_PAGE_SIZE", 2)
         monkeypatch.setattr(packet_log_module, "MAX_SCANNED", 2)
         for number in range(5):
             await ingest(container, flooded_text(str(number)), at_ms=START_MS + number)
         body = (await client.get("/packets")).json()
-        assert (len(body["packets"]), body["hasMore"]) == (2, True)
+        # From where it stopped, not where it began.
+        assert (len(body["packets"]), body["hasMore"], body["nextUntil"]) == (2, True, START_MS + 3)
 
     @pytest.mark.parametrize(
         "query",
@@ -331,6 +377,8 @@ class TestFilters:
             "limit=0",
             "limit=501",
             "since=-1",
+            "until=-1",
+            "node=abcd",
             "since=99999999999999999999",
         ],
     )

@@ -14,6 +14,8 @@ export function useMeshPacketLog(
 ): {
   /** Read the log again, after a read that failed. */
   read: () => Promise<void>
+  /** Read the packets from before those listed, if there are any. */
+  readOlder: () => Promise<void>
 } {
   const mesh = useMeshStore()
   const log = useMeshLogStore()
@@ -28,6 +30,18 @@ export function useMeshPacketLog(
       if (thisRead === latestRead) log.finishRead(page)
     } catch {
       if (thisRead === latestRead) log.failRead()
+    }
+  }
+
+  async function readOlder(): Promise<void> {
+    if (log.olderFrom === null || log.olderState === 'reading') return
+    const thisRead = latestRead
+    log.olderState = 'reading'
+    try {
+      const page = await api.listPackets({ ...log.apiFilters(), until: log.olderFrom })
+      if (thisRead === latestRead) log.finishOlderRead(page)
+    } catch {
+      if (thisRead === latestRead) log.olderState = 'failed'
     }
   }
 
@@ -61,5 +75,5 @@ export function useMeshPacketLog(
     stopListening()
   })
 
-  return { read }
+  return { read, readOlder }
 }

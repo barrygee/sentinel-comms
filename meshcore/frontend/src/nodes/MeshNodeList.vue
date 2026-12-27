@@ -10,7 +10,7 @@
         :now="mesh.now"
         :ground="ground"
         @toggle="openKey = openKey === node.publicKey ? null : node.publicKey"
-        @filter="showPackets($event, node.publicKey)"
+        @filter="log.showPacketsOf($event, node.publicKey)"
         @locate="mesh.requestOnMap({ kind: 'locate', position: $event })"
       />
     </ul>
@@ -30,7 +30,7 @@ import { computed, ref } from 'vue'
 import MeshLogButton from '../log/MeshLogButton.vue'
 import { nodeLabel } from '../log/packetText'
 import type { MeshGround } from '../map/meshPalette'
-import { useMeshLogStore, type MeshNodeFilter } from '../stores/meshLogStore'
+import { useMeshLogStore } from '../stores/meshLogStore'
 import { useMeshStore } from '../stores/meshStore'
 import MeshNodeRow from './MeshNodeRow.vue'
 import { searchNodes } from './nodeSearch'
@@ -42,11 +42,6 @@ const props = defineProps<{
   /** The basemap on screen. */
   ground: MeshGround
 }>()
-const emit = defineEmits<{
-  /** The log now shows one node's packets. */
-  packetsWanted: []
-}>()
-
 const mesh = useMeshStore()
 const log = useMeshLogStore()
 const openKey = ref<string | null>(null)
@@ -63,12 +58,6 @@ const emptyMessage = computed(() => {
   if (listed.value.length > 0) return ''
   return mesh.nodeCount === 0 ? 'No nodes heard yet.' : 'No node matches.'
 })
-
-function showPackets(filter: MeshNodeFilter, publicKey: string): void {
-  log.clearFilters()
-  log.filterByNode(filter, publicKey)
-  emit('packetsWanted')
-}
 </script>
 
 <style scoped>

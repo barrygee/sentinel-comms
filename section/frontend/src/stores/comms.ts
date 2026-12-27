@@ -321,11 +321,11 @@ const DEFAULT_APRS_RETENTION_MINUTES = 5
 const DEFAULT_APRS_CHANNEL_MHZ = 144.8
 /** Fallback mesh history shown in Settings until the DB value hydrates (minutes). */
 const DEFAULT_MESH_RETENTION_MINUTES = 24 * 60
-/** Two weeks: how long the backend remembers a mesh node for, so the most to show one for. */
-export const MAX_MESH_NODES_SHOWN_MINUTES = 14 * 24 * 60
+/** Two weeks: how long the backend always remembers mesh nodes for, so the most to keep or show anything for. */
+export const MAX_MESH_PERIOD_MINUTES = 14 * 24 * 60
 const DEFAULT_MESH_NODES_SHOWN_MINUTES = 60
-export const isMeshNodesShownMinutes = (value: unknown): value is number =>
-  Number.isInteger(value) && Number(value) >= 1 && Number(value) <= MAX_MESH_NODES_SHOWN_MINUTES
+export const isMeshPeriodMinutes = (value: unknown): value is number =>
+  Number.isInteger(value) && Number(value) >= 1 && Number(value) <= MAX_MESH_PERIOD_MINUTES
 /** Which mesh traffic is shown: only what is heard while the page is open, or what was kept as well. */
 export type MeshTraffic = 'live' | 'retained'
 export const isMeshTraffic = (value: unknown): value is MeshTraffic =>
@@ -525,7 +525,7 @@ export const useCommsStore = defineStore('comms', () => {
         defaultLayers.value = narrowToOneLayer(data.defaultLayers as unknown[])
       }
       if (isMeshTraffic(data?.meshTraffic)) setMeshTraffic(data.meshTraffic)
-      if (isMeshNodesShownMinutes(data?.meshNodesShownMinutes)) {
+      if (isMeshPeriodMinutes(data?.meshNodesShownMinutes)) {
         setMeshNodesShownMinutes(data.meshNodesShownMinutes)
       }
       adoptMeshLabelFields(data?.meshLabelFields)

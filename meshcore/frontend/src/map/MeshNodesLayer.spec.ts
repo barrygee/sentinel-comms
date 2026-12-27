@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { MeshNode } from '../api/meshTypes'
 import { FakeMeshMap } from '../testing/fakeMeshMap'
 import { HEARD_AT, meshNode } from '../testing/meshFixtures'
@@ -15,10 +15,12 @@ import { BARE_LABEL_IMAGE_ID, LABEL_IMAGE_ID, OWN_LABEL_IMAGE_ID } from './meshS
 
 function drawnLayer(labelFields: Partial<MeshLabelFields> = {}) {
   const map = new FakeMeshMap()
-  const layer = new MeshNodesLayer(map.asMap, { latin: 'Latin Font', other: 'Any Font' })
+  const onNodeClick = vi.fn()
+  const fonts = { latin: 'Latin Font', other: 'Any Font' }
+  const layer = new MeshNodesLayer(map.asMap, fonts, onNodeClick)
   layer.setLabelFields({ ...DEFAULT_MESH_LABEL_FIELDS, ...labelFields })
   layer.draw(MESH_PALETTES.dark)
-  return { map, layer }
+  return { map, layer, onNodeClick }
 }
 
 function propertiesOf(node: MeshNode): GeoJSON.GeoJsonProperties {
@@ -36,6 +38,13 @@ const layersOfNodes = (map: FakeMeshMap) => {
 
 /** The filter that names these nodes, whatever the zoom. */
 const naming = (...publicKeys: string[]) => ['in', ['get', 'publicKey'], ['literal', publicKeys]]
+
+/** The filter that draws the nodes in no group by themselves, and this one whatever. */
+const drawnApart = (publicKey: string | null) => [
+  'any',
+  ['!', ['get', 'grouped']],
+  ['==', ['get', 'publicKey'], publicKey],
+]
 
 const pointAt = (map: FakeMeshMap, publicKey: string) =>
   map.fire('mousemove', MESH_LAYER.nodes, { features: [{ properties: { publicKey } }] })
@@ -255,18 +264,20 @@ describe('MeshNodesLayer', () => {
     expect(map.filters.get(MESH_LAYER.hoveredNodeName)).toEqual(naming())
   })
 
-  it('names the nodes on an active path too, until the path has gone', () => {
+  it('names the chosen node too, until another or none is', () => {
     const { map, layer } = drawnLayer()
     const named = () => map.filters.get(MESH_LAYER.hoveredNodeName)
-    layer.nameActive(new Set(['a', 'b']))
-    expect(named()).toEqual(naming('a', 'b'))
+    layer.setChosen('a')
+    expect(named()).toEqual(naming('a'))
     pointAt(map, 'c')
-    expect(named()).toEqual(naming('a', 'b', 'c'))
-    layer.nameActive(new Set())
+    expect(named()).toEqual(naming('a', 'c'))
+    layer.setChosen('b')
+    expect(named()).toEqual(naming('b', 'c'))
+    layer.setChosen(null)
     expect(named()).toEqual(naming('c'))
   })
 
-  it('names an active path’s nodes far out, a row apart where two would share a place', () => {
+  it('names the chosen node far out, a row from the one under the pointer if they would share a place', () => {
     const { map } = drawnLayer()
     const label = map.layers.get(MESH_LAYER.hoveredNodeName)!
     expect(label.minzoom).toBeUndefined()
@@ -300,16 +311,17 @@ describe('MeshNodesLayer', () => {
     expect(map.setFilter).not.toHaveBeenCalled()
   })
 
-  it('still names the node under the pointer after a new style', () => {
+  it('still names the chosen node and the one under the pointer after a new style', () => {
     const { map, layer } = drawnLayer()
     map.loadNewStyle()
     pointAt(map, 'a')
-    layer.nameActive(new Set())
+    layer.setChosen('b')
     expect(map.setFilter).not.toHaveBeenCalled()
     layer.draw(MESH_PALETTES.bright)
     expect(map.layers.get(MESH_LAYER.hoveredNodeName)).toMatchObject({
-      filter: naming('a'),
+      filter: naming('b', 'a'),
     })
+    expect(map.layers.get(MESH_LAYER.nodes)).toMatchObject({ filter: drawnApart('b') })
   })
 
   it('stops following the pointer once detached', () => {
@@ -319,6 +331,44 @@ describe('MeshNodesLayer', () => {
     pointAt(map, 'b')
     map.fire('mouseleave', MESH_LAYER.nodes)
     expect(map.setFilter).toHaveBeenCalledOnce()
+  })
+
+  describe('clicking a node', () => {
+    const nodeFeature = { source: MESH_LAYER.nodes, properties: { publicKey: 'a' } }
+
+    it.each([
+      ['dot', MESH_LAYER.nodes, MESH_LAYER.nodes],
+      ['label', MESH_LAYER.nodeNames, MESH_LAYER.nodeNames],
+      ['label under the pointer', MESH_LAYER.hoveredNodeName, MESH_LAYER.nodeNames],
+      ['label without a symbol', MESH_LAYER.bareNodeNames, MESH_LAYER.nodeNames],
+      ['such a label under the pointer', MESH_LAYER.hoveredBareNodeName, MESH_LAYER.nodeNames],
+    ])('says which it was, by its %s', (_label, layerId, source) => {
+      const { map, onNodeClick } = drawnLayer()
+      map.fire('click', layerId, { features: [{ ...nodeFeature, source }] })
+      expect(onNodeClick).toHaveBeenCalledExactlyOnceWith('a')
+      expect(map.easeTo).not.toHaveBeenCalled()
+    })
+
+    it('counts only what is on top', () => {
+      const { map, onNodeClick } = drawnLayer()
+      const group = { source: MESH_LAYER.nodeGroups, properties: { count: '2' } }
+      map.fire('click', MESH_LAYER.nodes, { features: [nodeFeature, group] })
+      expect(onNodeClick).toHaveBeenCalledOnce()
+      expect(map.easeTo).not.toHaveBeenCalled()
+    })
+
+    it('shows that it can be, and does nothing once detached', () => {
+      const { map, layer, onNodeClick } = drawnLayer()
+      map.fire('mouseenter', MESH_LAYER.nodes)
+      expect(map.canvas.style.cursor).toBe('pointer')
+      map.fire('mouseleave', MESH_LAYER.nodes)
+      expect(map.canvas.style.cursor).toBe('')
+      layer.detach()
+      map.fire('click', MESH_LAYER.nodes, { features: [nodeFeature] })
+      map.fire('mouseenter', MESH_LAYER.nodes)
+      expect(onNodeClick).not.toHaveBeenCalled()
+      expect(map.canvas.style.cursor).toBe('')
+    })
   })
 
   describe('nodes close together', () => {
@@ -410,21 +460,23 @@ describe('MeshNodesLayer', () => {
       expect(all.counts()).toEqual(['2'])
     })
 
-    it('are drawn by themselves while on an active path', () => {
+    it('are drawn by themselves while chosen', () => {
       const { map, layer } = layerAt(6)
-      layer.nameActive(new Set(['a']))
-      expect(map.filters.get(MESH_LAYER.nodes)).toEqual([
-        'any',
-        ['!', ['get', 'grouped']],
-        naming('a'),
-      ])
+      layer.setChosen('a')
+      expect(map.filters.get(MESH_LAYER.nodes)).toEqual(drawnApart('a'))
+      layer.setChosen(null)
+      expect(map.filters.get(MESH_LAYER.nodes)).toEqual(drawnApart(null))
     })
 
     it('open up when their count is clicked, and show that it can be', () => {
       const { map, layer } = layerAt(6)
       const click = (features: Parameters<FakeMeshMap['fire']>[2]) =>
         map.fire('click', MESH_LAYER.nodeGroups, features)
-      const count = { properties: {}, geometry: { type: 'Point' as const, coordinates: [-2, 54] } }
+      const count = {
+        source: MESH_LAYER.nodeGroups,
+        properties: {},
+        geometry: { type: 'Point' as const, coordinates: [-2, 54] },
+      }
       click({ features: [count] })
       expect(map.easeTo).toHaveBeenLastCalledWith({ center: [-2, 54], zoom: 9, duration: 300 })
       map.zoom = 8.5

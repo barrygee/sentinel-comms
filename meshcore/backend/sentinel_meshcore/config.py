@@ -249,8 +249,8 @@ class MeshcoreConfig(_StrictModel):
     companion: CompanionConfig | None = None
     brokers: list[BrokerConfig] = Field(default_factory=list, max_length=MAX_BROKERS)
     channel_keys: list[ChannelKeyConfig] = Field(default_factory=list, alias="channelKeys", max_length=MAX_CHANNEL_KEYS)
-    # From a minute to a week.
-    retention_minutes: int = Field(default=24 * 60, alias="retentionMinutes", ge=1, le=7 * 24 * 60)
+    # From a minute to two weeks, which is also as long as nodes are always kept.
+    retention_minutes: int = Field(default=24 * 60, alias="retentionMinutes", ge=1, le=14 * 24 * 60)
 
     @model_validator(mode="after")
     def _check_unique_broker_ids(self) -> MeshcoreConfig:

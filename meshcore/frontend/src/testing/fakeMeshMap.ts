@@ -2,7 +2,11 @@ import type { LayerSpecification, Map as MapLibreMap } from 'maplibre-gl'
 import { vi } from 'vitest'
 
 type LayerHandler = (event: {
-  features?: { properties: Record<string, unknown>; geometry?: GeoJSON.Geometry }[]
+  features?: {
+    source?: string
+    properties: Record<string, unknown>
+    geometry?: GeoJSON.Geometry
+  }[]
 }) => void
 
 /** The parts of a MapLibre map the mesh draws on, keeping what it is given. */
@@ -12,7 +16,7 @@ export class FakeMeshMap {
   readonly visibility = new Map<string, unknown>()
   readonly images = new Map<string, unknown>()
   readonly filters = new Map<string, unknown>()
-  private readonly handlers = new Map<string, LayerHandler>()
+  private readonly handlers: { type: string; layerIds: string[]; handler: LayerHandler }[] = []
 
   readonly addSource = vi.fn((id: string, source: { data: GeoJSON.FeatureCollection }) => {
     // MapLibre refuses a second source of the same name.
@@ -41,16 +45,20 @@ export class FakeMeshMap {
     if (this.images.has(id)) throw new Error(`Image ${id} already exists`)
     this.images.set(id, image)
   })
-  // As on a real map, a handler is for one layer or, without its id, for the whole map.
-  readonly on = (type: string, ...rest: [string, LayerHandler] | [LayerHandler]) => {
-    const [layerId, handler] = rest.length === 2 ? rest : ['', rest[0]]
-    this.handlers.set(`${type} ${layerId}`, handler)
+  // As on a real map, a handler is for one layer or several or, without an id, for the whole map.
+  readonly on = (type: string, ...rest: [string | string[], LayerHandler] | [LayerHandler]) => {
+    const [layerIds, handler] = rest.length === 2 ? rest : ['', rest[0]]
+    this.handlers.push({ type, layerIds: [layerIds].flat(), handler })
   }
-  readonly off = (type: string, ...rest: [string, LayerHandler] | [LayerHandler]) => {
-    const [layerId, handler] = rest.length === 2 ? rest : ['', rest[0]]
-    if (this.handlers.get(`${type} ${layerId}`) === handler) {
-      this.handlers.delete(`${type} ${layerId}`)
-    }
+  readonly off = (type: string, ...rest: [string | string[], LayerHandler] | [LayerHandler]) => {
+    const [layerIds, handler] = rest.length === 2 ? rest : ['', rest[0]]
+    const index = this.handlers.findIndex(
+      (added) =>
+        added.type === type &&
+        added.handler === handler &&
+        added.layerIds.join() === [layerIds].flat().join(),
+    )
+    if (index !== -1) this.handlers.splice(index, 1)
   }
 
   readonly canvas = document.body.appendChild(document.createElement('canvas'))
@@ -86,7 +94,9 @@ export class FakeMeshMap {
 
   /** Report an event, such as the pointer over a layer's features. */
   fire(type: string, layerId = '', event: Parameters<LayerHandler>[0] = {}): void {
-    this.handlers.get(`${type} ${layerId}`)?.(event)
+    for (const added of [...this.handlers]) {
+      if (added.type === type && added.layerIds.includes(layerId)) added.handler(event)
+    }
   }
 
   featuresOf(sourceId: string): GeoJSON.Feature[] {

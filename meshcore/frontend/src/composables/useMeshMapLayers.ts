@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue'
+import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import type { MeshNode } from '../api/meshTypes'
 import { centreOnPlace, framePlaces, type MapEdges } from '../map/mapFraming'
 import { MeshLinksLayer } from '../map/MeshLinksLayer'
@@ -29,6 +29,8 @@ export interface MeshMapLayersOptions {
   ownKeys?: Ref<ReadonlySet<string>>
   /** How long a node stays on the map after it was last heard. By default for as long as it is known. */
   nodesShownForMinutes?: Ref<number>
+  /** Called when the operator clicks a node, once the log shows its packets. */
+  onNodeChosen?: () => void
   /** What covers each edge of the map (px), so a replayed route is framed clear of it. */
   coveredEdges?: () => MapEdges
 }
@@ -39,7 +41,8 @@ const NOTHING_COVERED: MapEdges = { top: 0, right: 0, bottom: 0, left: 0 }
 
 /**
  * Draw the mesh store on a host's map: links, then nodes, then live packets on
- * top. Live packets follow the log's filters. The host calls
+ * top. Live packets follow the log's filters, and clicking a node filters the
+ * log to the packets it sent, passed on or received. The host calls
  * `onStyleLoaded` after every style load, the first included, since a new style
  * drops the layers.
  */
@@ -50,6 +53,7 @@ export function useMeshMapLayers({
   labelFields = ref(DEFAULT_MESH_LABEL_FIELDS),
   ownKeys = ref(new Set<string>()),
   nodesShownForMinutes = ref(Infinity),
+  onNodeChosen = () => {},
   coveredEdges = () => NOTHING_COVERED,
 }: MeshMapLayersOptions): {
   onStyleLoaded: (map: MapLibreMap) => void
@@ -65,28 +69,16 @@ export function useMeshMapLayers({
     packets: MeshLivePacketsLayer
   } | null = null
 
-  /** The nodes a packet is being drawn through. */
-  const activeKeys = shallowRef<ReadonlySet<string>>(new Set())
   /** When a node last heard at `lastActiveAt` leaves the map (Unix ms). */
   const leavesAt = ({ lastActiveAt }: MeshNode) =>
     lastActiveAt + nodesShownForMinutes.value * MS_PER_MINUTE
-  /** Those of them on the map for that alone, their time being up. */
-  const heldKeys = computed(() =>
-    [...activeKeys.value]
-      .filter((publicKey) => {
-        const node = store.nodes.get(publicKey)
-        return node !== undefined && leavesAt(node) < store.now
-      })
-      .join(),
-  )
-
-  /** The nodes heard recently enough to be on the map, those in use, and the operator's own radios. */
+  /** The nodes heard recently enough to be on the map, the one the log is for, and the operator's own radios. */
   const shownNodes = computed<ReadonlyMap<string, MeshNode>>(() => {
     return new Map(
       [...store.nodes].filter(
         ([publicKey, node]) =>
           leavesAt(node) >= store.now ||
-          activeKeys.value.has(publicKey) ||
+          publicKey === log.nodeFilters.node ||
           ownKeys.value.has(publicKey),
       ),
     )
@@ -136,11 +128,11 @@ export function useMeshMapLayers({
     layers ??= {
       map,
       links: new MeshLinksLayer(map),
-      nodes: new MeshNodesLayer(map, labelFonts),
-      packets: new MeshLivePacketsLayer(map, (keys) => {
-        activeKeys.value = keys
-        layers?.nodes.nameActive(keys)
+      nodes: new MeshNodesLayer(map, labelFonts, (publicKey) => {
+        log.showPacketsOf('node', publicKey)
+        onNodeChosen()
       }),
+      packets: new MeshLivePacketsLayer(map),
     }
     drawAll()
   }
@@ -151,6 +143,7 @@ export function useMeshMapLayers({
     const palette = MESH_PALETTES[ground.value]
     putMeshImages(layers.map, palette)
     layers.nodes.setLabelFields(labelFields.value)
+    layers.nodes.setChosen(log.nodeFilters.node)
     layers.links.draw(palette)
     layers.nodes.draw(palette)
     layers.packets.setPalette(palette)
@@ -190,14 +183,15 @@ export function useMeshMapLayers({
   // By the minute too, since what is shown, what is faded and how long ago a node was heard change by
   // themselves. Links go with their nodes, whose places may arrive after them.
   watch(
-    [
-      () => store.nodes,
-      () => Math.floor(store.now / MS_PER_MINUTE),
-      ownKeys,
-      nodesShownForMinutes,
-      heldKeys,
-    ],
+    [() => store.nodes, () => Math.floor(store.now / MS_PER_MINUTE), ownKeys, nodesShownForMinutes],
     drawNodesAndLinks,
+  )
+  watch(
+    () => log.nodeFilters.node,
+    (publicKey) => {
+      layers?.nodes.setChosen(publicKey)
+      drawNodesAndLinks()
+    },
   )
   watch(labelFields, drawAll)
   watch(() => store.links, drawLinks)

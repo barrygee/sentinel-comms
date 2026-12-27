@@ -24,6 +24,7 @@ const STATUS: MeshStatus = {
       lastPacketAt: 1_800_000_000_000,
       nextAttemptAt: null,
       passwordSet: true,
+      condition: null,
     },
   ],
 }
@@ -196,7 +197,7 @@ describe('createMeshApi', () => {
         '/api/mesh/nodes': { nodes: ['node'] },
         '/api/mesh/links': { links: ['link'] },
         '/api/mesh/messages': { messages: ['message'] },
-        '/api/mesh/packets': { packets: ['packet'], hasMore: true },
+        '/api/mesh/packets': { packets: ['packet'], hasMore: true, nextUntil: 7 },
         '/api/mesh/packets/aa': { hash: 'aa' },
       }
       const api = createMeshApi('/api/mesh', async (address) =>
@@ -205,7 +206,11 @@ describe('createMeshApi', () => {
       expect(await api.listNodes()).toEqual(['node'])
       expect(await api.listLinks()).toEqual(['link'])
       expect(await api.listMessages()).toEqual(['message'])
-      expect(await api.listPackets()).toEqual({ packets: ['packet'], hasMore: true })
+      expect(await api.listPackets()).toEqual({
+        packets: ['packet'],
+        hasMore: true,
+        nextUntil: 7,
+      })
       expect(await api.getPacket('aa')).toEqual({ hash: 'aa' })
     })
 

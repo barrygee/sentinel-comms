@@ -23,6 +23,7 @@ from sentinel_meshcore.sources import reconnecting
 from sentinel_meshcore.sources.bluetooth import BluetoothUnavailableError
 from sentinel_meshcore.sources.companion import CompanionSource, RadioLostError
 from sentinel_meshcore.sources.radio_link import RadioUnavailableError
+from sentinel_meshcore.status import RadioCondition
 
 SENT_AT = 1_700_000_000
 # Everything that only asks the radio about itself.
@@ -33,6 +34,8 @@ QUERIES = {
     radio_frames.DEVICE_QUERY,
     radio_frames.GET_CHANNEL,
     radio_frames.GET_DEFAULT_SCOPE,
+    radio_frames.GET_BATTERY,
+    radio_frames.GET_STATS,
 }
 
 
@@ -145,6 +148,58 @@ class TestWhatTheRadioKnows:
         radio.hear(REAL_PACKET)
         await until(lambda: listener.packets and listener.messages)
         assert {command[0] for command in radio.commands} <= QUERIES
+
+
+class TestCondition:
+    async def test_reports_the_battery_and_the_rest(self, radio, connect):
+        radio.answers[radio_frames.GET_BATTERY] = lambda _command: [radio_frames.battery_frame(3_987, (120, 1_024))]
+        radio.answers[radio_frames.GET_STATS] = lambda command: [radio_frames.stats_frame(command, 90_000, -112)]
+        source = await connect()
+        assert source.status().condition == RadioCondition(
+            battery_mv=3_987,
+            storage_used_kb=120,
+            storage_total_kb=1_024,
+            model="Heltec T096",
+            firmware="v1.12",
+            uptime_s=90_000,
+            noise_floor_dbm=-112,
+        )
+
+    async def test_firmware_that_refuses_it_all_still_connects(self, radio, connect):
+        radio.max_channels = None  # refuses to describe itself too
+        source = await connect()
+        assert source.status().condition == RadioCondition()
+
+    async def test_a_reading_of_zero_is_no_reading(self, radio, connect):
+        radio.answers[radio_frames.GET_BATTERY] = lambda _command: [radio_frames.battery_frame(0)]
+        radio.answers[radio_frames.GET_STATS] = lambda command: [radio_frames.stats_frame(command, 0, 0)]
+        condition = (await connect()).status().condition
+        assert (condition.battery_mv, condition.storage_total_kb, condition.noise_floor_dbm) == (None, None, None)
+        # It has only just been turned on, which is something to report.
+        assert condition.uptime_s == 0
+
+    async def test_is_read_again_once_due_and_not_before(self, radio, connect, monkeypatch):
+        levels = [4_100]
+        radio.answers[radio_frames.GET_BATTERY] = lambda _command: [radio_frames.battery_frame(levels[-1])]
+        source = await connect()
+        radio.hear(REAL_PACKET)
+        await until(lambda: source.status().packets == 1)
+        assert source.status().condition.battery_mv == 4_100
+        levels.append(3_900)
+        radio.hear(REAL_PACKET)
+        await until(lambda: source.status().packets == 2)
+        assert source.status().condition.battery_mv == 4_100
+        monkeypatch.setattr(companion_module, "CONDITION_REFRESH_S", 0.0)
+        radio.hear(REAL_PACKET)
+        await until(lambda: source.status().condition.battery_mv == 3_900)
+
+    async def test_is_unknown_once_the_radio_has_gone(self, radio, connect, monkeypatch):
+        source = await connect()
+        assert source.status().condition is not None
+        monkeypatch.setattr(reconnecting, "BACKOFF_S", (60.0,))
+        radio.drop()
+        await until(lambda: source.status().state == "reconnecting")
+        assert source.status().condition is None
 
 
 class TestPackets:

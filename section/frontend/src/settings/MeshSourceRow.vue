@@ -106,7 +106,7 @@ const connected = computed(() => {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: 10px;
   min-width: 0;
 }
 /* Its flex-grow is for a row; in this column it would take up spare height. */

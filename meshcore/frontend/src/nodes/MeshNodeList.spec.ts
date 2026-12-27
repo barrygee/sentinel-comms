@@ -108,19 +108,21 @@ describe('MeshNodeList', () => {
   })
 
   it.each([
-    ['Sent', { sender: 'aa', via: null, receiver: null }],
-    ['Passed on', { sender: null, via: 'aa', receiver: null }],
-    ['Received', { sender: null, via: null, receiver: 'aa' }],
-  ])('shows only the packets a node %s', async (name, expected) => {
+    ['All', { node: 'aa', sender: null, via: null, receiver: null }],
+    ['Sent', { node: null, sender: 'aa', via: null, receiver: null }],
+    ['Passed on', { node: null, sender: null, via: 'aa', receiver: null }],
+    ['Received', { node: null, sender: null, via: null, receiver: 'aa' }],
+  ])('lists only the packets asked for with %s', async (name, expected) => {
     const log = useMeshLogStore()
     log.toggleKind('trace')
     log.filterByNode('sender', 'bb')
-    const { list, headers, button } = mountList()
+    log.view = 'nodes'
+    const { headers, button } = mountList()
     await headers()[0]!.trigger('click')
     await button(name)!.trigger('click')
     expect(log.nodeFilters).toEqual(expected)
     expect(log.kinds).toEqual([])
-    expect(list.emitted('packetsWanted')).toHaveLength(1)
+    expect(log.view).toBe('packets')
   })
 
   it('shows a node on the map when its place is known', async () => {

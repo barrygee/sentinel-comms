@@ -129,7 +129,8 @@ const remove = (): Promise<void> => changeLocation(null)
 <style scoped>
 .mesh-radio-location {
   display: grid;
-  gap: 12px;
+  /* As between the rows of the form it is in (meshForm.css). */
+  gap: 32px;
 }
 
 .mesh-radio-location-note {

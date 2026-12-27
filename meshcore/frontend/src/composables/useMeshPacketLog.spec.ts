@@ -8,7 +8,7 @@ import type { MeshPacketPage } from '../api/meshTypes'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import { useMeshStore } from '../stores/meshStore'
 import { deferred, type Deferred } from '../testing/deferred'
-import { meshPacket } from '../testing/meshFixtures'
+import { HEARD_AT, meshPacket, meshPacketPage } from '../testing/meshFixtures'
 import { useMeshPacketLog } from './useMeshPacketLog'
 
 /**
@@ -16,10 +16,8 @@ import { useMeshPacketLog } from './useMeshPacketLog'
  * may have been missed, and only the newest read counts.
  */
 
-const page = (...hashes: string[]): MeshPacketPage => ({
-  packets: hashes.map((hash) => meshPacket(hash, { receivedAt: Date.now() })),
-  hasMore: false,
-})
+const page = (...hashes: string[]): MeshPacketPage =>
+  meshPacketPage(hashes.map((hash) => meshPacket(hash, { receivedAt: Date.now() })))
 
 function runLog({ isActive = true, state = 'live' as MeshStreamState | null } = {}) {
   const listPackets = vi.fn<MeshApi['listPackets']>(async () => page('read'))
@@ -27,8 +25,8 @@ function runLog({ isActive = true, state = 'live' as MeshStreamState | null } = 
   mesh.streamState = state
   const active = ref(isActive)
   const scope = effectScope()
-  const { read } = scope.run(() => useMeshPacketLog({ listPackets }, active))!
-  return { listPackets, mesh, log: useMeshLogStore(), active, scope, read }
+  const { read, readOlder } = scope.run(() => useMeshPacketLog({ listPackets }, active))!
+  return { listPackets, mesh, log: useMeshLogStore(), active, scope, read, readOlder }
 }
 const hashesOf = (log: ReturnType<typeof useMeshLogStore>) =>
   log.shownPackets.map(({ hash }) => hash)
@@ -42,19 +40,21 @@ describe('useMeshPacketLog', () => {
     const { listPackets, log } = runLog()
     await flushPromises()
     expect(listPackets).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ limit: 500, since: expect.any(Number) }),
+      expect.objectContaining({ limit: 500, since: undefined }),
     )
     expect(hashesOf(log)).toEqual(['read'])
   })
 
   it('reads again when kept traffic is shown or hidden, from the time that asks for', async () => {
+    const openedAt = Date.now()
     const { listPackets, mesh } = runLog()
     await flushPromises()
     mesh.retainedShown = false
     await flushPromises()
     expect(listPackets).toHaveBeenCalledTimes(2)
-    const [whenShown, whenHidden] = listPackets.mock.calls.map(([filters]) => filters!.since!)
-    expect(whenHidden).toBeGreaterThan(whenShown!)
+    const [whenShown, whenHidden] = listPackets.mock.calls.map(([filters]) => filters!.since)
+    expect(whenShown).toBeUndefined()
+    expect(whenHidden).toBeGreaterThanOrEqual(openedAt)
     expect(whenHidden).toBeLessThanOrEqual(Date.now())
   })
 
@@ -122,6 +122,74 @@ describe('useMeshPacketLog', () => {
     expect(log.readState).toBe('failed')
     await read()
     expect(log.readState).toBe('ready')
+  })
+
+  describe('older packets', () => {
+    /** A log that has read its first page, with more from before `HEARD_AT`. */
+    async function runLongLog() {
+      const running = runLog({ state: null })
+      running.listPackets.mockResolvedValueOnce(meshPacketPage([meshPacket('new')], HEARD_AT))
+      await running.read()
+      running.listPackets.mockClear()
+      return running
+    }
+
+    it('are read from where the last page ended, and added', async () => {
+      const { listPackets, log, readOlder } = await runLongLog()
+      log.filterByNode('sender', 'alice')
+      log.clearFilters()
+      listPackets.mockResolvedValueOnce(
+        meshPacketPage([meshPacket('new'), meshPacket('old', { receivedAt: HEARD_AT - 1 })]),
+      )
+      await readOlder()
+      expect(listPackets).toHaveBeenCalledExactlyOnceWith({
+        ...log.apiFilters(),
+        until: HEARD_AT,
+      })
+      expect(log.olderFrom).toBeNull()
+      // There are no more now.
+      await readOlder()
+      expect(listPackets).toHaveBeenCalledOnce()
+    })
+
+    it('are asked for once at a time', async () => {
+      const { listPackets, log, readOlder } = await runLongLog()
+      const answer = deferred<MeshPacketPage>()
+      listPackets.mockReturnValueOnce(answer.promise)
+      const reading = readOlder()
+      expect(log.olderState).toBe('reading')
+      await readOlder()
+      expect(listPackets).toHaveBeenCalledOnce()
+      answer.resolve(page('old'))
+      await reading
+      expect(hashesOf(log).sort()).toEqual(['new', 'old'])
+      expect(log.olderState).toBe('idle')
+    })
+
+    it('can be asked for again after a failure', async () => {
+      const { listPackets, log, readOlder } = await runLongLog()
+      listPackets.mockRejectedValueOnce(new Error('down'))
+      await readOlder()
+      expect(log).toMatchObject({ olderState: 'failed', olderFrom: HEARD_AT })
+      await readOlder()
+      expect(log.olderState).toBe('idle')
+    })
+
+    it.each(['answer', 'failure'])(
+      'are dropped when the log has been read afresh since: %s',
+      async (end) => {
+        const { listPackets, log, read, readOlder } = await runLongLog()
+        const answer = deferred<MeshPacketPage>()
+        listPackets.mockReturnValueOnce(answer.promise)
+        const reading = readOlder()
+        await read()
+        if (end === 'answer') answer.resolve(page('stale'))
+        else answer.reject(new Error('stale'))
+        await reading
+        expect(hashesOf(log)).toEqual(['read'])
+        expect(log.olderState).toBe('idle')
+      },
+    )
   })
 
   it('takes in live packets only while active', async () => {

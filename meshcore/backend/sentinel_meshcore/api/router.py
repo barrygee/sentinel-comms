@@ -20,6 +20,8 @@ Endpoints (relative to the mount):
 
 from __future__ import annotations
 
+from dataclasses import asdict
+
 from fastapi import APIRouter, HTTPException, Path
 from pydantic import BaseModel, Field
 
@@ -30,7 +32,24 @@ from sentinel_meshcore.api.map_routes import create_map_router
 from sentinel_meshcore.api.sending_routes import create_sending_router
 from sentinel_meshcore.container import MeshcoreContainer, UnknownBrokerError
 from sentinel_meshcore.sources.bluetooth import PinEntry, pin_entry
-from sentinel_meshcore.status import SourceKind, SourceState
+from sentinel_meshcore.status import RadioCondition, SourceKind, SourceState
+
+
+class RadioConditionResponse(BaseModel):
+    """How the connected companion radio is, as it last said. Null is what it doesn't say."""
+
+    battery_mv: int | None = Field(serialization_alias="batteryMv", description="Battery voltage in millivolts")
+    storage_used_kb: int | None = Field(serialization_alias="storageUsedKb")
+    storage_total_kb: int | None = Field(serialization_alias="storageTotalKb")
+    model: str | None
+    firmware: str | None
+    uptime_s: int | None = Field(serialization_alias="uptimeS", description="Seconds since it was turned on")
+    noise_floor_dbm: int | None = Field(serialization_alias="noiseFloorDbm")
+
+    @classmethod
+    def of(cls, condition: RadioCondition) -> RadioConditionResponse:
+        """The condition as the API gives it."""
+        return cls(**asdict(condition))
 
 
 class SourceStatusResponse(BaseModel):
@@ -49,6 +68,7 @@ class SourceStatusResponse(BaseModel):
     password_set: bool = Field(
         serialization_alias="passwordSet", description="A password, or the radio's PIN, is saved"
     )
+    condition: RadioConditionResponse | None = Field(description="Null but for a connected companion radio")
 
 
 class BrokerPasswordRequest(BaseModel):
@@ -91,6 +111,7 @@ def create_meshcore_router(container: MeshcoreContainer) -> APIRouter:
                     last_packet_at=status.last_packet_at_ms,
                     next_attempt_at=status.next_attempt_at_ms,
                     password_set=status.password_set,
+                    condition=RadioConditionResponse.of(status.condition) if status.condition else None,
                 )
                 for status in container.source_statuses()
             ],

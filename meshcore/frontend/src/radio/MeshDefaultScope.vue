@@ -8,17 +8,25 @@
         Used for direct messages, and for any channel left on “The radio’s own setting”. The radio
         keeps it.
       </MeshPaneNote>
-      <MeshScopeMenu
-        :scope="defaultScope"
-        :scopes="scopes"
-        none-label="None"
-        caption="Default"
-        caption-is-name
-        accessible-name="The radio’s default scope"
-        :save="api.setDefaultScope"
-        :add-scope="api.addScope"
-        @changed="emit('changed')"
-      />
+      <MeshSettingTable
+        label="Radio’s own setting"
+        name-header="Setting"
+        control-header="Scope"
+        :rows="[{ key: 'default', label: 'Default' }]"
+        wide-control
+      >
+        <template #control>
+          <MeshScopeMenu
+            :scope="defaultScope"
+            :scopes="scopes"
+            none-label="None"
+            accessible-name="The radio’s default scope"
+            :save="api.setDefaultScope"
+            :add-scope="api.addScope"
+            @changed="emit('changed')"
+          />
+        </template>
+      </MeshSettingTable>
     </template>
   </MeshDetailSection>
 </template>
@@ -29,6 +37,7 @@ import type { MeshApi } from '../api/meshApi'
 import MeshDetailSection from '../log/MeshDetailSection.vue'
 import MeshScopeMenu from '../messages/MeshScopeMenu.vue'
 import MeshPaneNote from './MeshPaneNote.vue'
+import MeshSettingTable from './MeshSettingTable.vue'
 
 defineProps<{
   api: Pick<MeshApi, 'setDefaultScope' | 'addScope'>

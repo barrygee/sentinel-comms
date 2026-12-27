@@ -5,6 +5,8 @@ import { useMeshStore } from '@sentinel/meshcore/stores/meshStore'
 
 /** The shell hides the sidebar on this event (App.vue). */
 const HIDE_SIDEBAR_EVENT = 'sentinel:hide-sidebar'
+/** The shell opens the sidebar on the FILTER pane, where the mesh log is, on this event (App.vue). */
+const OPEN_MESH_LOG_EVENT = 'comms-open-mesh-log'
 /** From this width the sidebar sits beside the map; below it, over all of it. */
 const SIDEBAR_BESIDE_MAP = '(min-width: 769px)'
 
@@ -38,4 +40,9 @@ export function useMeshMapReveal(currentMap: () => Map | null): void {
     currentMap()?.getCanvas().focus()
   })
   onScopeDispose(stopListening)
+}
+
+/** Bring the mesh log into view, for a node clicked on the map. */
+export function openMeshLog(): void {
+  document.dispatchEvent(new CustomEvent(OPEN_MESH_LOG_EVENT))
 }

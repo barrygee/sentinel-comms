@@ -3,6 +3,8 @@ import { meshPacketKind, type MeshPacketKind } from '../map/meshSymbols'
 
 /** Which packets the operator wants to see. A packet must meet every filter that is set. */
 export interface MeshPacketCriteria {
+  /** A node with any part in it: see {@link nodePart}. */
+  node: MeshNode | null
   /** The node it came from. */
   sender: MeshNode | null
   /** A repeater on its path. */
@@ -24,23 +26,40 @@ function couldBe(stop: MeshRouteStop, node: MeshNode): boolean {
   )
 }
 
+function isSentBy({ sender }: MeshPacket, node: MeshNode): boolean {
+  // A channel message only claims a name, which its sender's node may share.
+  return sender !== null && (sender.namedAs === node.name || couldBe(sender, node))
+}
+
+function isPassedOnBy({ hearing }: MeshPacket, node: MeshNode): boolean {
+  return hearing.route.stops.some((stop) => stop.kind === 'hop' && couldBe(stop, node))
+}
+
+function isReceivedBy({ hearing, destination }: MeshPacket, node: MeshNode): boolean {
+  if (hearing.observer.publicKey === node.publicKey) return true
+  return destination !== null && couldBe(destination, node)
+}
+
+/** What a node did with a packet. */
+export type MeshNodePart = 'sent' | 'passedOn' | 'received'
+
+/** What `node` did with a packet, by one hearing of it, or null when it had no part. */
+export function nodePart(packet: MeshPacket, node: MeshNode): MeshNodePart | null {
+  if (isSentBy(packet, node)) return 'sent'
+  if (isPassedOnBy(packet, node)) return 'passedOn'
+  return isReceivedBy(packet, node) ? 'received' : null
+}
+
 /**
  * Whether one hearing of a packet meets `criteria`, by the rules
  * `GET <base>/packets` uses (`packet_log.py`), so a packet that arrives live is
  * kept exactly when reading the log again would find it.
  */
 export function packetMeets(packet: MeshPacket, criteria: MeshPacketCriteria): boolean {
-  const { sender, via, receiver, kinds } = criteria
-  const { observer, route } = packet.hearing
+  const { node, sender, via, receiver, kinds } = criteria
   if (kinds.length > 0 && !kinds.includes(meshPacketKind(packet.type))) return false
-  if (sender) {
-    // A channel message only claims a name, which its sender's node may share.
-    const isNamed = packet.sender?.namedAs === sender.name
-    if (!packet.sender || !(isNamed || couldBe(packet.sender, sender))) return false
-  }
-  if (via && !route.stops.some((stop) => stop.kind === 'hop' && couldBe(stop, via))) return false
-  if (receiver && observer.publicKey !== receiver.publicKey) {
-    return packet.destination !== null && couldBe(packet.destination, receiver)
-  }
-  return true
+  if (node && nodePart(packet, node) === null) return false
+  if (sender && !isSentBy(packet, sender)) return false
+  if (via && !isPassedOnBy(packet, via)) return false
+  return !receiver || isReceivedBy(packet, receiver)
 }

@@ -5,7 +5,7 @@
         Replay on map
       </MeshLogButton>
       <span v-if="!canReplay" class="mesh-packet-detail-note">
-        No place on its path is known.
+        Fewer than two places on its path are known.
       </span>
     </div>
     <MeshFactList :facts="packetFacts" />
@@ -23,7 +23,7 @@
 /** Everything known about one packet: who heard it, by which paths, its contents and its bytes. */
 import { computed } from 'vue'
 import type { MeshPacketDetail } from '../api/meshTypes'
-import { routePlaces } from '../map/meshPositions'
+import { routeLegs } from '../map/packetAnimation'
 import MeshDetailSection from './MeshDetailSection.vue'
 import MeshFactList, { type MeshFact } from './MeshFactList.vue'
 import MeshHearings from './MeshHearings.vue'
@@ -35,7 +35,9 @@ import { countLabel, dateAndTime, durationLabel } from './packetText'
 const props = defineProps<{ detail: MeshPacketDetail }>()
 const emit = defineEmits<{ replay: [packet: MeshPacketDetail] }>()
 
-const canReplay = computed(() => routePlaces(props.detail.hearings).length > 0)
+const canReplay = computed(() =>
+  props.detail.hearings.some(({ route }) => routeLegs(route).length > 0),
+)
 
 const packetFacts = computed<MeshFact[]>(() => {
   const { hash, firstHeardAt, lastHeardAt, hearings } = props.detail

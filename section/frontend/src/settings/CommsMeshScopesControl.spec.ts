@@ -45,7 +45,7 @@ describe('CommsMeshScopesControl', () => {
 
     settings.open = true
     await flushPromises()
-    expect(wrapper.get('[aria-label="Scopes"] li').text()).toContain('northeast')
+    expect(wrapper.get('[aria-label="Scopes added"]').text()).toContain('northeast')
 
     settings.open = false
     await flushPromises()

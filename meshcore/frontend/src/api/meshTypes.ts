@@ -5,6 +5,19 @@
 /** How a packet source is doing; the same words Sentinel's KISS TNC feed uses. */
 export type MeshSourceState = 'disabled' | 'invalid-config' | 'connecting' | 'live' | 'reconnecting'
 
+/** How a connected companion radio is, as it last said. Null is what it doesn't say. */
+export interface MeshRadioCondition {
+  batteryMv: number | null
+  storageUsedKb: number | null
+  storageTotalKb: number | null
+  model: string | null
+  firmware: string | null
+  /** Seconds since it was turned on. */
+  uptimeS: number | null
+  /** How much radio noise there is where it stands: the lower, the further it hears. */
+  noiseFloorDbm: number | null
+}
+
 /** One packet source: the companion radio or an MQTT broker. */
 export interface MeshSourceStatus {
   id: string
@@ -20,6 +33,8 @@ export interface MeshSourceStatus {
   nextAttemptAt: number | null
   /** Whether a password (the companion radio: its Bluetooth PIN) is saved. It is never sent itself. */
   passwordSet: boolean
+  /** Null but for a connected companion radio. */
+  condition: MeshRadioCondition | null
 }
 
 /** The id the source of the MQTT broker `brokerId` has in {@link MeshStatus.sources}. */
@@ -191,10 +206,14 @@ export interface MeshPacketPage {
   packets: MeshPacket[]
   /** Older packets may match too. */
   hasMore: boolean
+  /** The `until` to ask for those with, or null when there are none. They may include some of these. */
+  nextUntil: number | null
 }
 
 /** Which packets to list. A packet must meet every filter given. */
 export interface MeshPacketFilters {
+  /** Public key of a node that sent it, passed it on, was to receive it or heard it. */
+  node?: string | undefined
   /** Public key of the node it came from. */
   sender?: string | undefined
   /** The name a channel message's sender claims. With `sender` too, either will do. */
@@ -209,6 +228,8 @@ export interface MeshPacketFilters {
   types?: readonly MeshPacketType[] | undefined
   /** Heard since (Unix ms). */
   since?: number | undefined
+  /** Last heard no later than this (Unix ms). */
+  until?: number | undefined
   /** 1 to 500; the API's default is 100. */
   limit?: number | undefined
 }

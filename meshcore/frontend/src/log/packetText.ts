@@ -1,11 +1,22 @@
 import type { MeshHearing, MeshRouteStop } from '../api/meshTypes'
+import type { MeshPosition } from '../map/meshPositions'
 
 /** Enough of a key to tell nodes apart, for one that gives no name. */
 const SHORT_KEY_DIGITS = 8
 
+/** Enough of a node's key to know it by. */
+export function shortKey(publicKey: string): string {
+  return publicKey.slice(0, SHORT_KEY_DIGITS)
+}
+
+/** A place as its latitude and longitude. */
+export function positionLabel([longitude, latitude]: MeshPosition): string {
+  return `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
+}
+
 /** A node by its name, or the start of its key when it gives none. */
 export function nodeLabel({ name, publicKey }: { name: string | null; publicKey: string }): string {
-  return name?.trim() || publicKey.slice(0, SHORT_KEY_DIGITS)
+  return name?.trim() || shortKey(publicKey)
 }
 
 /** A stop by its node's name, or by what the packet called it when the node isn't known. */
@@ -30,6 +41,14 @@ export function hopsLabel({ route }: Pick<MeshHearing, 'route'>): string {
 /** A time of day to the second, by the operator's own clock. */
 export function timeOfDay(timeMs: number): string {
   return new Date(timeMs).toLocaleTimeString(undefined, { hour12: false })
+}
+
+/** When a packet in the log was heard: the time, after the date unless that is today's. */
+export function logTime(timeMs: number, now: number): string {
+  const heardOn = new Date(timeMs)
+  if (heardOn.toDateString() === new Date(now).toDateString()) return timeOfDay(timeMs)
+  const date = heardOn.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  return `${date} ${timeOfDay(timeMs)}`
 }
 
 /** A date and time by the operator's own clock. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MeshPacket } from '../api/meshTypes'
 import { meshHearing, meshNode, meshPacket, routeStop, travelled } from '../testing/meshFixtures'
-import { packetMeets, type MeshPacketCriteria } from './packetFilter'
+import { nodePart, packetMeets, type MeshPacketCriteria } from './packetFilter'
 
 /**
  * Which live packets the log keeps. What matters: the same answer as the API's
@@ -12,7 +12,14 @@ const ALICE = meshNode('aa', { name: 'Alice' })
 const HILLTOP = meshNode('bb', { name: 'Hilltop' })
 
 function meets(packet: MeshPacket, criteria: Partial<MeshPacketCriteria>): boolean {
-  return packetMeets(packet, { sender: null, via: null, receiver: null, kinds: [], ...criteria })
+  return packetMeets(packet, {
+    node: null,
+    sender: null,
+    via: null,
+    receiver: null,
+    kinds: [],
+    ...criteria,
+  })
 }
 const maybe = (publicKey: string) =>
   routeStop(null, null, { ambiguous: true, candidates: [{ publicKey, name: null }] })
@@ -62,6 +69,22 @@ describe('packetMeets', () => {
   ])('looks for a receiver that is %s', (_label, observerKey, destination, expected) => {
     const hearing = meshHearing({ observer: routeStop(observerKey, null, { kind: 'observer' }) })
     expect(meets(meshPacket('p', { hearing, destination }), { receiver: HILLTOP })).toBe(expected)
+  })
+
+  it.each([
+    ['sent it', { sender: routeStop('bb', null) }, 'sent'],
+    ['passed it on', { route: travelled(routeStop('bb', null)) }, 'passedOn'],
+    ['was to receive it', { destination: maybe('bb') }, 'received'],
+    ['only saw it sent by another', { sender: routeStop('aa', null) }, null],
+    [
+      'sent it and heard it back, which counts as sending',
+      { sender: routeStop('bb', null), route: travelled(routeStop('bb', null)) },
+      'sent',
+    ],
+  ])('finds the part of a node that %s', (_label, fields, part) => {
+    const packet = meshPacket('p', fields)
+    expect(nodePart(packet, HILLTOP)).toBe(part)
+    expect(meets(packet, { node: HILLTOP })).toBe(part !== null)
   })
 
   it('wants every filter met', () => {

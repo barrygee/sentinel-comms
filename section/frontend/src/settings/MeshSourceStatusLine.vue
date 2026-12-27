@@ -11,16 +11,25 @@
  */
 import { computed } from 'vue'
 import type { MeshSourceStatus } from '@sentinel/meshcore/api/meshTypes'
+import { batteryLabel } from '@sentinel/meshcore/radio/radioCondition'
 
 const props = defineProps<{ status: MeshSourceStatus }>()
 
 const isFailed = computed(() => props.status.state === 'reconnecting')
 
 const statusText = computed(() => {
-  const { state, error, packets, lastPacketAt } = props.status
+  const { state, error } = props.status
   if (state === 'disabled') return 'Off'
   if (state === 'reconnecting') return `Not connected: ${error ?? 'no answer'}. Trying again`
   if (state !== 'live') return 'Connecting…'
+  const battery = props.status.condition?.batteryMv
+  return battery
+    ? `${heardText.value}. Battery ${batteryLabel(battery).replace('About', 'about')}`
+    : heardText.value
+})
+
+const heardText = computed(() => {
+  const { packets, lastPacketAt } = props.status
   if (packets === 0 || lastPacketAt === null) return 'Connected. No packets yet'
   const lastHeard = new Date(lastPacketAt).toLocaleTimeString()
   return `Connected. ${packets.toLocaleString()} ${packets === 1 ? 'packet' : 'packets'}, last at ${lastHeard}`

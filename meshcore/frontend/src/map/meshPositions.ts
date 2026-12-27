@@ -1,4 +1,4 @@
-import type { MeshHearing, MeshRoute } from '../api/meshTypes'
+import type { MeshHearing } from '../api/meshTypes'
 
 /** A place on the map as [longitude, latitude]. */
 export type MeshPosition = [longitude: number, latitude: number]
@@ -9,17 +9,6 @@ export function nodePosition(
 ): MeshPosition | null {
   if (!place || place.latitude === null || place.longitude === null) return null
   return [place.longitude, place.latitude]
-}
-
-/** The keys of the nodes on `route` that are at one of `places`. */
-export function nodesAt(route: MeshRoute, places: readonly MeshPosition[]): string[] {
-  const wanted = new Set(places.map((place) => place.join()))
-  return route.stops.flatMap((stop) => {
-    const position = nodePosition(stop)
-    return stop.publicKey !== null && position && wanted.has(position.join())
-      ? [stop.publicKey]
-      : []
-  })
 }
 
 /** Every known place on the routes `hearings` show. */

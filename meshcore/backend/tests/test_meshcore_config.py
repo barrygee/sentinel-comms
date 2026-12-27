@@ -209,12 +209,12 @@ class TestMeshcoreConfig:
         with pytest.raises(ValidationError):
             MeshcoreConfig.model_validate({"channelKeys": keys})
 
-    @pytest.mark.parametrize("minutes", [0, 7 * 24 * 60 + 1])
+    @pytest.mark.parametrize("minutes", [0, 14 * 24 * 60 + 1])
     def test_retention_out_of_range_is_refused(self, minutes):
         with pytest.raises(ValidationError):
             MeshcoreConfig.model_validate({"retentionMinutes": minutes})
 
-    @pytest.mark.parametrize("minutes", [1, 7 * 24 * 60])
+    @pytest.mark.parametrize("minutes", [1, 14 * 24 * 60])
     def test_retention_at_its_bounds_is_accepted(self, minutes):
         assert MeshcoreConfig.model_validate({"retentionMinutes": minutes}).retention_minutes == minutes
 

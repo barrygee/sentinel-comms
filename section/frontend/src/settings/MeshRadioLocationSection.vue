@@ -45,7 +45,7 @@ const note = computed(() => {
 <style scoped>
 .mesh-radio-location-section {
   display: grid;
-  gap: 16px;
+  gap: 32px;
 }
 
 .mesh-radio-location-obstacle {

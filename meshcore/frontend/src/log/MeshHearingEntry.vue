@@ -8,22 +8,17 @@
       SNR {{ readingLabel(hearing.snr, 'dB') }} · RSSI {{ readingLabel(hearing.rssi, 'dBm') }} ·
       {{ hopsLabel(hearing) }}
     </p>
-    <p class="mesh-hearing-path"><MeshRoutePath :route="hearing.route" /></p>
-    <ul v-if="uncertainStops.length > 0" class="mesh-hearing-uncertain">
-      <li v-for="(stop, index) in uncertainStops" :key="index">
-        <span aria-hidden="true">⚠ </span>{{ stop.namedAs }}: {{ candidatesLabel(stop) }}
-      </li>
-    </ul>
+    <MeshRouteSteps class="mesh-hearing-steps" :route="hearing.route" />
   </li>
 </template>
 
 <script setup lang="ts">
-/** One observer's hearing of a packet: how well, how long after the first, and by which path. */
+/** One observer's hearing of a packet: how well, how long after the first, and each step it took. */
 import { computed } from 'vue'
-import type { MeshHearing, MeshRouteStop } from '../api/meshTypes'
-import MeshRoutePath from './MeshRoutePath.vue'
+import type { MeshHearing } from '../api/meshTypes'
+import MeshRouteSteps from './MeshRouteSteps.vue'
 import MeshRouteStopName from './MeshRouteStopName.vue'
-import { durationLabel, hopsLabel, nodeLabel, readingLabel } from './packetText'
+import { durationLabel, hopsLabel, readingLabel } from './packetText'
 
 const props = defineProps<{
   hearing: MeshHearing
@@ -35,14 +30,6 @@ const delayLabel = computed(() => {
   const delayMs = props.hearing.receivedAt - props.firstHeardAt
   return delayMs > 0 ? `+${durationLabel(delayMs)}` : 'First'
 })
-const uncertainStops = computed(() =>
-  props.hearing.route.stops.filter((stop) => stop.ambiguous || stop.publicKey === null),
-)
-
-function candidatesLabel({ candidates }: MeshRouteStop): string {
-  if (candidates.length === 0) return 'no known node fits'
-  return `may be ${candidates.map(nodeLabel).join(', ')}, or a node not heard yet`
-}
 </script>
 
 <style scoped>
@@ -65,8 +52,7 @@ function candidatesLabel({ candidates }: MeshRouteStop): string {
 }
 
 .mesh-hearing-delay,
-.mesh-hearing-reading,
-.mesh-hearing-uncertain {
+.mesh-hearing-reading {
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 
@@ -84,10 +70,7 @@ function candidatesLabel({ candidates }: MeshRouteStop): string {
   letter-spacing: 0.08em;
 }
 
-.mesh-hearing-uncertain {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-wrap: anywhere;
+.mesh-hearing-steps {
+  margin-top: 12px;
 }
 </style>
