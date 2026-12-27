@@ -19,7 +19,10 @@
         @style-loaded="onStyleLoaded"
       />
       <!-- With no source set the no-source card says so instead. -->
-      <CommsMeshPanel v-if="meshShown && meshStatus?.configured !== false" :status="meshStatus" />
+      <CommsMeshWorkspace
+        v-if="meshShown && meshStatus?.configured !== false"
+        :status="meshStatus"
+      />
       <CommsSideMenu
         :zoom-in="zoomIn"
         :zoom-out="zoomOut"
@@ -34,8 +37,8 @@
       <!-- msb-pane-search lives in MapSidebar, a sibling of <RouterView> in
            App.vue — see useSidebarPaneTarget for why this waits rather than
            teleporting unconditionally. -->
-      <Teleport v-if="searchPaneReady" :to="sidebarPaneSelector('search')">
-        <CommsFilter :mesh-status="meshStatus" />
+      <Teleport v-if="searchPaneReady && !meshShown" :to="sidebarPaneSelector('search')">
+        <CommsFilter />
       </Teleport>
     </MapTilesGate>
   </div>
@@ -79,7 +82,7 @@ import { useSentinelLocationMarks } from './composables/useSentinelLocationMarks
 import { commsMapCoveredEdges, isSidebarOverMap } from './composables/commsMapCover'
 import MapLibreMap from '@sentinel/map-kit/MapLibreMap.vue'
 import CommsSideMenu from './CommsSideMenu.vue'
-import CommsMeshPanel from './CommsMeshPanel.vue'
+import CommsMeshWorkspace from './CommsMeshWorkspace.vue'
 import CommsFilter from './CommsFilter.vue'
 import { sidebarPaneSelector } from '@sentinel/shell-api/constants/sidebarPanes'
 import { useSidebarPaneTarget } from '@sentinel/shell-api/composables/useSidebarPaneTarget'
@@ -138,7 +141,7 @@ const meshMapLayers = useMeshMapLayers({
   labelFonts: { latin: 'Barlow Condensed Medium', other: 'Noto Sans Regular' },
   coveredEdges: commsMapCoveredEdges,
 })
-// On a phone the sidebar MESH is chosen in covers the panel it brings up.
+// On a phone the rail MESH is chosen from is over the map it brings up.
 watch(meshShown, (isShown) => {
   if (isShown && isSidebarOverMap()) {
     document.dispatchEvent(new CustomEvent('sentinel:hide-sidebar'))

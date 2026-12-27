@@ -24,7 +24,7 @@ export const MESH_LOG_LIMIT = 500
 export type MeshNodeFilter = 'node' | 'sender' | 'via' | 'receiver'
 
 /** The panel's tabs. */
-export type MeshPanelTab = 'traffic' | 'channels' | 'direct' | 'nodes'
+export type MeshPanelTab = 'traffic' | 'nodes'
 
 const ANY_NODES: Record<MeshNodeFilter, string | null> = {
   node: null,

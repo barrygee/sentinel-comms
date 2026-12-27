@@ -119,13 +119,13 @@ describe('MeshNodesLayer', () => {
   it('puts each name on a label with its dot over the node, faded with it', () => {
     const { map } = drawnLayer()
     const label = map.layers.get(MESH_LAYER.nodeNames)!
-    // The dot's square is 20 px, so its middle is 10 px before the name, laid out at 26 px.
+    // The dot's square is 26 px, so its middle is 13 px before the name, laid out at 28 px.
     expect(label.layout).toMatchObject({
       'icon-image': ['case', ['get', 'isOwn'], OWN_LABEL_IMAGE_ID, LABEL_IMAGE_ID],
       'icon-text-fit': 'both',
       'text-anchor': 'left',
-      'text-size': 26,
-      'text-offset': [10 / 26, -0.5 / 26],
+      'text-size': 28,
+      'text-offset': [13 / 28, -0.5 / 28],
     })
     expect(label.paint).toMatchObject({
       'text-opacity': ['get', 'opacity'],
@@ -165,7 +165,7 @@ describe('MeshNodesLayer', () => {
 
     it('is the name alone to begin with', () => {
       const { map } = drawnLayer()
-      expect(partsOf(map, textOf(map))).toEqual([[['get', 'name'], 13]])
+      expect(partsOf(map, textOf(map))).toEqual([[['get', 'name'], 14]])
     })
 
     it('is nothing further out than zoom 9, but for the node pointed at', () => {
@@ -178,15 +178,15 @@ describe('MeshNodesLayer', () => {
     it('adds each field wanted after the name, small, behind its caption', () => {
       const { map } = drawnLayer({ role: true, heard: true, key: true, position: true })
       expect(partsOf(map, textOf(map))).toEqual([
-        [['get', 'name'], 13],
+        [['get', 'name'], 14],
         ['   ROLE ', 10],
-        [['get', 'role'], 11],
+        [['get', 'role'], 12],
         ['   HEARD ', 10],
-        [['get', 'heard'], 11],
+        [['get', 'heard'], 12],
         ['   KEY ', 10],
-        [['get', 'key'], 11],
+        [['get', 'key'], 12],
         ['   POS ', 10],
-        [['get', 'position'], 11],
+        [['get', 'position'], 12],
       ])
     })
 
@@ -194,7 +194,7 @@ describe('MeshNodesLayer', () => {
       const { map } = drawnLayer({ name: false, key: true })
       expect(partsOf(map, textOf(map))).toEqual([
         ['KEY ', 10],
-        [['get', 'key'], 11],
+        [['get', 'key'], 12],
       ])
     })
 
@@ -216,7 +216,7 @@ describe('MeshNodesLayer', () => {
       // 8 px in, where a dot's middle would be 10 px.
       expect(label.layout).toMatchObject({
         'icon-image': BARE_LABEL_IMAGE_ID,
-        'text-offset': [-2 / 26, -0.5 / 26],
+        'text-offset': [-1 / 28, -0.5 / 28],
       })
       expect(label.paint).toMatchObject({ 'icon-opacity': 1, 'text-opacity': ['get', 'opacity'] })
       pointAt(map, 'a')
@@ -300,9 +300,9 @@ describe('MeshNodesLayer', () => {
     // MapLibre sets text anchored by its bottom half a line (7.8 px) and 7/24 of a text size (26 px)
     // above the place given, less its 2 px margin; below is the same the other way up.
     const rowPx = (offset: [number, number]) =>
-      Math.abs(offset[1] - usual[1]) * 26 + 7.8 + 2 - 26 * (7 / 24)
-    expect(rowPx(above)).toBeCloseTo(20 + 4)
-    expect(rowPx(below)).toBeCloseTo(20 + 4)
+      Math.abs(offset[1] - usual[1]) * 28 + 8.4 + 2 - 28 * (7 / 24)
+    expect(rowPx(above)).toBeCloseTo(26 + 4)
+    expect(rowPx(below)).toBeCloseTo(26 + 4)
     expect(above[1]).toBeLessThan(usual[1])
     expect(below[1]).toBeGreaterThan(usual[1])
   })

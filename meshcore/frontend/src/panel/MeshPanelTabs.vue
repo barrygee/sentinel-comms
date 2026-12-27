@@ -1,7 +1,7 @@
 <template>
-  <div class="mesh-panel-tabs" role="tablist" aria-label="Mesh">
+  <div ref="tabList" class="mesh-panel-tabs" role="tablist" :aria-label="label">
     <button
-      v-for="({ tab, label, count, unread }, index) in tabs"
+      v-for="({ tab, label: tabLabel, count, unread }, index) in tabs"
       :id="tabId(tab)"
       :key="tab"
       type="button"
@@ -13,43 +13,50 @@
       @click="emit('select', tab)"
       @keydown="onTabKeydown($event, index)"
     >
-      {{ label }}
+      {{ tabLabel }}
       <span v-if="count" class="mesh-panel-tab-count">{{ count }}</span>
-      <span v-if="unread" class="mesh-panel-tab-unread"
-        >{{ unread }}<MeshHiddenText> unread</MeshHiddenText></span
-      >
+      <MeshUnreadCount v-if="unread" :count="unread" />
     </button>
   </div>
 </template>
 
-<script setup lang="ts">
-/** The panel's tabs, each with how much is in it or how much of that is unread. */
-import { useTabListKeyboard } from '@sentinel/ui/composables/useTabListKeyboard'
-import MeshHiddenText from '../log/MeshHiddenText.vue'
-import type { MeshPanelTab } from '../stores/meshLogStore'
-
+<script lang="ts">
 /** One tab. */
-export interface MeshPanelTabEntry {
-  tab: MeshPanelTab
+export interface MeshPanelTabEntry<Tab extends string> {
+  tab: Tab
   label: string
   /** How many things it lists. */
   count?: string
   /** How many messages in it are yet to be read. */
   unread?: number
 }
+</script>
+
+<script setup lang="ts" generic="Tab extends string">
+/** A row of tabs, each with how much is in it or how much of that is unread. */
+import { ref } from 'vue'
+import { useTabListKeyboard } from '@sentinel/ui/composables/useTabListKeyboard'
+import MeshUnreadCount from '../messages/MeshUnreadCount.vue'
 
 const props = defineProps<{
-  tabs: readonly MeshPanelTabEntry[]
-  selected: MeshPanelTab
+  tabs: readonly MeshPanelTabEntry<Tab>[]
+  selected: Tab
+  /** What the tabs are of, for screen readers. */
+  label: string
   /** Whether the selected tab's contents are on show. */
   isOpen: boolean
   /** The id of the element that holds the selected tab's contents. */
   panelId: string
 }>()
-const emit = defineEmits<{ select: [tab: MeshPanelTab] }>()
+const emit = defineEmits<{ select: [tab: Tab] }>()
 
 /** The id of a tab's button, which names its contents. */
-const tabId = (tab: MeshPanelTab): string => `${props.panelId}-${tab}`
+const tabId = (tab: Tab): string => `${props.panelId}-${tab}`
+
+const tabList = ref<HTMLElement | null>(null)
+defineExpose({
+  focus: (): void => tabList.value?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(),
+})
 
 const { onTabKeydown } = useTabListKeyboard({
   tabCount: () => props.tabs.length,
@@ -60,8 +67,7 @@ const { onTabKeydown } = useTabListKeyboard({
 <style scoped>
 .mesh-panel-tabs {
   display: flex;
-  /* All of the line but the fold button, so that the search goes to the next one. */
-  flex: 1 1 calc(100% - 44px);
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -104,21 +110,6 @@ const { onTabKeydown } = useTabListKeyboard({
   display: none;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
-}
-
-.mesh-panel-tab-unread {
-  position: relative;
-  min-width: 18px;
-  padding: 1px 5px;
-  background: var(--mesh-focus-bg, #ffffff);
-  color: var(--mesh-focus-ink, #000000);
-  letter-spacing: 0;
-  text-align: center;
-}
-
-.mesh-panel-tab:focus-visible .mesh-panel-tab-unread {
-  background: var(--mesh-focus-ink, #000000);
-  color: var(--mesh-focus-bg, #ffffff);
 }
 
 @container mesh-panel (min-width: 760px) {

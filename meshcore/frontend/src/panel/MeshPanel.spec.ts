@@ -10,6 +10,7 @@ import { useMeshStore } from '../stores/meshStore'
 import { deferred } from '../testing/deferred'
 import { fakeElementSize } from '../testing/elementSize'
 import {
+  ALICE_KEY,
   meshMessage,
   meshNode,
   meshPacket,
@@ -74,19 +75,12 @@ async function mountPanel({
   const api = {
     listPackets,
     getPacket: async (hash: string) => meshPacketDetail(hash),
-    listMessages: vi.fn<MeshApi['listMessages']>(async () => [meshMessage(1)]),
-    getSending: async () => meshSending(),
-    sendMessage: vi.fn<MeshApi['sendMessage']>(async () => meshMessage(2)),
-    signInToSend: vi.fn<MeshApi['signInToSend']>(),
-    setChannelScope: vi.fn<MeshApi['setChannelScope']>(),
-    addScope: vi.fn<MeshApi['addScope']>(),
   }
   panel = mount(MeshPanel, {
     props: { api, status: meshStatus, ground: 'dark', height },
     attachTo: document.body,
   })
   await flushPromises()
-  return api
 }
 
 const button = (name: string) =>
@@ -228,13 +222,11 @@ describe('the traffic', () => {
 })
 
 describe('the tabs', () => {
-  it('come in the order traffic, channels, direct, nodes, and say how much is in them', async () => {
+  it('come in the order traffic, nodes, and say how much is in them', async () => {
     useMeshStore().setNodes([meshNode('ab'), meshNode('cd')])
     await mountPanel({ hashes: ['aa'] })
     expect(panel.findAll('[role="tab"]').map((found) => found.text())).toEqual([
       'Traffic 1',
-      'Channels',
-      'Direct',
       'Nodes 2',
     ])
   })
@@ -242,8 +234,6 @@ describe('the tabs', () => {
   it('show one thing at a time, which the tab names', async () => {
     await mountPanel()
     for (const [name, contents] of [
-      ['Channels', '.mesh-conversations'],
-      ['Direct', '.mesh-conversations'],
       ['Nodes', '.mesh-node-list'],
       ['Traffic', '.mesh-packet-list'],
     ] as const) {
@@ -261,21 +251,10 @@ describe('the tabs', () => {
     await mountPanel()
     tab('Traffic').element.focus()
     await tab('Traffic').trigger('keydown', { key: 'ArrowRight' })
-    expect(document.activeElement).toBe(tab('Channels').element)
-    expect(useMeshLogStore().panelTab).toBe('channels')
+    expect(document.activeElement).toBe(tab('Nodes').element)
+    expect(useMeshLogStore().panelTab).toBe('nodes')
     const inTabOrder = panel.findAll('[role="tab"][tabindex="0"]')
-    expect(inTabOrder.map((found) => found.text())).toEqual(['Channels'])
-  })
-
-  it('count the messages nobody has read, until they are', async () => {
-    await mountPanel()
-    const store = useMeshMessagesStore()
-    store.messages = [meshMessage(3), meshMessage(2), meshMessage(1)]
-    await flushPromises()
-    expect(tab('Channels').text()).toBe('Channels 2 unread')
-    expect(tab('Direct').text()).toBe('Direct')
-    await openTab('Channels')
-    expect(tab('Channels').text()).toBe('Channels')
+    expect(inTabOrder.map((found) => found.text())).toEqual(['Nodes 0'])
   })
 
   it('go to the traffic when one node’s is wanted', async () => {
@@ -286,17 +265,6 @@ describe('the tabs', () => {
     await button('Passed on').trigger('click')
     expect(tab('Traffic').attributes('aria-selected')).toBe('true')
     expect(useMeshLogStore().nodeFilters.via).toBe('ab')
-  })
-
-  it('read the messages again once one is sent', async () => {
-    const api = await mountPanel()
-    await openTab('Channels')
-    const readsBefore = api.listMessages.mock.calls.length
-    await panel.get('textarea').setValue('hello')
-    await panel.get('form').trigger('submit')
-    await flushPromises()
-    expect(api.sendMessage).toHaveBeenCalledOnce()
-    expect(api.listMessages.mock.calls.length).toBe(readsBefore + 1)
   })
 })
 
@@ -313,24 +281,42 @@ describe('the search', () => {
     expect(search().element.value).toBe('')
     await search().setValue('hill')
     expect(panel.findAll('.mesh-node-list li')).toHaveLength(1)
-    await openTab('Channels')
-    expect(search().attributes('aria-label')).toBe('Search channels')
-    await openTab('Direct')
-    expect(search().attributes('aria-label')).toBe('Search contacts')
     await openTab('Traffic')
     expect(search().element.value).toBe('zebra')
   })
+})
 
-  it('gives way to a conversation that has taken its list’s place', async () => {
-    await mountPanel({ width: NARROW })
-    await openTab('Channels')
-    expect(search().exists()).toBe(true)
-    await panel.get('.mesh-conversation-row').trigger('click')
-    expect(panel.find('input[type="search"]').exists()).toBe(false)
-    layout.resize({ width: WIDE })
+describe('the chat’s button', () => {
+  it.each([
+    ['a wide screen', WIDE],
+    ['a phone', NARROW],
+  ])('opens and closes the chat on %s, folded or not', async (_label, width) => {
+    await mountPanel({ width })
+    const messages = useMeshMessagesStore()
+    expect(button('Chat').attributes('aria-expanded')).toBe('false')
+    await button('Chat').trigger('click')
+    expect(messages.isChatOpen).toBe(true)
+    expect(button('Chat').attributes('aria-expanded')).toBe('true')
+    await button('Fold panel').trigger('click')
+    await button('Chat').trigger('click')
+    expect(messages.isChatOpen).toBe(false)
+  })
+
+  it('counts the unread messages of both kinds, when there are any', async () => {
+    await mountPanel()
+    const messages = useMeshMessagesStore()
+    messages.receive([], meshSending())
+    messages.messages = [
+      meshMessage(3, { channelName: null, peerPublicKey: ALICE_KEY }),
+      meshMessage(2),
+      meshMessage(1),
+    ]
     await flushPromises()
-    expect(search().exists()).toBe(true)
-    expect(panel.find('.mesh-conversation-row').exists()).toBe(true)
+    const chat = panel.get('.mesh-chat-button')
+    expect(chat.text()).toBe('Chat 3 unread')
+    messages.messages = []
+    await flushPromises()
+    expect(chat.text()).toBe('Chat')
   })
 })
 
@@ -406,8 +392,6 @@ it('has no accessibility violations in any tab', async () => {
   await packetRows()[0]!.get('button').trigger('click')
   await flushPromises()
   expect(await axe(panel.element)).toHaveNoViolations()
-  for (const name of ['Channels', 'Direct', 'Nodes']) {
-    await openTab(name)
-    expect(await axe(panel.element)).toHaveNoViolations()
-  }
+  await openTab('Nodes')
+  expect(await axe(panel.element)).toHaveNoViolations()
 })

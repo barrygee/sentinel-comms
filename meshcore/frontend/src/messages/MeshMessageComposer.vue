@@ -145,9 +145,9 @@ function showFailure(error: unknown): void {
 .mesh-composer .mesh-composer-text :deep(textarea) {
   min-height: 40px;
   max-height: 96px;
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: normal;
-  line-height: 1.45;
+  line-height: 1.5;
   field-sizing: content;
 }
 

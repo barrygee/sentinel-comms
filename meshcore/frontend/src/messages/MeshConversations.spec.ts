@@ -7,7 +7,7 @@ import { MeshApiError, type MeshApi } from '../api/meshApi'
 import type { MeshMessage, MeshSending } from '../api/meshTypes'
 import { useMeshMessages } from '../composables/useMeshMessages'
 import { useMeshMessagesStore, type MeshConversationKind } from '../stores/meshMessagesStore'
-import { logTime } from '../log/packetText'
+import { dateAndTime, hoursAndMinutes, logTime } from '../log/packetText'
 import { deferred } from '../testing/deferred'
 import { fakeElementSize } from '../testing/elementSize'
 import { ALICE_KEY, HEARD_AT, meshMessage, meshSending } from '../testing/meshFixtures'
@@ -47,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   wrapper.unmount()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 /** The panel's part in it: reading the messages, again whenever they are out of date. */
@@ -245,10 +246,118 @@ describe('a conversation', () => {
     ]
     await show()
     await press('#test')
-    const entries = wrapper.findAll('[role="log"] li').map((entry) => entry.text())
-    expect(entries[0]).toMatch(/^Bob.*message 1$/)
-    expect(entries[1]).toMatch(/^Unknown sender.*message 2$/)
-    expect(entries[2]).toMatch(/^You.*helloSent$/)
+    const entries = wrapper.findAll('.mesh-message').map((entry) => entry.text())
+    const time = hoursAndMinutes(HEARD_AT)
+    expect(entries).toEqual([
+      `Bobmessage 1${time}`,
+      `Unknown sendermessage 2${time}`,
+      `Youhello${time} · Sent`,
+    ])
+    const when = wrapper.get('.mesh-message time').attributes()
+    expect(when.datetime).toBe(new Date(HEARD_AT + 1).toISOString())
+    expect(when.title).toBe(dateAndTime(HEARD_AT + 1))
+  })
+
+  it('makes a mention stand out, and groups what one person writes in a row', async () => {
+    messages = [
+      meshMessage(3, { direction: 'out', senderName: 'Base' }),
+      meshMessage(2),
+      meshMessage(1, { text: 'hello @[Alice] there' }),
+    ]
+    await show()
+    await press('#test')
+    expect(wrapper.get('.mesh-message-text').text()).toBe('hello @Alice there')
+    expect(wrapper.findAll('.mesh-message-mention').map((part) => part.text())).toEqual(['@Alice'])
+    const entries = wrapper.findAll('.mesh-message').map((entry) => entry.classes())
+    expect(entries.map((classes) => classes.includes('mesh-message--continued'))).toEqual([
+      false,
+      true,
+      false,
+    ])
+    expect(entries.map((classes) => classes.includes('mesh-message--own'))).toEqual([
+      false,
+      false,
+      true,
+    ])
+  })
+
+  describe('marks where what is new begins', () => {
+    const dividers = () => wrapper.findAll('.mesh-message-divider').map((line) => line.text())
+    const newLine = () => wrapper.find('.mesh-message-divider--new')
+
+    /** Three messages, of which the last two came since the list was first read. */
+    async function openWithTwoNew(): Promise<void> {
+      await show()
+      messages = [meshMessage(3), meshMessage(2), meshMessage(1)]
+      useMeshMessagesStore().messages = messages
+      await nextTick()
+      await press('#test')
+    }
+
+    it('before the first unread message, for as long as the conversation is open', async () => {
+      await openWithTwoNew()
+      expect(newLine().text()).toBe('New')
+      expect(newLine().element.nextElementSibling!.textContent).toContain('message 2')
+      expect(useMeshMessagesStore().unreadCounts.channels).toBe(0)
+      useMeshMessagesStore().messages = [meshMessage(4), ...messages]
+      await nextTick()
+      expect(newLine().element.nextElementSibling!.textContent).toContain('message 2')
+      await press('All channels')
+      await press('#test')
+      expect(newLine().exists()).toBe(false)
+      expect(dividers()).toHaveLength(1)
+    })
+
+    it('again for what came while the page was hidden', async () => {
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+      await show()
+      await press('#test')
+      expect(newLine().exists()).toBe(false)
+      hidden.mockReturnValue(true)
+      document.dispatchEvent(new Event('visibilitychange'))
+      useMeshMessagesStore().messages = [meshMessage(2), meshMessage(1)]
+      await nextTick()
+      expect(newLine().exists()).toBe(false)
+      hidden.mockReturnValue(false)
+      document.dispatchEvent(new Event('visibilitychange'))
+      await nextTick()
+      expect(newLine().element.nextElementSibling!.textContent).toContain('message 2')
+    })
+
+    it.each([
+      ['starts from it when more is new than fits', -300, 200, true],
+      ['stays at the end when it all fits', 50, 500, false],
+    ])('and %s', async (_label, dividerTop, expected, hasLatestButton) => {
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(500)
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const isNew = this.classList.contains('mesh-message-divider--new')
+        return { top: isNew ? dividerTop : 0 } as DOMRect
+      })
+      await openWithTwoNew()
+      expect(wrapper.get('[role="log"]').element.scrollTop).toBe(expected)
+      expect(wrapper.find('.mesh-latest-button').exists()).toBe(hasLatestButton)
+    })
+  })
+
+  it('offers someone reading further up the way back down, with the keyboard', async () => {
+    await show()
+    await press('#test')
+    const log = wrapper.get<HTMLElement>('[role="log"]')
+    Object.defineProperties(log.element, {
+      scrollHeight: { value: 500 },
+      clientHeight: { value: 100 },
+    })
+    const latest = () => wrapper.find('.mesh-latest-button')
+    expect(latest().exists()).toBe(false)
+    log.element.scrollTop = 100
+    await log.trigger('scroll')
+    expect(latest().text()).toBe('Jump to latest')
+    await latest().trigger('click')
+    expect(log.element.scrollTop).toBe(500)
+    expect(latest().exists()).toBe(false)
+    expect(document.activeElement).toBe(log.element)
   })
 
   it.each([
@@ -469,7 +578,7 @@ describe('writing', () => {
     ]
     answer.resolve(messages[0]!)
     await flushPromises()
-    expect(wrapper.get('[role="log"]').text()).toMatch(/helloDelivered$/)
+    expect(wrapper.get('[role="log"]').text()).toMatch(/hello\d\d:\d\d · Delivered$/)
     expect(field('Message').element.value).toBe('')
   })
 

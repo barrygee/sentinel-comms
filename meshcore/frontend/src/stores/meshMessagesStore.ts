@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { MeshMessage, MeshSending } from '../api/meshTypes'
 import { meshConversations, type MeshConversation } from '../messages/conversations'
-import { loadReadMarkers, saveReadMarkers, unreadCount } from '../messages/readMarkers'
+import { loadReadMarkers, saveReadMarkers, unreadMessages } from '../messages/readMarkers'
 import { useMeshStore } from './meshStore'
 
 /** The two kinds of conversation, each with a tab of its own. */
@@ -10,7 +10,7 @@ export type MeshConversationKind = 'channels' | 'direct'
 
 /**
  * The messages, whom the radio can write to, what is being written, and what is yet to be read.
- * Kept here because the panel comes and goes.
+ * Kept here because the chat comes and goes.
  */
 export const useMeshMessagesStore = defineStore('mesh-messages', () => {
   const mesh = useMeshStore()
@@ -18,6 +18,9 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
   const messages = ref<MeshMessage[]>([])
   const sending = ref<MeshSending | null>(null)
   const readState = ref<'reading' | 'read' | 'failed'>('reading')
+  const isChatOpen = ref(false)
+  /** The chat's tab on show. */
+  const chatKind = ref<MeshConversationKind>('channels')
   /** The conversation that is open in each tab. */
   const openKeys = ref<Record<MeshConversationKind, string | null>>({
     channels: null,
@@ -40,7 +43,11 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
   }))
 
   function unreadIn(conversation: MeshConversation): number {
-    return unreadCount(conversation, readMarkers.value)
+    return unreadMessages(conversation, readMarkers.value).length
+  }
+  /** The first message in it that is yet to be read, or null when all of it was. */
+  function firstUnreadIn(conversation: MeshConversation): MeshMessage | null {
+    return unreadMessages(conversation, readMarkers.value)[0] ?? null
   }
   /** The messages not read yet, by tab. */
   const unreadCounts = computed<Record<MeshConversationKind, number>>(() => {
@@ -48,6 +55,7 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
       conversationsByKind.value[kind].reduce((sum, item) => sum + unreadIn(item), 0)
     return { channels: total('channels'), direct: total('direct') }
   })
+  const totalUnread = computed(() => unreadCounts.value.channels + unreadCounts.value.direct)
 
   /** Take in what a read found. */
   function receive(readMessages: MeshMessage[], readSending: MeshSending): void {
@@ -78,12 +86,16 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
     messages,
     sending,
     readState,
+    isChatOpen,
+    chatKind,
     openKeys,
     drafts,
     conversations,
     conversationsByKind,
     unreadCounts,
+    totalUnread,
     unreadIn,
+    firstUnreadIn,
     receive,
     markRead,
     setSignedIn,

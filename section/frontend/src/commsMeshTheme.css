@@ -27,10 +27,3 @@
   ) {
   color: var(--ink);
 }
-
-/* The sidebar's close button, over the pane's top right corner at this width. */
-@media (max-width: 768px) {
-  .comms-mesh-theme {
-    --mesh-header-inset: 52px;
-  }
-}

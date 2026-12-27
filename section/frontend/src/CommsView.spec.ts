@@ -337,7 +337,7 @@ import { useThemeStore } from '@sentinel/shell-api/stores/theme'
 import { MESH_LAYER_IDS } from '@sentinel/meshcore/map/meshLayerIds'
 import { useOfflineMapsStore } from '@sentinel/shell-api/stores/offlineMaps'
 import { useMeshStore } from '@sentinel/meshcore/stores/meshStore'
-import CommsMeshPanel from './CommsMeshPanel.vue'
+import CommsMeshWorkspace from './CommsMeshWorkspace.vue'
 import { commsMapCoveredEdges } from './composables/commsMapCover'
 import { useCommsStore } from './stores/comms'
 import { useRepeatersStore } from './stores/repeaters'
@@ -406,7 +406,7 @@ function mountView() {
         MapLibreMap: MapLibreMapStub,
         CommsSideMenu: CommsSideMenuStub,
         CommsFilter: CommsFilterStub,
-        CommsMeshPanel: true,
+        CommsMeshWorkspace: true,
       },
     },
   })
@@ -1378,8 +1378,24 @@ describe('CommsView — MESH', () => {
     })
   })
 
-  describe('the panel under the map', () => {
-    const panel = (wrapper: ReturnType<typeof mountView>) => wrapper.findComponent(CommsMeshPanel)
+  it('leaves the sidebar’s pane empty, having everything over the map', async () => {
+    teleportTarget()
+    mountView()
+    const list = () => document.querySelector('#msb-pane-search .comms-filter-stub')
+    useCommsStore().selectLayer('repeaters')
+    await flushPromises()
+    expect(list()).not.toBeNull()
+    useCommsStore().selectLayer('mesh')
+    await flushPromises()
+    expect(list()).toBeNull()
+    useCommsStore().selectLayer('aprs')
+    await flushPromises()
+    expect(list()).not.toBeNull()
+  })
+
+  describe('what goes over the map', () => {
+    const panel = (wrapper: ReturnType<typeof mountView>) =>
+      wrapper.findComponent(CommsMeshWorkspace)
 
     it('is there while MESH is on show, except with no source, when a card says so', async () => {
       const wrapper = mountView()

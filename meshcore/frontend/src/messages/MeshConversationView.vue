@@ -24,24 +24,30 @@
       />
     </header>
     <!-- A log: a screen reader reads out what is added at its end. -->
-    <div
-      ref="messagesRef"
-      class="mesh-conversation-messages"
-      role="log"
-      tabindex="0"
-      :aria-label="`Messages, ${conversation.label}`"
-      @scroll="noteWhereReading"
-    >
-      <p v-if="conversation.messages.length === 0" class="mesh-conversation-empty">
-        No messages yet.
-      </p>
-      <ol v-else class="mesh-conversation-entries">
-        <MeshMessageEntry
-          v-for="message in conversation.messages"
-          :key="message.id"
-          :message="message"
-        />
-      </ol>
+    <div class="mesh-conversation-reading">
+      <div
+        ref="messagesRef"
+        class="mesh-conversation-messages"
+        role="log"
+        tabindex="0"
+        :aria-label="`Messages, ${conversation.label}`"
+        @scroll="noteWhereReading"
+      >
+        <p v-if="conversation.messages.length === 0" class="mesh-conversation-empty">
+          No messages yet.
+        </p>
+        <ol v-else class="mesh-conversation-entries">
+          <template
+            v-for="{ message, newDay, isFirstNew, isContinued } in placedMessages"
+            :key="message.id"
+          >
+            <MeshMessageDivider v-if="newDay" :label="newDay" />
+            <MeshMessageDivider v-if="isFirstNew" label="New" is-new />
+            <MeshMessageEntry :message="message" :is-continued="isContinued" />
+          </template>
+        </ol>
+      </div>
+      <MeshLatestButton v-if="!isAtEnd" class="mesh-conversation-latest" @click="goToLatest" />
     </div>
     <div class="mesh-conversation-composer">
       <MeshMessageComposer :api="api" :conversation="conversation" @changed="emit('changed')" />
@@ -57,9 +63,13 @@ import ChevronIcon from '@sentinel/ui/icons/ChevronIcon.vue'
 import type { MeshApi } from '../api/meshApi'
 import { useElementSize } from '../composables/useElementSize'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
+import { useMeshStore } from '../stores/meshStore'
 import type { MeshConversation } from './conversations'
 import MeshChannelScope from './MeshChannelScope.vue'
+import { placeMessages } from './messageRuns'
+import MeshLatestButton from './MeshLatestButton.vue'
 import MeshMessageComposer from './MeshMessageComposer.vue'
+import MeshMessageDivider from './MeshMessageDivider.vue'
 import MeshMessageEntry from './MeshMessageEntry.vue'
 
 const props = defineProps<{
@@ -74,7 +84,13 @@ const emit = defineEmits<{
   changed: []
 }>()
 
+const mesh = useMeshStore()
 const store = useMeshMessagesStore()
+/** The first message the operator hadn't seen when they came to the conversation. */
+const firstNewId = ref<number | null>(null)
+const placedMessages = computed(() =>
+  placeMessages(props.conversation.messages, mesh.now, firstNewId.value),
+)
 const nameId = useId()
 const heading = ref<HTMLElement | null>(null)
 defineExpose({ focus: (): void => heading.value?.focus() })
@@ -83,8 +99,15 @@ defineExpose({ focus: (): void => heading.value?.focus() })
 function markRead(): void {
   if (!document.hidden) store.markRead(props.conversation)
 }
-watch(() => props.conversation.messages.at(-1)?.id, markRead, { immediate: true })
-useDocumentEvent('visibilitychange', markRead)
+/** Mark where the unread messages start, before they count as read. */
+function comeToConversation(): void {
+  if (document.hidden) return
+  firstNewId.value = store.firstUnreadIn(props.conversation)?.id ?? firstNewId.value
+  markRead()
+}
+comeToConversation()
+watch(() => props.conversation.messages.at(-1)?.id, markRead)
+useDocumentEvent('visibilitychange', comeToConversation)
 
 /** The radio's channel this is, when this browser may change it. */
 const channel = computed(() => {
@@ -97,19 +120,36 @@ const channel = computed(() => {
 const messagesRef = ref<HTMLElement | null>(null)
 
 /** Whether the newest message is on screen. Someone reading further up is left where they are. */
-let isAtEnd = true
+const isAtEnd = ref(true)
 
 function noteWhereReading(): void {
   const { scrollHeight, scrollTop, clientHeight } = messagesRef.value!
-  isAtEnd = scrollHeight - scrollTop - clientHeight < 60
+  isAtEnd.value = scrollHeight - scrollTop - clientHeight < 60
 }
 
 function showLatest(): void {
   const list = messagesRef.value
-  if (list && isAtEnd) list.scrollTop = list.scrollHeight
+  if (list && isAtEnd.value) list.scrollTop = list.scrollHeight
 }
 
-onMounted(showLatest)
+/** Down to the newest message, with the keyboard, as the button for it goes. */
+function goToLatest(): void {
+  isAtEnd.value = true
+  showLatest()
+  messagesRef.value!.focus()
+}
+
+onMounted(() => {
+  showLatest()
+  // With more that is new than fits, start from the first of it.
+  const list = messagesRef.value!
+  const newFrom = list.querySelector<HTMLElement>('.mesh-message-divider--new')
+  if (!newFrom) return
+  const above = list.getBoundingClientRect().top - newFrom.getBoundingClientRect().top
+  if (above <= 0) return
+  list.scrollTop -= above
+  noteWhereReading()
+})
 watch(() => props.conversation.messages.at(-1)?.id, showLatest, { flush: 'post' })
 // The panel was resized, or the box to write in took more room or less.
 watch(useElementSize(messagesRef).height, showLatest)
@@ -189,10 +229,25 @@ watch(useElementSize(messagesRef).height, showLatest)
   }
 }
 
+.mesh-conversation-reading {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.mesh-conversation-latest {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 .mesh-conversation-messages {
   flex: 1;
   min-height: 0;
-  padding: 4px var(--mesh-panel-gutter, 20px) 12px;
+  padding: 0 var(--mesh-panel-gutter, 20px) 14px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--mesh-muted-ink, rgb(255 255 255 / 70%)) transparent;
@@ -206,7 +261,6 @@ watch(useElementSize(messagesRef).height, showLatest)
 .mesh-conversation-entries {
   display: flex;
   flex-direction: column;
-  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;

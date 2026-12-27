@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { COMMS_MESH_PANEL_ID, commsMapCoveredEdges, isSidebarOverMap } from './commsMapCover'
+import {
+  MAP_FOOT_COVER,
+  MAP_SIDE_COVER,
+  commsMapCoveredEdges,
+  isSidebarBesideMap,
+  isSidebarOverMap,
+} from './commsMapCover'
 
 /**
  * What covers the COMMS map. What matters: what is shown on the map is framed
- * clear of the sidebar beside it and of the mesh's panel along its foot.
+ * clear of the sidebar beside it, the mesh's panel along its foot and the chat on its right.
  */
 
 function setWidth(width: 'phone' | 'desktop'): void {
@@ -16,7 +22,7 @@ describe('commsMapCover', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     document.body.removeAttribute('data-sidebar-open')
-    document.body.innerHTML = ''
+    document.documentElement.removeAttribute('style')
   })
 
   it('knows the sidebar is over the map on a phone, and beside it on a desktop', () => {
@@ -34,14 +40,13 @@ describe('commsMapCover', () => {
     setWidth(width)
     document.body.toggleAttribute('data-sidebar-open', isOpen)
     expect(commsMapCoveredEdges()).toEqual({ top: 60, right: 44, bottom: 60, left })
+    expect(isSidebarBesideMap()).toBe(left > 0)
   })
 
-  it('counts the mesh’s panel, at the height it has now', () => {
+  it('counts the mesh’s panel and chat, at the sizes they have now', () => {
     setWidth('desktop')
-    const panel = document.createElement('section')
-    panel.id = COMMS_MESH_PANEL_ID
-    Object.defineProperty(panel, 'offsetHeight', { value: 300 })
-    document.body.append(panel)
-    expect(commsMapCoveredEdges().bottom).toBe(360)
+    document.documentElement.style.setProperty(MAP_FOOT_COVER, '300px')
+    document.documentElement.style.setProperty(MAP_SIDE_COVER, '400px')
+    expect(commsMapCoveredEdges()).toEqual({ top: 60, right: 444, bottom: 360, left: 0 })
   })
 })

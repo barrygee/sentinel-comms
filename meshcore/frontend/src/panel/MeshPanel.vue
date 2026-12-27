@@ -7,7 +7,9 @@
   >
     <MeshPanelResizer
       v-if="log.isPanelOpen"
-      :height="shownHeight"
+      edge="top"
+      label="Panel height"
+      :size="shownHeight"
       :smallest="SMALLEST_HEIGHT_PX"
       :largest="largestHeight"
       @resize="height = $event"
@@ -16,15 +18,15 @@
       <MeshPanelTabs
         :tabs="tabs"
         :selected="log.panelTab"
+        label="Mesh"
         :is-open="log.isPanelOpen"
         :panel-id="contentsId"
         @select="log.showTab"
       />
       <!-- Beside the tabs when the search has a line of its own, so that focus moves as the eye does. -->
-      <MeshPanelFoldButton v-if="!isWide" :contents-id="contentsId" />
+      <MeshPanelEndButtons v-if="!isWide" ref="endButtons" :contents-id="contentsId" />
       <template v-if="log.isPanelOpen">
         <BaseSearchField
-          v-if="!isConversationAlone"
           v-model="searchTexts[log.panelTab]"
           class="mesh-panel-search"
           variant="panel"
@@ -43,7 +45,7 @@
         </MeshPanelButton>
       </template>
       <p v-else-if="isWide" class="mesh-panel-latest">{{ latestText }}</p>
-      <MeshPanelFoldButton v-if="isWide" :contents-id="contentsId" />
+      <MeshPanelEndButtons v-if="isWide" ref="endButtons" :contents-id="contentsId" />
     </div>
     <div
       v-if="log.isPanelOpen"
@@ -62,28 +64,15 @@
         @retry="readPackets"
         @older-wanted="readOlder"
       />
-      <MeshNodeList
-        v-else-if="log.panelTab === 'nodes'"
-        :search-text="searchTexts.nodes"
-        :ground="ground"
-      />
-      <MeshConversations
-        v-else
-        :key="log.panelTab"
-        :api="api"
-        :kind="log.panelTab"
-        :search-text="searchTexts[log.panelTab]"
-        :is-side-by-side="isWide"
-        @changed="readMessages"
-      />
+      <MeshNodeList v-else :search-text="searchTexts.nodes" :ground="ground" />
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 /**
- * The mesh's panel, along the bottom of the map: every packet heard, the
- * channels, the direct messages and the nodes, a tab each. It is the map's text
+ * The mesh's panel, along the bottom of the map: every packet heard and the
+ * nodes, a tab each, and the button for the chat. It is the map's text
  * equivalent, so whatever the map shows can be found here. It fills the width of
  * the host's element around it, and is at most three quarters of its height.
  */
@@ -93,18 +82,15 @@ import FilterFunnelIcon from '@sentinel/ui/icons/FilterFunnelIcon.vue'
 import type { MeshApi } from '../api/meshApi'
 import type { MeshStatus } from '../api/meshTypes'
 import { useElementSize } from '../composables/useElementSize'
-import { useMeshMessages } from '../composables/useMeshMessages'
 import { useMeshPacketLog } from '../composables/useMeshPacketLog'
 import MeshTraffic from '../log/MeshTraffic.vue'
 import { logTime, packetSummary } from '../log/packetText'
 import type { MeshGround } from '../map/meshPalette'
-import MeshConversations from '../messages/MeshConversations.vue'
 import MeshNodeList from '../nodes/MeshNodeList.vue'
 import { useMeshLogStore, type MeshPanelTab } from '../stores/meshLogStore'
-import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 import { useMeshStore } from '../stores/meshStore'
 import MeshPanelButton from './MeshPanelButton.vue'
-import MeshPanelFoldButton from './MeshPanelFoldButton.vue'
+import MeshPanelEndButtons from './MeshPanelEndButtons.vue'
 import MeshPanelResizer from './MeshPanelResizer.vue'
 import MeshPanelTabs, { type MeshPanelTabEntry } from './MeshPanelTabs.vue'
 
@@ -117,23 +103,11 @@ const LARGEST_SHARE = 0.75
 /** What the search looks through in each tab. */
 const SEARCHES: Record<MeshPanelTab, { label: string; placeholder: string }> = {
   traffic: { label: 'Search traffic', placeholder: 'NAME, CHANNEL OR MESSAGE' },
-  channels: { label: 'Search channels', placeholder: 'CHANNEL' },
-  direct: { label: 'Search contacts', placeholder: 'CONTACT' },
   nodes: { label: 'Search nodes', placeholder: 'NAME OR KEY' },
 }
 
 const props = defineProps<{
-  api: Pick<
-    MeshApi,
-    | 'listPackets'
-    | 'getPacket'
-    | 'listMessages'
-    | 'getSending'
-    | 'sendMessage'
-    | 'signInToSend'
-    | 'setChannelScope'
-    | 'addScope'
-  >
+  api: Pick<MeshApi, 'listPackets' | 'getPacket'>
   /** The sources' status, or null before the first read. */
   status: MeshStatus | null
   /** The basemap on screen, for the nodes' colours. */
@@ -144,14 +118,11 @@ const height = defineModel<number | null>('height', { required: true })
 
 const mesh = useMeshStore()
 const log = useMeshLogStore()
-const messages = useMeshMessagesStore()
 const contentsId = useId()
 const areFiltersShown = ref(false)
 /** Each tab keeps its own search. */
 const searchTexts = ref<Record<MeshPanelTab, string>>({
   traffic: '',
-  channels: '',
-  direct: '',
   nodes: '',
 })
 
@@ -159,22 +130,14 @@ const { read: readPackets, readOlder } = useMeshPacketLog(
   props.api,
   computed(() => props.status?.configured === true),
 )
-// Read whichever tab is on show: the others say how much is unread.
-const { read: readMessages } = useMeshMessages(
-  props.api,
-  computed(() => log.isPanelOpen && (log.panelTab === 'channels' || log.panelTab === 'direct')),
-)
+
+const endButtons = ref<InstanceType<typeof MeshPanelEndButtons> | null>(null)
+defineExpose({ focusChatButton: (): void => endButtons.value?.focusChatButton() })
 
 const panel = ref<HTMLElement | null>(null)
 const { width } = useElementSize(panel)
 const { height: roomHeight } = useElementSize(computed(() => panel.value?.parentElement))
 const isWide = computed(() => width.value >= WIDE_PX)
-/** Whether a conversation has taken its list's place, which leaves nothing to search. */
-const isConversationAlone = computed(() => {
-  const tab = log.panelTab
-  if (isWide.value || tab === 'traffic' || tab === 'nodes') return false
-  return messages.conversationsByKind[tab].some(({ key }) => key === messages.openKeys[tab])
-})
 const largestHeight = computed(() =>
   Math.max(SMALLEST_HEIGHT_PX, Math.round(roomHeight.value * LARGEST_SHARE)),
 )
@@ -192,15 +155,13 @@ const shownHeight = computed(() =>
   ),
 )
 
-const tabs = computed<MeshPanelTabEntry[]>(() => [
+const tabs = computed<MeshPanelTabEntry<MeshPanelTab>[]>(() => [
   {
     tab: 'traffic',
     label: 'Traffic',
     // More were kept than are listed.
     count: `${log.shownPackets.length.toLocaleString()}${log.olderFrom === null ? '' : '+'}`,
   },
-  { tab: 'channels', label: 'Channels', unread: messages.unreadCounts.channels },
-  { tab: 'direct', label: 'Direct', unread: messages.unreadCounts.direct },
   { tab: 'nodes', label: 'Nodes', count: mesh.nodeCount.toLocaleString() },
 ])
 const filterLabel = computed(() =>

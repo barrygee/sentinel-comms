@@ -1,11 +1,12 @@
 <template>
   <div
     class="mesh-panel-resizer"
+    :class="`mesh-panel-resizer--${edge}`"
     role="separator"
-    aria-orientation="horizontal"
-    aria-label="Panel height"
+    :aria-orientation="edge === 'top' ? 'horizontal' : 'vertical'"
+    :aria-label="label"
     tabindex="0"
-    :aria-valuenow="height"
+    :aria-valuenow="size"
     :aria-valuemin="smallest"
     :aria-valuemax="largest"
     @pointerdown="startDragging"
@@ -16,85 +17,120 @@
 </template>
 
 <script setup lang="ts">
-/** The panel's top edge: drag it, or use the arrow keys, Home and End, to make the panel taller or shorter. */
+/** A panel's edge over the map: drag it, or use the arrow keys, Home and End, to change the panel's size. */
 import { ref } from 'vue'
 
 const KEY_STEP_PX = 30
 
 const props = defineProps<{
-  /** The panel's height, and its least and greatest (px). */
-  height: number
+  /** The edge it is: the top one changes the panel's height, the left one its width. */
+  edge: 'top' | 'left'
+  /** What it changes, for screen readers. */
+  label: string
+  /** The panel's size, and its least and greatest (px). */
+  size: number
   smallest: number
   largest: number
 }>()
 const emit = defineEmits<{
-  /** The height asked for (px), within the least and the greatest. */
-  resize: [height: number]
+  /** The size asked for (px), within the least and the greatest. */
+  resize: [size: number]
 }>()
 
-const dragStart = ref<{ pointerY: number; height: number } | null>(null)
+const dragStart = ref<{ pointerAt: number; size: number } | null>(null)
 
-function ask(height: number): void {
-  emit('resize', Math.round(Math.min(props.largest, Math.max(props.smallest, height))))
+/** Where the pointer is along the way the edge moves. */
+function pointerAlong(event: PointerEvent): number {
+  return props.edge === 'top' ? event.clientY : event.clientX
+}
+
+function ask(size: number): void {
+  emit('resize', Math.round(Math.min(props.largest, Math.max(props.smallest, size))))
 }
 
 function startDragging(event: PointerEvent): void {
   if (event.button !== 0) return
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-  dragStart.value = { pointerY: event.clientY, height: props.height }
+  dragStart.value = { pointerAt: pointerAlong(event), size: props.size }
 }
 
 function drag(event: PointerEvent): void {
   if (dragStart.value === null) return
-  ask(dragStart.value.height + dragStart.value.pointerY - event.clientY)
+  // Up and left are both away from the panel, which makes it larger.
+  ask(dragStart.value.size + dragStart.value.pointerAt - pointerAlong(event))
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  const heights: Record<string, number> = {
-    ArrowUp: props.height + KEY_STEP_PX,
-    ArrowDown: props.height - KEY_STEP_PX,
+  const [growKey, shrinkKey] =
+    props.edge === 'top' ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']
+  const sizes: Record<string, number> = {
+    [growKey!]: props.size + KEY_STEP_PX,
+    [shrinkKey!]: props.size - KEY_STEP_PX,
     Home: props.smallest,
     End: props.largest,
   }
-  const height = heights[event.key]
-  if (height === undefined) return
+  const size = sizes[event.key]
+  if (size === undefined) return
   event.preventDefault()
-  ask(height)
+  ask(size)
 }
 </script>
 
 <style scoped>
-/* Half over the map, so it doesn't take the tabs' clicks. */
+/* Mostly over the map, so it doesn't take the clicks of what is beside it. */
 .mesh-panel-resizer {
+  --resizer-reach: 14px;
+  --resizer-grip-length: 44px;
+
   position: absolute;
   z-index: 1;
-  inset: -14px 0 auto;
   display: grid;
-  place-items: end center;
-  height: 18px;
-  padding-bottom: 2px;
   box-sizing: border-box;
-  cursor: ns-resize;
   touch-action: none;
+}
+
+.mesh-panel-resizer--top {
+  inset: calc(-1 * var(--resizer-reach)) 0 auto;
+  place-items: end center;
+  height: calc(var(--resizer-reach) + 4px);
+  padding-bottom: 2px;
+  cursor: ns-resize;
+}
+
+.mesh-panel-resizer--left {
+  inset: 0 auto 0 calc(-1 * var(--resizer-reach));
+  place-items: center end;
+  width: calc(var(--resizer-reach) + 4px);
+  padding-right: 2px;
+  cursor: ew-resize;
 }
 
 @media (pointer: coarse) {
   .mesh-panel-resizer {
-    inset-block-start: -22px;
-    height: 26px;
+    --resizer-reach: 22px;
   }
 }
 
 .mesh-panel-resizer::after {
   content: '';
-  width: 44px;
-  height: 3px;
   background: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 
-.mesh-panel-resizer:hover::after,
-.mesh-panel-resizer:focus-visible::after {
-  width: 88px;
+.mesh-panel-resizer--top::after {
+  width: var(--resizer-grip-length);
+  height: 3px;
+}
+
+.mesh-panel-resizer--left::after {
+  width: 3px;
+  height: var(--resizer-grip-length);
+}
+
+.mesh-panel-resizer:is(:hover, :focus-visible) {
+  --resizer-grip-length: 88px;
+}
+
+.mesh-panel-resizer:is(:hover, :focus-visible)::after {
   background: var(--mesh-focus-bg, #ffffff);
 }
 

@@ -49,6 +49,8 @@ export const commsSidebarFilter: SidebarFilterSubTabs = {
       { id: 'repeaters', label: 'REPEATERS' },
     ]
   },
+  // MESH has its key, lists and chat over the map, so there is nothing to put beside it.
+  hasPane: () => useCommsStore().activeLayer !== 'mesh',
   isActive(id) {
     const commsStore = useCommsStore()
     const category = aprsCategoryOfTab(id)

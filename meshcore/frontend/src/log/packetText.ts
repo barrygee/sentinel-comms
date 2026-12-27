@@ -58,6 +58,15 @@ export function timeOfDay(timeMs: number): string {
   return new Date(timeMs).toLocaleTimeString(undefined, { hour12: false })
 }
 
+/** A time of day to the minute, by the operator's own clock. */
+export function hoursAndMinutes(timeMs: number): string {
+  return new Date(timeMs).toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
 /** When a packet in the log was heard: the time, after the date unless that is today's. */
 export function logTime(timeMs: number, now: number): string {
   const heardOn = new Date(timeMs)
