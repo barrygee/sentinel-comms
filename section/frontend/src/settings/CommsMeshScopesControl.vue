@@ -33,8 +33,13 @@ const settingsStore = useSettingsStore()
   letter-spacing: 0;
 }
 
+/* More above a heading than below it, so it reads with its own table. */
+.comms-mesh-scopes :deep(.mesh-radio-pane-content) {
+  gap: 40px;
+}
+
 .comms-mesh-scopes :deep(.mesh-detail-section) {
-  gap: 16px;
+  gap: 28px;
 }
 
 /* The page's caption column would leave a phone's field too narrow to read a name in. */
