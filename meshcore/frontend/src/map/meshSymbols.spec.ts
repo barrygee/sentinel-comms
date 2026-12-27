@@ -92,8 +92,9 @@ describe('mesh palettes', () => {
         ...(node ? [node] : Object.values(palette.nodes)),
         own ?? palette.ownNode,
       ]) {
-        expect(contrastRatio(colour, MESH_LABEL.wellBackground)).toBeGreaterThanOrEqual(3)
+        expect(contrastRatio(colour, palette.labelGround)).toBeGreaterThanOrEqual(3)
       }
+      expect(contrastRatio(MESH_LABEL.textColor, palette.labelGround)).toBeGreaterThanOrEqual(4.5)
       // A node's dot has no outline.
       for (const colour of [...Object.values(palette.nodes), palette.ownNode]) {
         expect(contrastRatio(colour, palette.ground)).toBeGreaterThanOrEqual(3)

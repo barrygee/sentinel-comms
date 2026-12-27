@@ -16,8 +16,10 @@ export interface MeshPalette {
   nodes: Readonly<Record<MeshNodeRole, string>>
   /** The operator's own radios. */
   ownNode: string
+  /** What nodes' names are written on: dark in every theme. */
+  labelGround: string
   /**
-   * The dots on nodes' labels, which are black in every theme, or null where the map's own can be
+   * The dots on nodes' labels, or null where the map's own can be
    * seen there. A label with a dot of its own covers the node's.
    */
   labelDots: { node: string; own: string } | null
@@ -64,6 +66,7 @@ function packetsOnDark(themeAccent: string): MeshPalette['packets'] {
 export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
   dark: {
     ground: '#1b1d20',
+    labelGround: BLACK,
     nodes: everyNode(WHITE),
     ownNode: LIME,
     labelDots: null,
@@ -74,6 +77,7 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
   },
   mint: {
     ground: '#414248',
+    labelGround: '#151618',
     // Repeaters, which carry the mesh, take the theme's accent.
     nodes: {
       repeater: SAGE,
@@ -91,6 +95,7 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
   },
   bright: {
     ground: '#f2efe9',
+    labelGround: BLACK,
     nodes: everyNode(BLACK),
     ownNode: '#7a5cff',
     labelDots: { node: WHITE, own: '#7a5cff' },
@@ -109,6 +114,7 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
   },
   night: {
     ground: '#0a0a0a',
+    labelGround: BLACK,
     // One colour, so only the operator's own differ, by being brighter.
     nodes: everyNode(NIGHT_NODE),
     ownNode: WHITE,
