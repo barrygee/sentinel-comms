@@ -1,15 +1,12 @@
 <template>
-  <div class="mesh-status-strip">
-    <dl class="mesh-status-figures">
-      <MeshStatusFigure
-        v-for="figure in figures"
-        :key="figure.label"
-        :label="figure.label"
-        :value="figure.value"
-      />
-    </dl>
-    <p class="mesh-status-stream" role="status">{{ streamLabel }}</p>
-  </div>
+  <dl class="mesh-status-figures">
+    <MeshStatusFigure v-for="figure in figures" :key="figure.label" :label="figure.label">
+      {{ figure.value }}
+    </MeshStatusFigure>
+    <MeshStatusFigure label="Connection">
+      <span role="status">{{ streamLabel }}</span>
+    </MeshStatusFigure>
+  </dl>
 </template>
 
 <script setup lang="ts">
@@ -29,19 +26,19 @@ const props = defineProps<{
 const store = useMeshStore()
 const log = useMeshLogStore()
 
+const UNKNOWN = '–'
+
 const STREAM_LABELS: Record<MeshStreamState, string> = {
   connecting: 'Connecting',
   live: 'Live',
   reconnecting: 'Reconnecting',
 }
 const streamLabel = computed(() => {
-  if (!store.streamState) return ''
+  if (!store.streamState) return UNKNOWN
   // The log that filtered the map may be out of sight, so say so here.
   const label = STREAM_LABELS[store.streamState]
   return log.activeFilterCount > 0 ? `${label}, filtered` : label
 })
-
-const UNKNOWN = '–'
 
 /** One decimal while it matters, none for a busy mesh. */
 function formatRate(rate: number | null): string {
@@ -62,26 +59,12 @@ const figures = computed(() => {
 </script>
 
 <style scoped>
-.mesh-status-strip {
-  display: grid;
-  gap: 26px;
-  /* The heading stands as clear of the figures as they do of each other. */
-  padding-top: 8px;
-}
-
 .mesh-status-figures {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 26px 16px;
   margin: 0;
-}
-
-.mesh-status-stream {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--mesh-accent-ink, #ffffff);
+  /* The heading stands as clear of the figures as they do of each other. */
+  padding-top: 8px;
 }
 </style>
