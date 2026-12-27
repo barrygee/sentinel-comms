@@ -152,7 +152,15 @@ watch(
 <style scoped>
 .mesh-sending {
   display: grid;
-  gap: 12px;
+  gap: 20px;
+}
+
+/* Bigger than a settings row's usual value: password dots are hard to see at that size. */
+.mesh-sending :deep(.ba-text-field__input) {
+  /* The settings page sizes every field from this. */
+  --settings-text-body: 18px;
+
+  min-height: 42px;
 }
 
 .mesh-sending-state,

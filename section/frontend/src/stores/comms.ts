@@ -444,6 +444,21 @@ export const useCommsStore = defineStore('comms', () => {
     meshTraffic.value = traffic
   }
 
+  /** Whether the mesh map draws the links between nodes, when retained traffic is shown. */
+  const meshLinksShown = usePersistedRef<boolean>('sentinel_comms_meshLinksShown', true)
+  function setMeshLinksShown(isShown: boolean): void {
+    meshLinksShown.value = isShown
+  }
+
+  /** Whether the mesh map draws the hops that are a best guess, or still to come. */
+  const meshUncertainHopsShown = usePersistedRef<boolean>(
+    'sentinel_comms_meshUncertainHopsShown',
+    true,
+  )
+  function setMeshUncertainHopsShown(isShown: boolean): void {
+    meshUncertainHopsShown.value = isShown
+  }
+
   /** What the mesh nodes' map labels show. */
   const meshLabelFields = usePersistedObject<MeshLabelFields>(
     'sentinel_comms_meshLabelFields',
@@ -527,6 +542,10 @@ export const useCommsStore = defineStore('comms', () => {
       if (isMeshTraffic(data?.meshTraffic)) setMeshTraffic(data.meshTraffic)
       if (isMeshPeriodMinutes(data?.meshNodesShownMinutes)) {
         setMeshNodesShownMinutes(data.meshNodesShownMinutes)
+      }
+      if (typeof data?.meshLinksShown === 'boolean') setMeshLinksShown(data.meshLinksShown)
+      if (typeof data?.meshUncertainHopsShown === 'boolean') {
+        setMeshUncertainHopsShown(data.meshUncertainHopsShown)
       }
       adoptMeshLabelFields(data?.meshLabelFields)
     } catch {
@@ -613,6 +632,10 @@ export const useCommsStore = defineStore('comms', () => {
     meshNodesShownMinutes,
     setMeshNodesShownMinutes,
     meshTraffic,
+    meshLinksShown,
+    setMeshLinksShown,
+    meshUncertainHopsShown,
+    setMeshUncertainHopsShown,
     meshLabelFields,
     setMeshLabelFields,
     setMeshTraffic,

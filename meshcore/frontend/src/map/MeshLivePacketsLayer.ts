@@ -1,7 +1,8 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
-import type { MeshPacket, MeshPacketDetail } from '../api/meshTypes'
+import type { MeshPacket, MeshPacketDetail, MeshPacketType } from '../api/meshTypes'
 import type { MeshPalette } from './meshPalette'
-import { MeshTrafficCanvas, type DrawnFrame } from './MeshTrafficCanvas'
+import type { MeshPosition } from './meshPositions'
+import { MeshTrafficCanvas, type DrawnFrame, type DrawnRing } from './MeshTrafficCanvas'
 import { meshPacketKind } from './meshSymbols'
 import {
   frameOf,
@@ -10,6 +11,7 @@ import {
   type PacketAnimation,
   type RouteLeg,
 } from './packetAnimation'
+import { ringsOf, type TransmissionAnimation } from './transmissionRing'
 
 /** Packets drawn at once; on a busier mesh the oldest makes way. */
 const MAX_ANIMATIONS = 60
@@ -28,6 +30,7 @@ export class MeshLivePacketsLayer {
   private readonly canvas: MeshTrafficCanvas
   private isShown = true
   private animations: PacketAnimation[] = []
+  private transmissions: TransmissionAnimation[] = []
   /** The hops already drawn for each recent packet, by hash. */
   private readonly drawnByHash = new Map<string, Set<string>>()
   private palette: MeshPalette | null = null
@@ -52,6 +55,13 @@ export class MeshLivePacketsLayer {
     if (legs.length === 0) return
     for (const leg of legs) drawn.add(legKey(leg))
     this.animate({ kind: meshPacketKind(packet.type), legs, startedAt: performance.now() })
+  }
+
+  /** Draw a message leaving the operator's own radio, from where it is. */
+  showTransmission(type: MeshPacketType, from: MeshPosition): void {
+    if (!this.isShown || document.hidden) return
+    this.transmissions.push({ kind: meshPacketKind(type), from, startedAt: performance.now() })
+    this.requestFrame()
   }
 
   /**
@@ -95,7 +105,8 @@ export class MeshLivePacketsLayer {
     if (this.frameRequest !== null) cancelAnimationFrame(this.frameRequest)
     this.frameRequest = null
     this.animations = []
-    if (this.palette) this.canvas.draw([], this.palette)
+    this.transmissions = []
+    if (this.palette) this.canvas.draw([], [], this.palette)
   }
 
   /** Take the packets' canvas off the map. */
@@ -130,7 +141,7 @@ export class MeshLivePacketsLayer {
     this.frameRequest = null
     this.drawFrame(now)
     // The frame that finds the last packet finished has also cleared it from the map.
-    if (this.animations.length > 0) this.requestFrame()
+    if (this.animations.length > 0 || this.transmissions.length > 0) this.requestFrame()
   }
 
   private drawFrame(now: number): void {
@@ -141,6 +152,12 @@ export class MeshLivePacketsLayer {
       if (frame) frames.push({ ...frame, kind: animation.kind })
       return frame !== null
     })
-    this.canvas.draw(frames, this.palette)
+    const drawnRings: DrawnRing[] = []
+    this.transmissions = this.transmissions.filter((transmission) => {
+      const rings = ringsOf(transmission, now, this.reducedMotion.matches)
+      for (const ring of rings ?? []) drawnRings.push({ ...ring, kind: transmission.kind })
+      return rings !== null
+    })
+    this.canvas.draw(frames, drawnRings, this.palette)
   }
 }

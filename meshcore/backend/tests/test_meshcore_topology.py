@@ -173,6 +173,20 @@ class TestRoute:
             (SECOND.public_key, OBSERVER.public_key),
         ]
 
+    def test_a_senders_own_report_is_only_at_the_sender(self):
+        resolver = RouteResolver(directory_of(node_at("ab"), node_at("cd")))
+        ends = PacketEnds(sender_key=whole_key("ab"))
+        sent = resolver.resolve(ends, Hearing(whole_key("ab"), is_flood=True, hops=()))
+        assert [(stop.kind, stop.public_key) for stop in sent.stops] == [("sender", whole_key("ab"))]
+        assert (sent.sender, sent.observer.public_key) == (sent.stops[0], whole_key("ab"))
+        assert sent.certain_links == []
+        # Anyone else hearing it, or a repeater passing it back, is a hearing like any other.
+        for hearing in (
+            Hearing(whole_key("cd"), is_flood=True, hops=()),
+            Hearing(whole_key("ab"), is_flood=True, hops=("cdcd",)),
+        ):
+            assert resolver.resolve(ends, hearing).stops[-1].kind == "observer"
+
     def test_flood_from_nobody_starts_at_the_first_hop(self, resolver):
         route = resolver.resolve(PacketEnds(), flood("b1b1"))
         assert described(route.stops) == [("hop", "First"), ("observer", "Observer")]

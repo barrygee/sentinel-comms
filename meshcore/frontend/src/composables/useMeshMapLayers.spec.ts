@@ -432,4 +432,36 @@ describe('useMeshMapLayers', () => {
     store.receivePacket(meshPacket('aa', { route }))
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  describe('a message sent from here', () => {
+    const sent = { publicKey: 'a', type: 'grp_txt' } as const
+    const ringsDrawn = () => vi.mocked(MeshTrafficCanvas.prototype.draw).mock.lastCall?.[1] ?? []
+
+    it('spreads from the radio, until the map is let go', () => {
+      const { map, store, scope, onStyleLoaded } = runLayers()
+      store.setNodes(NODES)
+      store.receiveTransmission(sent)
+      onStyleLoaded(map.asMap)
+      store.receiveTransmission(sent)
+      vi.advanceTimersByTime(100)
+      expect(ringsDrawn().map(({ at }) => at)).toEqual([[0, 51]])
+      scope.stop()
+      store.receiveTransmission(sent)
+      vi.advanceTimersByTime(100)
+      expect(ringsDrawn()).toEqual([])
+    })
+
+    it.each([
+      ['filtered out', () => useMeshLogStore().toggleKind('trace')],
+      ['from a radio with no known place', () => useMeshStore().setNodes([])],
+    ])('isn’t drawn when %s', (_label, prepare) => {
+      const { map, store, onStyleLoaded } = runLayers()
+      store.setNodes(NODES)
+      onStyleLoaded(map.asMap)
+      prepare()
+      store.receiveTransmission(sent)
+      vi.advanceTimersByTime(100)
+      expect(ringsDrawn()).toEqual([])
+    })
+  })
 })

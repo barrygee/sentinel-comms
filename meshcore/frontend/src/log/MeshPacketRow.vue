@@ -13,7 +13,7 @@
       <MeshRoutePath class="mesh-packet-row-path" :route="packet.hearing.route" />
       <span class="mesh-packet-row-counts">
         <strong v-if="part" class="mesh-packet-row-part">{{ PART_LABELS[part] }}</strong>
-        {{ hopsLabel(packet.hearing) }} · heard by {{ packet.observationCount.toLocaleString() }}
+        {{ hopsLabel(packet.hearing) }} · {{ heardByLabel(packet.observationCount) }}
       </span>
     </template>
     <template v-if="canReplay" #action>
@@ -34,7 +34,7 @@ import MeshDisclosureRow from './MeshDisclosureRow.vue'
 import MeshReplayButton from './MeshReplayButton.vue'
 import MeshRoutePath from './MeshRoutePath.vue'
 import MeshSymbolIcon from './MeshSymbolIcon.vue'
-import { hopsLabel, logTime } from './packetText'
+import { heardByLabel, hopsLabel, logTime } from './packetText'
 
 const PART_LABELS: Record<MeshNodePart, string> = {
   sent: 'Sent',

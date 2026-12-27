@@ -1,7 +1,7 @@
 <template>
   <div class="mesh-kind-filter" role="group" aria-label="Packet types">
     <MeshLogButton :aria-pressed="log.kinds.length === 0" @click="log.clearKinds">
-      All
+      All types
     </MeshLogButton>
     <MeshLogButton
       v-for="(symbol, kind) in MESH_PACKET_SYMBOLS"

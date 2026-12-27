@@ -6,6 +6,7 @@ import type {
   MeshPacket,
   MeshPacketDetail,
   MeshPacketPage,
+  MeshTransmission,
 } from '../api/meshTypes'
 import type { MeshStreamState } from '../api/meshLiveStream'
 import type { MeshPosition } from '../map/meshPositions'
@@ -17,6 +18,7 @@ export const MESH_RATE_WINDOW_MS = 5 * 60 * 1000
 const MS_PER_MINUTE = 60_000
 
 type PacketListener = (packet: MeshPacket) => void
+type TransmissionListener = (transmission: MeshTransmission) => void
 
 /** Something the operator asked, from outside the map, to be shown on it. */
 export type MeshMapRequest =
@@ -57,6 +59,7 @@ export const useMeshStore = defineStore('mesh', () => {
   const packetsCompleteSince = ref<number | null>(null)
 
   const packetListeners = new Set<PacketListener>()
+  const transmissionListeners = new Set<TransmissionListener>()
   const mapRequestListeners = new Set<MapRequestListener>()
 
   const nodeCount = computed(() => nodes.value.size)
@@ -147,6 +150,17 @@ export const useMeshStore = defineStore('mesh', () => {
     return () => packetListeners.delete(listener)
   }
 
+  /** Pass a message sent from here on to the {@link onTransmission} listeners. */
+  function receiveTransmission(transmission: MeshTransmission): void {
+    for (const listener of transmissionListeners) listener(transmission)
+  }
+
+  /** Hear each message the operator's own radio sends. */
+  function onTransmission(listener: TransmissionListener): () => void {
+    transmissionListeners.add(listener)
+    return () => transmissionListeners.delete(listener)
+  }
+
   /** Ask the map to show something. */
   function requestOnMap(request: MeshMapRequest): void {
     for (const listener of mapRequestListeners) listener(request)
@@ -177,6 +191,8 @@ export const useMeshStore = defineStore('mesh', () => {
     setRecentPackets,
     receivePacket,
     onLivePacket,
+    receiveTransmission,
+    onTransmission,
     requestOnMap,
     onMapRequest,
   }

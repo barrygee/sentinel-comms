@@ -1,9 +1,17 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
-import type { MeshNode, MeshPacket, MeshPacketFilters, MeshPacketPage } from '../api/meshTypes'
+import type {
+  MeshNode,
+  MeshPacket,
+  MeshPacketFilters,
+  MeshPacketPage,
+  MeshTransmission,
+} from '../api/meshTypes'
 import {
+  isTransmission,
   nodePart,
   packetMeets,
+  transmissionMeets,
   type MeshNodePart,
   type MeshPacketCriteria,
 } from '../log/packetFilter'
@@ -91,6 +99,11 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     return packetMeets(packet, criteria.value)
   }
 
+  /** Whether a message sent from here belongs on the map. */
+  function acceptsTransmission(transmission: MeshTransmission): boolean {
+    return transmissionMeets(transmission, criteria.value)
+  }
+
   /** What the node the log is for did with a packet, or null when it is for no one node. */
   function partInPacket(packet: MeshPacket): MeshNodePart | null {
     const { node } = criteria.value
@@ -115,14 +128,17 @@ export const useMeshLogStore = defineStore('meshLog', () => {
   function putHearing(known: Map<string, MeshPacket>, packet: MeshPacket): void {
     const listed = known.get(packet.hash)
     if (listed) {
-      // The row keeps the hearing it was listed for: this one may not meet the filters.
+      // The row keeps the hearing it was listed for: this one may not meet the filters. A
+      // message sent from here gives way to the first hearing of it, which shows a path.
+      const shown = isTransmission(listed.hearing) && accepts(packet) ? packet : listed
       known.set(packet.hash, {
         ...packet,
         observationCount: Math.max(listed.observationCount, packet.observationCount),
         lastHeardAt: Math.max(listed.lastHeardAt, packet.lastHeardAt),
-        sender: listed.sender,
-        destination: listed.destination,
-        hearing: listed.hearing,
+        firstHeardAt: Math.min(listed.firstHeardAt, packet.firstHeardAt),
+        sender: shown.sender,
+        destination: shown.destination,
+        hearing: shown.hearing,
       })
     } else if (accepts(packet)) {
       known.set(packet.hash, packet)
@@ -224,6 +240,7 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     activeFilterCount,
     shownPackets,
     accepts,
+    acceptsTransmission,
     partInPacket,
     apiFilters,
     receive,

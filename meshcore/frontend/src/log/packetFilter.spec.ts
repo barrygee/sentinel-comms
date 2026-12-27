@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { MeshPacket } from '../api/meshTypes'
 import { meshHearing, meshNode, meshPacket, routeStop, travelled } from '../testing/meshFixtures'
-import { nodePart, packetMeets, type MeshPacketCriteria } from './packetFilter'
+import {
+  isTransmission,
+  nodePart,
+  packetMeets,
+  transmissionMeets,
+  type MeshPacketCriteria,
+} from './packetFilter'
 
 /**
  * Which live packets the log keeps. What matters: the same answer as the API's
@@ -90,5 +96,44 @@ describe('packetMeets', () => {
   it('wants every filter met', () => {
     const packet = meshPacket('p', { sender: routeStop('aa', null) })
     expect(meets(packet, { sender: ALICE, via: HILLTOP })).toBe(false)
+  })
+})
+
+describe('isTransmission', () => {
+  const sender = routeStop('aa', null, { kind: 'sender' })
+  const observer = routeStop('bb', null, { kind: 'observer' })
+
+  it.each([
+    ['only its sender', [sender], true],
+    ['only who heard it', [observer], false],
+    ['both', [sender, observer], false],
+    ['nobody', [], false],
+  ])('judges a route with %s', (_label, stops, expected) => {
+    expect(isTransmission({ route: travelled(...stops) })).toBe(expected)
+  })
+})
+
+describe('transmissionMeets', () => {
+  const anything: MeshPacketCriteria = {
+    node: null,
+    sender: null,
+    via: null,
+    receiver: null,
+    kinds: [],
+  }
+
+  it.each<[string, Partial<MeshPacketCriteria>, boolean]>([
+    ['nothing', {}, true],
+    ['its own radio', { node: ALICE }, true],
+    ['its own radio as sender', { sender: ALICE }, true],
+    ['another node', { node: HILLTOP }, false],
+    ['another sender', { sender: HILLTOP }, false],
+    ['a repeater, which it hasn’t reached', { via: ALICE }, false],
+    ['a receiver, which it hasn’t reached', { receiver: ALICE }, false],
+    ['its kind', { kinds: ['advert', 'channel'] }, true],
+    ['another kind', { kinds: ['advert'] }, false],
+  ])('answers a filter for %s', (_label, criteria, expected) => {
+    const sent = { publicKey: 'aa', type: 'grp_txt' } as const
+    expect(transmissionMeets(sent, { ...anything, ...criteria })).toBe(expected)
   })
 })

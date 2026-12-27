@@ -14,7 +14,6 @@
       v-if="scopes.length > 0"
       label="Scopes added"
       name-header="Scope"
-      control-header="Remove"
       :rows="scopes.map((scope) => ({ key: scope, label: scope }))"
     >
       <template #detail="{ rowKey }">
@@ -37,7 +36,6 @@
       <MeshSettingTable
         v-else
         label="Scope of each channel"
-        name-header="Channel"
         control-header="Scope"
         :rows="channels.map(({ index, name }) => ({ key: String(index), label: name }))"
         wide-control
@@ -135,7 +133,9 @@ async function remove(scope: string, read: () => Promise<void>): Promise<void> {
 </script>
 
 <style scoped>
+/* On its own line, below the scope's name. */
 .mesh-scopes-use {
+  flex-basis: 100%;
   font-size: 10px;
   font-weight: 400;
   letter-spacing: 0.08em;

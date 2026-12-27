@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class PacketObservation:
-    """A packet as one observer heard it. Many observers can hear the same packet."""
+    """A packet as one observer heard it, or transmitted it. Many observers can hear the same packet."""
 
     # The source it came through: "companion" or "mqtt:<broker id>".
     source_id: str
@@ -17,3 +17,5 @@ class PacketObservation:
     raw_bytes: bytes
     snr: float | None = None
     rssi: float | None = None
+    # The observer is the operator's own radio, and sent the packet itself.
+    transmitted: bool = False

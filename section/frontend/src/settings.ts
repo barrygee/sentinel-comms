@@ -10,11 +10,13 @@ import CommsAprsKissServerControl from './settings/CommsAprsKissServerControl.vu
 import CommsAprsRetentionControl from './settings/CommsAprsRetentionControl.vue'
 import CommsMeshBrokersControl from './settings/CommsMeshBrokersControl.vue'
 import CommsMeshCompanionControl from './settings/CommsMeshCompanionControl.vue'
+import CommsMeshLinksControl from './settings/CommsMeshLinksControl.vue'
 import CommsMeshNodesShownControl from './settings/CommsMeshNodesShownControl.vue'
 import CommsMeshRetentionControl from './settings/CommsMeshRetentionControl.vue'
 import CommsMeshScopesControl from './settings/CommsMeshScopesControl.vue'
 import CommsMeshSendingControl from './settings/CommsMeshSendingControl.vue'
 import CommsMeshTrafficControl from './settings/CommsMeshTrafficControl.vue'
+import CommsMeshUncertainHopsControl from './settings/CommsMeshUncertainHopsControl.vue'
 import CommsRepeatersUpdateControl from './settings/CommsRepeatersUpdateControl.vue'
 import MeshLabelFieldsControl from './settings/MeshLabelFieldsControl.vue'
 import RepeaterLabelFieldsControl from './settings/RepeaterLabelFieldsControl.vue'
@@ -117,6 +119,28 @@ export function registerCommsSettings(): void {
       searchTerms:
         'mesh meshcore node repeater companion room sensor map persist keep hide age minutes hours days',
       control: { component: CommsMeshNodesShownControl, inline: true, emits: ['stage', 'commit'] },
+      page: 'MESH',
+      groupLabel: 'MAP & HISTORY',
+    },
+    {
+      section: 'comms',
+      sectionLabel: 'COMMS',
+      id: 'comms-mesh-links',
+      label: 'Mesh Links',
+      desc: 'Lines between nodes that packets have passed between. Shown with retained traffic only',
+      searchTerms: 'mesh meshcore link line node map show',
+      control: { component: CommsMeshLinksControl, emits: ['stage'] },
+      page: 'MESH',
+      groupLabel: 'MAP & HISTORY',
+    },
+    {
+      section: 'comms',
+      sectionLabel: 'COMMS',
+      id: 'comms-mesh-uncertain-hops',
+      label: 'Mesh Uncertain Hops',
+      desc: 'Dashed steps in a packet’s path: a best guess, or still to come',
+      searchTerms: 'mesh meshcore hop dashed route path guess map show',
+      control: { component: CommsMeshUncertainHopsControl, emits: ['stage'] },
       page: 'MESH',
       groupLabel: 'MAP & HISTORY',
     },

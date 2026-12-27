@@ -49,6 +49,7 @@ function openStream() {
   const handlers = {
     onPacket: vi.fn(),
     onNode: vi.fn(),
+    onTransmission: vi.fn(),
     onConnected: vi.fn(),
     onStateChange: vi.fn(),
   }
@@ -86,6 +87,10 @@ describe('openMeshLiveStream', () => {
     source.send('node', '{broken')
     expect(handlers.onPacket.mock.calls).toEqual([[meshPacket('aa')]])
     expect(handlers.onNode.mock.calls).toEqual([[meshNode('n1')]])
+    const sent = { publicKey: 'n1', type: 'grp_txt' }
+    source.send('transmission', '{broken')
+    source.send('transmission', JSON.stringify(sent))
+    expect(handlers.onTransmission.mock.calls).toEqual([[sent]])
   })
 
   it('leaves a dropped stream to the browser, and announces the new connection', () => {
@@ -138,10 +143,12 @@ describe('openMeshLiveStream', () => {
     expect(FakeEventSource.opened).toHaveLength(1)
   })
 
-  it('needs no state handler', () => {
+  it('needs no state or transmission handler', () => {
     const onConnected = vi.fn()
     openMeshLiveStream('/api/mesh', { onPacket: vi.fn(), onNode: vi.fn(), onConnected })
     FakeEventSource.latest.accept()
+    const sendTransmission = () => FakeEventSource.latest.send('transmission', '{}')
+    expect(sendTransmission).not.toThrow()
     expect(onConnected).toHaveBeenCalledOnce()
   })
 })

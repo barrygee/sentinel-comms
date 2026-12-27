@@ -1,4 +1,10 @@
-import type { MeshNode, MeshPacket, MeshRouteStop } from '../api/meshTypes'
+import type {
+  MeshHearing,
+  MeshNode,
+  MeshPacket,
+  MeshRouteStop,
+  MeshTransmission,
+} from '../api/meshTypes'
 import { meshPacketKind, type MeshPacketKind } from '../map/meshSymbols'
 
 /** Which packets the operator wants to see. A packet must meet every filter that is set. */
@@ -38,6 +44,22 @@ function isPassedOnBy({ hearing }: MeshPacket, node: MeshNode): boolean {
 function isReceivedBy({ hearing, destination }: MeshPacket, node: MeshNode): boolean {
   if (hearing.observer.publicKey === node.publicKey) return true
   return destination !== null && couldBe(destination, node)
+}
+
+/** Whether this is the operator's own radio sending the packet, rather than anyone hearing it. */
+export function isTransmission({ route }: Pick<MeshHearing, 'route'>): boolean {
+  return route.stops.length === 1 && route.stops[0]!.kind === 'sender'
+}
+
+/** Whether a message sent from here is one the operator wants to see. */
+export function transmissionMeets(
+  { publicKey, type }: MeshTransmission,
+  { node, sender, via, receiver, kinds }: MeshPacketCriteria,
+): boolean {
+  if (kinds.length > 0 && !kinds.includes(meshPacketKind(type))) return false
+  return (
+    [node, sender].every((wanted) => !wanted || wanted.publicKey === publicKey) && !via && !receiver
+  )
 }
 
 /** What a node did with a packet. */

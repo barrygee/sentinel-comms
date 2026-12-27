@@ -1,5 +1,6 @@
 import type { MeshHearing, MeshRouteStop } from '../api/meshTypes'
 import type { MeshPosition } from '../map/meshPositions'
+import { isTransmission } from './packetFilter'
 
 /** Enough of a key to tell nodes apart, for one that gives no name. */
 const SHORT_KEY_DIGITS = 8
@@ -32,10 +33,17 @@ export function countLabel(count: number, singular: string): string {
 }
 
 /** How many repeaters the packet had passed, or still had ahead of it, when it was heard. */
-export function hopsLabel({ route }: Pick<MeshHearing, 'route'>): string {
+export function hopsLabel(hearing: Pick<MeshHearing, 'route'>): string {
+  const { route } = hearing
+  if (isTransmission(hearing)) return 'Transmitted'
   const hopCount = route.stops.filter((stop) => stop.kind === 'hop').length
   if (route.meaning === 'ahead') return `${countLabel(hopCount, 'hop')} to go`
   return hopCount === 0 ? 'Heard directly' : countLabel(hopCount, 'hop')
+}
+
+/** How many heard the packet, which for one sent from here may be nobody yet. */
+export function heardByLabel(observationCount: number): string {
+  return observationCount === 0 ? 'not heard back' : `heard by ${observationCount.toLocaleString()}`
 }
 
 /** A time of day to the second, by the operator's own clock. */

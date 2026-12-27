@@ -137,7 +137,11 @@ class PacketLog:
         return (node.name or None) if node is not None else None
 
     def _first_match(self, stored: PacketWithObservations, criteria: PacketCriteria) -> LoggedPacket | None:
-        for observation in stored.observations:
+        # How a packet was sent says less than how it was heard, so that comes last.
+        for observation in sorted(
+            stored.observations,
+            key=lambda heard: not heard.path and heard.observer_key == stored.packet.source_key,
+        ):
             if criteria.observer_key not in (None, observation.observer_key):
                 continue
             logged = self.describe(stored.packet, [observation])

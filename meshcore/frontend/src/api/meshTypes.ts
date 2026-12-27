@@ -113,6 +113,13 @@ export interface MeshNode {
   lastActiveAt: number
 }
 
+/** The operator's own radio sending a message, as it happens (a live `transmission` event). */
+export interface MeshTransmission {
+  /** The radio's. */
+  publicKey: string
+  type: MeshPacketType
+}
+
 /** Two nodes, the second of which heard the first (`GET <base>/links`). */
 export interface MeshLink {
   fromPublicKey: string

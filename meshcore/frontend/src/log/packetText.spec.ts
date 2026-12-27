@@ -5,6 +5,7 @@ import {
   countLabel,
   dateAndTime,
   durationLabel,
+  heardByLabel,
   hopsLabel,
   logTime,
   nodeLabel,
@@ -57,10 +58,23 @@ describe('counts', () => {
   it('counts the repeaters, not the ends', () => {
     const sender = routeStop('a', null, { kind: 'sender' })
     const hop = routeStop('b', null)
-    expect(hopsLabel({ route: travelled(sender) })).toBe('Heard directly')
-    expect(hopsLabel({ route: travelled(sender, hop) })).toBe('1 hop')
+    const observer = routeStop('c', null, { kind: 'observer' })
+    expect(hopsLabel({ route: travelled(sender, observer) })).toBe('Heard directly')
+    expect(hopsLabel({ route: travelled(sender, hop, observer) })).toBe('1 hop')
     expect(hopsLabel({ route: ahead(hop, hop) })).toBe('2 hops to go')
     expect(hopsLabel({ route: ahead() })).toBe('0 hops to go')
+  })
+})
+
+describe('what was sent from here', () => {
+  it('says so, not that it was heard', () => {
+    const sender = routeStop('a', null, { kind: 'sender' })
+    expect(hopsLabel({ route: travelled(sender) })).toBe('Transmitted')
+    expect([0, 1, 1_200].map(heardByLabel)).toEqual([
+      'not heard back',
+      'heard by 1',
+      `heard by ${(1_200).toLocaleString()}`,
+    ])
   })
 })
 

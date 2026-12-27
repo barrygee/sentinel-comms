@@ -5,8 +5,7 @@
     </MeshPaneNote>
     <template v-else>
       <MeshPaneNote>
-        Used for direct messages, and for any channel left on “The radio’s own setting”. The radio
-        keeps it.
+        Used for direct messages, and for any channel left on “The radio’s own setting”.
       </MeshPaneNote>
       <MeshSettingTable
         label="Radio’s own setting"

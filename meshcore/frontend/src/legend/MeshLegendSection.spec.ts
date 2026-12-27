@@ -11,9 +11,9 @@ import { useMeshStore } from '../stores/meshStore'
 import { meshNode, meshPacket, meshPacketPage, meshSource } from '../testing/meshFixtures'
 
 /**
- * The legend: the mesh's figures, the symbols and the layer switches. What
- * matters: the figures and the feed's state read right, the legend shows what the
- * map shows, it folds away, and the switches set the store.
+ * The legend: the mesh's figures, and the symbols. What matters: the
+ * figures and the feed's state read right, the legend shows what the map shows, it
+ * folds away, and the keyboard can scroll it.
  */
 
 function mountLegend(status: MeshStatus | null = null, ground: MeshGround = 'dark') {
@@ -155,36 +155,6 @@ describe('MeshLegendSection', () => {
         expect(packets![0]!.style.backgroundColor).toBe(written(palette.ground))
       },
     )
-
-    it.each([
-      ['Links', 'linksShown'],
-      ['Uncertain hops', 'uncertainHopsShown'],
-    ] as const)('switches %s off and on', async (name, setting) => {
-      const store = useMeshStore()
-      const control = mountLegend().get(`[role="switch"][aria-label="${name}"]`)
-      expect(control.attributes('aria-checked')).toBe('true')
-      await control.trigger('click')
-      expect(store[setting]).toBe(false)
-      expect(control.attributes('aria-checked')).toBe('false')
-      await control.trigger('click')
-      expect(store[setting]).toBe(true)
-    })
-  })
-
-  it('explains each switch, and why there are no links with live traffic alone', async () => {
-    const store = useMeshStore()
-    const legend = mountLegend()
-    const explained = (name: string) => {
-      const control = legend.get(`[role="switch"][aria-label="${name}"]`)
-      return legend.get(`[id="${control.attributes('aria-describedby')}"]`).text()
-    }
-    expect(explained('Links')).toContain('The lines that stay on the map.')
-    expect(explained('Uncertain hops')).toContain('a best guess')
-    store.retainedShown = false
-    await legend.vm.$nextTick()
-    expect(legend.find('[role="switch"][aria-label="Links"]').exists()).toBe(false)
-    expect(legend.get('.mesh-layer-switch').text()).toContain('Not drawn while only live traffic')
-    expect(await axe(legend.element)).toHaveNoViolations()
   })
 
   it('stays folded until wanted', async () => {
@@ -197,6 +167,14 @@ describe('MeshLegendSection', () => {
     await header.trigger('click')
     expect(header.attributes('aria-expanded')).toBe('true')
     expect(body.isVisible()).toBe(true)
+  })
+
+  it('can be scrolled from the keyboard, having no control to focus', async () => {
+    const legend = mountLegend()
+    await legend.get('button[aria-expanded]').trigger('click')
+    const body = legend.get('[role="group"][aria-label="Information"]')
+    expect(body.attributes('tabindex')).toBe('0')
+    expect(body.findAll('button, input, a')).toHaveLength(0)
   })
 
   it('has no accessibility violations, open', async () => {
