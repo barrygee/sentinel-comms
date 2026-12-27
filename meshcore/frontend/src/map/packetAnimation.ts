@@ -19,6 +19,11 @@ export interface PacketAnimation {
   startedAt: number
   /** How long after that its first hop starts, with nothing drawn until then. */
   delayMs?: number
+  /**
+   * For a replay, or a message sent from here: how long after it set off every hop made stays drawn, before all of them fade
+   * together. Without it each hop fades as soon as it is made.
+   */
+  trailsKeptForMs?: number
 }
 
 /** What to draw of one packet at one moment. */
@@ -33,6 +38,8 @@ export interface PacketFrame {
 export const LEG_DURATION_MS = 450
 /** How long a hop's trail takes to fade once the packet has made it. */
 export const TRAIL_FADE_MS = 360
+/** How long a packet's whole way, where it was kept drawn, takes to fade, once it has been seen. */
+export const WHOLE_WAY_FADE_MS = 800
 /** Where nothing may move, how long a packet's whole route takes to fade. */
 export const STILL_FADE_MS = 2_500
 
@@ -97,8 +104,15 @@ export function frameOf(
   const { legs } = animation
   const elapsedMs = Math.max(0, now - animation.startedAt) - (animation.delayMs ?? 0)
   if (elapsedMs < 0) return { packetAt: null, trails: [] }
-  const durationMs = isStill ? STILL_FADE_MS : legs.length * LEG_DURATION_MS + TRAIL_FADE_MS
-  if (elapsedMs >= durationMs) return null
+  const keptForMs =
+    animation.trailsKeptForMs === undefined
+      ? null
+      : animation.trailsKeptForMs - (animation.delayMs ?? 0)
+  const movingMs =
+    keptForMs === null
+      ? legs.length * LEG_DURATION_MS + TRAIL_FADE_MS
+      : keptForMs + WHOLE_WAY_FADE_MS
+  if (elapsedMs >= (isStill ? STILL_FADE_MS : movingMs)) return null
 
   if (isStill) {
     const opacity = fadeOver(STILL_FADE_MS, elapsedMs)
@@ -113,7 +127,11 @@ export function frameOf(
     .slice(0, currentIndex)
     .map((leg, index) => ({
       ...leg,
-      opacity: TRAIL_OPACITY * fadeOver(TRAIL_FADE_MS, elapsedMs - (index + 1) * LEG_DURATION_MS),
+      opacity:
+        TRAIL_OPACITY *
+        (keptForMs === null
+          ? fadeOver(TRAIL_FADE_MS, elapsedMs - (index + 1) * LEG_DURATION_MS)
+          : fadeOver(WHOLE_WAY_FADE_MS, elapsedMs - keptForMs)),
     }))
     .filter(({ opacity }) => opacity > 0)
   const current = legs[currentIndex]
