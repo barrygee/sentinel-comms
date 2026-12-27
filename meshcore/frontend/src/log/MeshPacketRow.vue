@@ -16,9 +16,6 @@
         {{ hopsLabel(packet.hearing) }} · {{ heardByLabel(packet.observationCount) }}
       </span>
     </template>
-    <template v-if="canReplay" #action>
-      <MeshReplayButton :packet-name="`${typeLabel}, ${heardAt}`" @click="emit('replay')" />
-    </template>
     <slot />
   </MeshDisclosureRow>
 </template>
@@ -27,11 +24,9 @@
 /** One packet in the log: what it is, what it says if readable, and the path it took. */
 import { computed } from 'vue'
 import type { MeshPacket } from '../api/meshTypes'
-import { routeLegs } from '../map/packetAnimation'
 import { MESH_PACKET_SYMBOLS, MESH_PACKET_TYPE_LABELS, meshPacketKind } from '../map/meshSymbols'
 import type { MeshNodePart } from './packetFilter'
 import MeshDisclosureRow from './MeshDisclosureRow.vue'
-import MeshReplayButton from './MeshReplayButton.vue'
 import MeshRoutePath from './MeshRoutePath.vue'
 import MeshSymbolIcon from './MeshSymbolIcon.vue'
 import { heardByLabel, hopsLabel, logTime } from './packetText'
@@ -50,10 +45,9 @@ const props = defineProps<{
   /** The time now (Unix ms), to tell today's packets from older ones. */
   now: number
 }>()
-const emit = defineEmits<{ toggle: []; replay: [] }>()
+const emit = defineEmits<{ toggle: [] }>()
 
 const heardAt = computed(() => logTime(props.packet.firstHeardAt, props.now))
-const canReplay = computed(() => routeLegs(props.packet.hearing.route).length > 0)
 const typeLabel = computed(() => {
   const label = MESH_PACKET_TYPE_LABELS[props.packet.type]
   return props.packet.channelName ? `${label} · ${props.packet.channelName}` : label

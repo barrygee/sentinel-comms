@@ -13,7 +13,7 @@ defineProps<{ label: string; value: string }>()
 <style scoped>
 .mesh-status-figure {
   display: grid;
-  gap: 4px;
+  gap: 8px;
 }
 
 .mesh-status-figure-label {

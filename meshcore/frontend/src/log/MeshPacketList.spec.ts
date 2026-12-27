@@ -135,62 +135,6 @@ describe('MeshPacketList', () => {
     })
   })
 
-  describe('replaying from a row', () => {
-    const drawable = (hash: string, receivedAt = NOW) =>
-      heard(hash, { route: travelled(HILLTOP, SHED), receivedAt })
-    const replayButtons = (list: Awaited<ReturnType<typeof mountList>>['list']) =>
-      list.findAll('button[aria-label^="Replay on map"]')
-    function requests() {
-      const onRequest = vi.fn()
-      useMeshStore().onMapRequest(onRequest)
-      return onRequest
-    }
-
-    it('draws every route the packet was heard on, and leaves the row shut', async () => {
-      const onRequest = requests()
-      const { list, headers, getPacket } = await mountList([drawable('a')])
-      const [replay] = replayButtons(list)
-      expect(replay!.attributes('aria-label')).toBe(`Replay on map: Advert, ${timeOfDay(NOW)}`)
-      await replay!.trigger('click')
-      await flushPromises()
-      expect(getPacket).toHaveBeenCalledExactlyOnceWith('a')
-      expect(onRequest).toHaveBeenCalledExactlyOnceWith({
-        kind: 'replay',
-        packet: meshPacketDetail('a'),
-      })
-      expect(headers()[0]!.attributes('aria-expanded')).toBe('false')
-    })
-
-    it('draws the route listed when the rest can’t be read', async () => {
-      const onRequest = requests()
-      const packet = drawable('a')
-      const { list, getPacket } = await mountList([packet])
-      getPacket.mockRejectedValueOnce(new Error('gone'))
-      await replayButtons(list)[0]!.trigger('click')
-      await flushPromises()
-      const [{ kind, packet: replayed }] = onRequest.mock.lastCall!
-      expect(kind).toBe('replay')
-      expect(replayed).toMatchObject({ hash: 'a', hearings: [packet.hearing] })
-    })
-
-    it('draws only the last one asked for', async () => {
-      const onRequest = requests()
-      const slow = deferred<MeshPacketDetail>()
-      const { list, getPacket } = await mountList([drawable('a'), drawable('b', NOW - 1)])
-      getPacket.mockReturnValueOnce(slow.promise)
-      await replayButtons(list)[0]!.trigger('click')
-      await replayButtons(list)[1]!.trigger('click')
-      slow.resolve(meshPacketDetail('a'))
-      await flushPromises()
-      expect(onRequest.mock.calls.map(([{ packet }]) => packet.hash)).toEqual(['b'])
-    })
-
-    it('isn’t offered for a packet with nothing to draw', async () => {
-      const { list } = await mountList([heard('a', { route: travelled(HILLTOP) })])
-      expect(replayButtons(list)).toHaveLength(0)
-    })
-  })
-
   describe('opening', () => {
     it('opens one row at a time, and closes it again', async () => {
       const { headers, open, getPacket, list } = await mountList([

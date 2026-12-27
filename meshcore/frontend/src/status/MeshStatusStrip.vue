@@ -64,13 +64,15 @@ const figures = computed(() => {
 <style scoped>
 .mesh-status-strip {
   display: grid;
-  gap: 12px;
+  gap: 26px;
+  /* The heading stands as clear of the figures as they do of each other. */
+  padding-top: 8px;
 }
 
 .mesh-status-figures {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
+  gap: 26px 16px;
   margin: 0;
 }
 
