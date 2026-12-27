@@ -28,9 +28,7 @@ export interface PacketAnimation {
 
 /** What to draw of one packet at one moment. */
 export interface PacketFrame {
-  /** The packet itself, or null once it has arrived (or while nothing may move). */
-  packetAt: MeshPosition | null
-  /** The hops made so far, the current one up to the packet. */
+  /** The hops made so far, the current one up to where the packet has got to. */
   trails: { from: MeshPosition; to: MeshPosition; certain: boolean; opacity: number }[]
 }
 
@@ -103,7 +101,7 @@ export function frameOf(
 ): PacketFrame | null {
   const { legs } = animation
   const elapsedMs = Math.max(0, now - animation.startedAt) - (animation.delayMs ?? 0)
-  if (elapsedMs < 0) return { packetAt: null, trails: [] }
+  if (elapsedMs < 0) return { trails: [] }
   const keptForMs =
     animation.trailsKeptForMs === undefined
       ? null
@@ -117,7 +115,6 @@ export function frameOf(
   if (isStill) {
     const opacity = fadeOver(STILL_FADE_MS, elapsedMs)
     return {
-      packetAt: null,
       trails: legs.map((leg) => ({ ...leg, opacity: TRAIL_OPACITY * opacity })),
     }
   }
@@ -135,10 +132,9 @@ export function frameOf(
     }))
     .filter(({ opacity }) => opacity > 0)
   const current = legs[currentIndex]
-  if (!current) return { packetAt: null, trails }
+  if (!current) return { trails }
   const packetAt = pointAlong(current, (elapsedMs % LEG_DURATION_MS) / LEG_DURATION_MS)
   return {
-    packetAt,
     trails: [...trails, { ...current, to: packetAt, opacity: TRAIL_OPACITY }],
   }
 }

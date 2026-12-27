@@ -38,8 +38,12 @@ function drawnLayer() {
   layer.setPalette(MESH_PALETTES.dark)
   const frames = () => drawOnCanvas.mock.lastCall?.[0] ?? []
   const trails = () => frames().flatMap((frame) => frame.trails)
-  /** The packets on the move. */
-  const packets = () => frames().filter(({ packetAt }) => packetAt !== null)
+  /** The packets on the move, and where to: those whose line ends between stops, which are at whole degrees. */
+  const packets = () =>
+    frames().flatMap(({ kind, trails: lines }) => {
+      const at = lines.at(-1)?.to
+      return at && !at.every(Number.isInteger) ? [{ kind, at }] : []
+    })
   const rings = () => drawOnCanvas.mock.lastCall?.[1] ?? []
   return { map, layer, trails, packets, rings }
 }
@@ -66,12 +70,10 @@ describe('MeshLivePacketsLayer', () => {
     vi.advanceTimersByTime(LEG_DURATION_MS / 2)
     expect(packets()).toHaveLength(1)
     expect(packets()[0]!.kind).toBe('trace')
-    const [longitude] = packets()[0]!.packetAt!
+    const [longitude] = packets()[0]!.at
     expect(longitude).toBeGreaterThan(0.4)
     expect(longitude).toBeLessThan(0.6)
-    expect(trails()).toEqual([
-      { from: [0, 0], to: packets()[0]!.packetAt, certain: true, opacity: 0.8 },
-    ])
+    expect(trails()).toEqual([{ from: [0, 0], to: packets()[0]!.at, certain: true, opacity: 0.8 }])
     expect(drawOnCanvas.mock.lastCall![2]).toBe(MESH_PALETTES.dark)
 
     vi.advanceTimersByTime(LEG_DURATION_MS + TRAIL_FADE_MS)
@@ -210,7 +212,7 @@ describe('MeshLivePacketsLayer', () => {
       vi.advanceTimersByTime(LEG_DURATION_MS / 2)
       expect(packets()).toHaveLength(1)
       vi.advanceTimersByTime(LEG_DURATION_MS)
-      const places = packets().map(({ packetAt }) => packetAt!)
+      const places = packets().map(({ at }) => at)
       expect(places).toHaveLength(2)
       expect(places.filter(([, latitude]) => latitude! > 0.1)).toHaveLength(1)
     })
@@ -317,7 +319,7 @@ describe('MeshLivePacketsLayer', () => {
         vi.advanceTimersByTime(LEG_DURATION_MS)
         expect(packets()).toHaveLength(1)
         expect(packets()[0]!.kind).toBe('channel')
-        expect(packets()[0]!.packetAt![0]).toBeGreaterThan(1)
+        expect(packets()[0]!.at[0]).toBeGreaterThan(1)
       })
 
       it('keeps every hop drawn until the last is made and seen, then clears them', () => {

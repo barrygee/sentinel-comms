@@ -3,8 +3,8 @@ import type { MeshPacketKind } from './meshSymbols'
 
 /**
  * The basemap the mesh is drawn on: dark, bright, `mint` for a grey one with sage
- * green controls, or `night` for a map shown in a single colour, where packets
- * differ by shape only.
+ * green controls, or `night` for a map shown in a single colour, where only the
+ * log tells kinds of packet apart.
  */
 export type MeshGround = 'dark' | 'bright' | 'mint' | 'night'
 
@@ -23,8 +23,6 @@ export interface MeshPalette {
    * seen there. A label with a dot of its own covers the node's.
    */
   labelDots: { node: string; own: string } | null
-  /** The outline that lifts a symbol off the map and the lines under it. */
-  outline: string
   link: string
   packets: Readonly<Record<MeshPacketKind, string>>
 }
@@ -62,7 +60,6 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
     nodes: everyNode(WHITE),
     ownNode: LIME,
     labelDots: null,
-    outline: '#0b0c0e',
     link: '#8fb8d8',
     packets: packetsOnDark(LIME),
   },
@@ -79,7 +76,6 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
     },
     ownNode: WHITE,
     labelDots: null,
-    outline: '#16181b',
     link: '#a9bccb',
     packets: packetsOnDark(SAGE),
   },
@@ -89,7 +85,6 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
     nodes: everyNode(BLACK),
     ownNode: '#7a5cff',
     labelDots: { node: WHITE, own: '#7a5cff' },
-    outline: '#ffffff',
     link: '#2f5673',
     packets: {
       advert: '#005f8a',
@@ -109,7 +104,6 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
     ownNode: WHITE,
     labelDots: null,
     // Lit, as black vanishes into this map.
-    outline: '#000000',
     link: '#a0a0a0',
     packets: {
       advert: NIGHT_INK,

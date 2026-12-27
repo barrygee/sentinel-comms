@@ -5,7 +5,8 @@ import type { MeshNodeRole, MeshPacketType } from '../api/meshTypes'
  *
  * Nodes are dots, as AIR's airports are, in the colours of `meshPalette.ts`: by role on the
  * mint map, and all alike on the others. Colour isn't the only way to tell a role: the node list gives it in words, and so can a node's label.
- * A packet's kind is told by shape and colour, since a moving one has no words beside it.
+ * A packet's kind has a colour, which its lines on the map are drawn in, and a shape, which
+ * goes with that colour in the log.
  */
 
 /** The side of the square the shapes below are drawn in. */
