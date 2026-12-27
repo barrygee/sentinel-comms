@@ -1,12 +1,7 @@
 <template>
   <MeshDetailSection :heading="`Heard by ${hearings.length.toLocaleString()}`">
     <ol class="mesh-hearings">
-      <MeshHearingEntry
-        v-for="(hearing, index) in listed"
-        :key="index"
-        :hearing="hearing"
-        :first-heard-at="detail.firstHeardAt"
-      />
+      <MeshHearingEntry v-for="(hearing, index) in listed" :key="index" :hearing="hearing" />
     </ol>
     <MeshLogButton v-if="listed.length < hearings.length" @click="showsAll = true">
       Show all {{ hearings.length.toLocaleString() }}
