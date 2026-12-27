@@ -56,12 +56,13 @@ const delivery = computed(() => deliveryLabel(props.message))
   max-width: min(88%, 620px);
   margin-top: 14px;
   padding: 9px 14px 10px;
-  background: var(--mesh-control-bg, rgb(255 255 255 / 6%));
+  /* Just enough to tell one message from the next. */
+  background: color-mix(in srgb, var(--mesh-ink, #ffffff) 1.5%, transparent);
 }
 
 .mesh-message--own {
   align-self: flex-end;
-  background: color-mix(in srgb, var(--mesh-accent-ink, #ffffff) 22%, transparent);
+  background: color-mix(in srgb, var(--mesh-accent-ink, #ffffff) 6%, transparent);
 }
 
 .mesh-message--continued {
