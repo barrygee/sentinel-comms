@@ -4,6 +4,7 @@ import {
   frameOf,
   LEG_DURATION_MS,
   pointAlong,
+  WHOLE_WAY_FADE_MS,
   routeLegs,
   STILL_FADE_MS,
   TRAIL_FADE_MS,
@@ -130,6 +131,38 @@ describe('frameOf', () => {
     expect(frameAt(299, delayed)).toEqual({ packetAt: null, trails: [] })
     expect(frameAt(300, delayed)).toEqual(frameAt(0))
     expect(frameAt(300 + 2 * LEG_DURATION_MS + TRAIL_FADE_MS, delayed)).toBeNull()
+  })
+
+  describe('of a replay', () => {
+    const KEPT_FOR_MS = 2_000
+    const replayed = { ...twoHops, trailsKeptForMs: KEPT_FOR_MS }
+    const wholeWay = (opacity: number) => ({
+      packetAt: null,
+      trails: [
+        { ...FIRST_LEG, opacity },
+        { ...SECOND_LEG, opacity },
+      ],
+    })
+
+    it('keeps each hop drawn in full as the packet goes on, and once it has arrived', () => {
+      const moving = frameAt(LEG_DURATION_MS * 1.9, replayed)!
+      expect(moving.trails[0]).toEqual({ ...FIRST_LEG, opacity: 0.8 })
+      expect(moving.trails).toHaveLength(2)
+      expect(frameAt(2 * LEG_DURATION_MS, replayed)).toEqual(wholeWay(0.8))
+      expect(frameAt(KEPT_FOR_MS, replayed)).toEqual(wholeWay(0.8))
+    })
+
+    it('then fades every hop together, and is over', () => {
+      expect(frameAt(KEPT_FOR_MS + WHOLE_WAY_FADE_MS / 2, replayed)).toEqual(wholeWay(0.4))
+      expect(frameAt(KEPT_FOR_MS + WHOLE_WAY_FADE_MS, replayed)).toBeNull()
+    })
+
+    it('fades a route that set off later at the same moment as the rest', () => {
+      const delayed = { ...replayed, delayMs: LEG_DURATION_MS }
+      expect(frameAt(KEPT_FOR_MS, delayed)).toEqual(wholeWay(0.8))
+      expect(frameAt(KEPT_FOR_MS + WHOLE_WAY_FADE_MS / 2, delayed)).toEqual(wholeWay(0.4))
+      expect(frameAt(KEPT_FOR_MS + WHOLE_WAY_FADE_MS, delayed)).toBeNull()
+    })
   })
 
   it('with less motion asked for, shows the whole route at once, then fades it', () => {

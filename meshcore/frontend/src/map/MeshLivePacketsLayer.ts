@@ -4,7 +4,7 @@ import type { ExpectedLeg } from './expectedLegs'
 import type { MeshPalette } from './meshPalette'
 import type { MeshPosition } from './meshPositions'
 import { MeshTrafficCanvas, type DrawnFrame, type DrawnRing } from './MeshTrafficCanvas'
-import { meshPacketKind } from './meshSymbols'
+import { meshPacketKind, type MeshPacketKind } from './meshSymbols'
 import {
   frameOf,
   LEG_DURATION_MS,
@@ -14,10 +14,18 @@ import {
 } from './packetAnimation'
 import { ringsOf, type TransmissionAnimation } from './transmissionRing'
 
+/** How long the whole way of a replayed packet, or a message sent from here, stays drawn once it has arrived everywhere. */
+const WHOLE_WAY_HOLD_MS = 2_500
 /** Packets drawn at once; on a busier mesh the oldest makes way. */
 const MAX_ANIMATIONS = 60
 /** Packets whose drawn hops are remembered, for the later observers of the same packet. */
 const MAX_REMEMBERED_PACKETS = 300
+
+/** Part of a packet's way that is made in one go, and how long after it sets off that starts. */
+interface WayBranch {
+  legs: RouteLeg[]
+  delayMs: number
+}
 
 function legKey({ from, to }: RouteLeg): string {
   return `${from.join()}>${to.join()}`
@@ -60,7 +68,8 @@ export class MeshLivePacketsLayer {
 
   /**
    * Draw a message leaving the operator's own radio, from where it is, and going
-   * on along the hops it is expected to make.
+   * on along the hops it is expected to make. They stay drawn until it has made
+   * them all: the first are often so short that its rings cover them.
    */
   showTransmission(
     type: MeshPacketType,
@@ -71,21 +80,25 @@ export class MeshLivePacketsLayer {
     const kind = meshPacketKind(type)
     const startedAt = performance.now()
     this.transmissions.push({ kind, from, startedAt })
-    for (const { step, leg } of expectedLegs) {
-      this.animate({ kind, legs: [leg], startedAt, delayMs: this.delayBefore(step) })
-    }
+    this.animateWholeWay(
+      kind,
+      startedAt,
+      expectedLegs.map(({ step, leg }) => ({ legs: [leg], delayMs: this.delayBefore(step) })),
+    )
     this.requestFrame()
   }
 
   /**
-   * Draw a packet again, along every route it was heard on at once. Uncertain
-   * hops are always drawn: the operator asked for this packet's whole way.
+   * Draw a packet again, along every route it was heard on at once, in place of
+   * any whole way still drawn from before. Each hop stays drawn until the whole way has been
+   * seen. Uncertain hops are always drawn: the operator asked for all of it.
    */
   replay({ type, hearings }: MeshPacketDetail): void {
     if (!this.isShown) return
     const kind = meshPacketKind(type)
     const startedAt = performance.now()
     const drawn = new Set<string>()
+    const branches: WayBranch[] = []
     for (const { route } of hearings) {
       const allLegs = routeLegs(route)
       // Observers share the start of a flooded packet's route: draw it once, and
@@ -94,13 +107,10 @@ export class MeshLivePacketsLayer {
       if (firstNew === -1) continue
       const legs = allLegs.slice(firstNew)
       for (const leg of legs) drawn.add(legKey(leg))
-      this.animate({
-        kind,
-        legs,
-        startedAt,
-        delayMs: this.delayBefore(firstNew),
-      })
+      branches.push({ legs, delayMs: this.delayBefore(firstNew) })
     }
+    this.animations = this.animations.filter((animation) => !animation.trailsKeptForMs)
+    this.animateWholeWay(kind, startedAt, branches)
   }
 
   /** Draw in `palette` from the next frame on. Nothing is drawn before the first. */
@@ -131,6 +141,17 @@ export class MeshLivePacketsLayer {
   /** How long after its packet sets off a hop starts. Where nothing may move, all show at once. */
   private delayBefore(hopIndex: number): number {
     return this.reducedMotion.matches ? 0 : hopIndex * LEG_DURATION_MS
+  }
+
+  /** Draw a packet along all of `branches`, keeping every hop until the last is made and seen. */
+  private animateWholeWay(
+    kind: MeshPacketKind,
+    startedAt: number,
+    branches: readonly WayBranch[],
+  ): void {
+    const arrivalsMs = branches.map(({ legs, delayMs }) => delayMs + legs.length * LEG_DURATION_MS)
+    const trailsKeptForMs = Math.max(...arrivalsMs) + WHOLE_WAY_HOLD_MS
+    for (const branch of branches) this.animate({ kind, startedAt, trailsKeptForMs, ...branch })
   }
 
   private animate(animation: PacketAnimation): void {

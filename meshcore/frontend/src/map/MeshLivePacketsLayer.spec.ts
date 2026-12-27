@@ -12,7 +12,7 @@ import type { ExpectedLeg } from './expectedLegs'
 import { MeshLivePacketsLayer } from './MeshLivePacketsLayer'
 import { MeshTrafficCanvas } from './MeshTrafficCanvas'
 import { MESH_PALETTES } from './meshPalette'
-import { LEG_DURATION_MS, TRAIL_FADE_MS } from './packetAnimation'
+import { LEG_DURATION_MS, WHOLE_WAY_FADE_MS, TRAIL_FADE_MS } from './packetAnimation'
 import { RING_COUNT, RING_DURATION_MS, RING_INTERVAL_MS } from './transmissionRing'
 
 /**
@@ -215,6 +215,36 @@ describe('MeshLivePacketsLayer', () => {
       expect(places.filter(([, latitude]) => latitude! > 0.1)).toHaveLength(1)
     })
 
+    it('keeps the whole way on the map until it has arrived everywhere, then clears it', () => {
+      const { layer, trails, packets } = drawnLayer()
+      // The second route is the longer, and sets off along its own hops once it leaves the first.
+      layer.replay(heardOn(oneHop, travelled(WEST, MIDDLE, EAST, NORTH)))
+      const arrivedMs = 3 * LEG_DURATION_MS
+      vi.advanceTimersByTime(arrivedMs + 2_400)
+      expect(packets()).toEqual([])
+      expect(trails().map(({ from, to, opacity }) => [from, to, opacity])).toEqual([
+        [[0, 0], [1, 0], 0.8],
+        [[1, 0], [2, 0], 0.8],
+        [[2, 0], [1, 1], 0.8],
+      ])
+      vi.advanceTimersByTime(200 + WHOLE_WAY_FADE_MS)
+      expect(trails()).toEqual([])
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('takes the place of the replay before it, and leaves live packets be', () => {
+      const { layer, trails } = drawnLayer()
+      layer.replay(heardOn(travelled(WEST, NORTH)))
+      vi.advanceTimersByTime(LEG_DURATION_MS + 50)
+      layer.play(meshPacket('bb', { route: travelled(MIDDLE, EAST) }), true)
+      layer.replay(heardOn(oneHop))
+      vi.advanceTimersByTime(LEG_DURATION_MS / 2)
+      expect(trails().map(({ from }) => from)).toEqual([
+        [1, 0],
+        [0, 0],
+      ])
+    })
+
     it('shows every route at once when less motion is asked for', () => {
       reducedMotion = true
       const { layer, trails, packets } = drawnLayer()
@@ -288,6 +318,22 @@ describe('MeshLivePacketsLayer', () => {
         expect(packets()).toHaveLength(1)
         expect(packets()[0]!.kind).toBe('channel')
         expect(packets()[0]!.packetAt![0]).toBeGreaterThan(1)
+      })
+
+      it('keeps every hop drawn until the last is made and seen, then clears them', () => {
+        const { layer, trails, packets, rings } = drawnLayer()
+        layer.showTransmission('grp_txt', [0, 0], expectedLegs)
+        vi.advanceTimersByTime(2 * LEG_DURATION_MS + 2_400)
+        expect(rings()).toEqual([])
+        expect(packets()).toEqual([])
+        expect(trails().map(({ from, to, opacity }) => [from, to, opacity])).toEqual([
+          [[0, 0], [1, 0], 0.8],
+          [[0, 0], [1, 1], 0.8],
+          [[1, 0], [2, 0], 0.8],
+        ])
+        vi.advanceTimersByTime(200 + WHOLE_WAY_FADE_MS)
+        expect(trails()).toEqual([])
+        expect(vi.getTimerCount()).toBe(0)
       })
 
       it('shows them all at once, still, where nothing may move', () => {
