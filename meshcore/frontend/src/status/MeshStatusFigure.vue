@@ -1,13 +1,13 @@
 <template>
   <div class="mesh-status-figure">
     <dt class="mesh-status-figure-label">{{ label }}</dt>
-    <dd class="mesh-status-figure-value">{{ value }}</dd>
+    <dd class="mesh-status-figure-value"><slot /></dd>
   </div>
 </template>
 
 <script setup lang="ts">
-/** One figure of the mesh’s status. Its parent is a `<dl>`. */
-defineProps<{ label: string; value: string }>()
+/** One figure of the mesh’s status, in its slot. Its parent is a `<dl>`. */
+defineProps<{ label: string }>()
 </script>
 
 <style scoped>

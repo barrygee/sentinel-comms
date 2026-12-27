@@ -48,6 +48,7 @@ describe('MeshInformation', () => {
         'Per min': '–',
         Nodes: '0',
         'Active 24h': '0',
+        Connection: '–',
       })
     })
 
@@ -85,7 +86,7 @@ describe('MeshInformation', () => {
       const store = useMeshStore()
       const legend = mountLegend()
       const state = legend.get('[role="status"]')
-      expect(state.text()).toBe('')
+      expect(state.text()).toBe('–')
       for (const [streamState, label] of [
         ['connecting', 'Connecting'],
         ['live', 'Live'],
@@ -94,6 +95,7 @@ describe('MeshInformation', () => {
         store.streamState = streamState
         await legend.vm.$nextTick()
         expect(state.text()).toBe(label)
+        expect(figuresOf(legend).Connection).toBe(label)
       }
     })
   })

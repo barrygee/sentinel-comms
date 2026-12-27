@@ -78,7 +78,7 @@ const { onTabKeydown } = useTabListKeyboard({
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
   font: inherit;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -102,7 +102,6 @@ const { onTabKeydown } = useTabListKeyboard({
 
 .mesh-panel-tab-count {
   display: none;
-  font-weight: 500;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
 }

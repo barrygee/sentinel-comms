@@ -91,7 +91,6 @@ function uncertaintyOf({ namedAs, candidates }: MeshRouteStop): string {
 .mesh-route-step-number {
   font-size: 11px;
   font-weight: 400;
-  letter-spacing: 0.04em;
   line-height: 20px;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
@@ -136,6 +135,5 @@ function uncertaintyOf({ namedAs, candidates }: MeshRouteStop): string {
   font-size: 13px;
   font-weight: 600;
   line-height: 20px;
-  letter-spacing: 0.02em;
 }
 </style>

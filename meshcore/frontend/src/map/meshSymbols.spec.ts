@@ -91,7 +91,6 @@ describe('mesh palettes', () => {
       for (const colour of [palette.link, ...Object.values(palette.packets)]) {
         expect(contrastRatio(colour, palette.ground)).toBeGreaterThanOrEqual(3)
       }
-      expect(contrastRatio(palette.group.text, palette.group.fill)).toBeGreaterThanOrEqual(4.5)
       const { node, own } = palette.labelDots ?? {}
       for (const colour of [
         ...(node ? [node] : Object.values(palette.nodes)),

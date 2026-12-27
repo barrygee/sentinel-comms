@@ -70,8 +70,6 @@ describe('useMeshMapLayers', () => {
     expect([...map.layers.keys()]).toEqual([
       MESH_LAYER.links,
       MESH_LAYER.nodeNames,
-      MESH_LAYER.nodeGroups,
-      MESH_LAYER.nodeGroupCounts,
       MESH_LAYER.hoveredNodeName,
       MESH_LAYER.nodes,
     ])
@@ -225,8 +223,6 @@ describe('useMeshMapLayers', () => {
       MESH_LAYER.links,
       MESH_LAYER.nodes,
       MESH_LAYER.bareNodeNames,
-      MESH_LAYER.nodeGroups,
-      MESH_LAYER.nodeGroupCounts,
       MESH_LAYER.hoveredBareNodeName,
     ])
     expect(map.featuresOf(MESH_LAYER.nodes)).toHaveLength(2)

@@ -141,10 +141,13 @@ function showFailure(error: unknown): void {
   gap: 6px 8px;
 }
 
-/* A line to begin with, growing as it is written in. */
+/* A line to begin with, growing as it is written in. Its text is set as the messages above it are. */
 .mesh-composer .mesh-composer-text :deep(textarea) {
   min-height: 40px;
   max-height: 96px;
+  font-size: 13px;
+  letter-spacing: normal;
+  line-height: 1.45;
   field-sizing: content;
 }
 
@@ -158,8 +161,8 @@ function showFailure(error: unknown): void {
 }
 
 .mesh-composer-note {
-  font-size: 10px;
-  letter-spacing: 0.08em;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .mesh-composer-error {

@@ -75,6 +75,7 @@ import { useMeshRadios } from '@sentinel/meshcore/composables/useMeshRadios'
 import { useMeshMapLayers } from '@sentinel/meshcore/composables/useMeshMapLayers'
 import { MESH_LAYER_IDS } from '@sentinel/meshcore/map/meshLayerIds'
 import { commsMeshApi, meshGroundFor } from './composables/commsMesh'
+import { useSentinelLocationMarks } from './composables/useSentinelLocationMarks'
 import { commsMapCoveredEdges, isSidebarOverMap } from './composables/commsMapCover'
 import MapLibreMap from '@sentinel/map-kit/MapLibreMap.vue'
 import CommsSideMenu from './CommsSideMenu.vue'
@@ -82,9 +83,6 @@ import CommsMeshPanel from './CommsMeshPanel.vue'
 import CommsFilter from './CommsFilter.vue'
 import { sidebarPaneSelector } from '@sentinel/shell-api/constants/sidebarPanes'
 import { useSidebarPaneTarget } from '@sentinel/shell-api/composables/useSidebarPaneTarget'
-import { UserLocationMarker } from '@sentinel/map-kit/UserLocationMarker'
-import { useSdrManagerSitesStore } from '@sentinel/shell-api/stores/sdrManagerSites'
-import { useSettingsStore } from '@sentinel/shell-api/stores/settings'
 import { AprsStationsControl } from './controls/aprs/AprsStationsControl'
 import { AprsRouteLayers } from './controls/aprs-routes/AprsRouteLayers'
 import { useAprsReceiverPosition } from './composables/useAprsReceiverPosition'
@@ -92,7 +90,6 @@ import { RepeatersControl } from './controls/repeaters/RepeatersControl'
 import { CoordinateGridControl } from '@sentinel/map-kit/controls/coordinate-grid/CoordinateGridControl'
 import { CommsRangeRingsControl } from '@sentinel/map-kit/controls/range-rings/CommsRangeRingsControl'
 import { NamesToggleControl } from '@sentinel/map-kit/controls/names/NamesToggleControl'
-import { SdrManagerSitesControl } from '@sentinel/map-kit/controls/sdr-manager-sites/SdrManagerSitesControl'
 import { RoadsToggleControl } from '@sentinel/map-kit/controls/roads/RoadsToggleControl'
 
 /** Zoom level the map flies to when centring on the user's location. */
@@ -102,8 +99,6 @@ const themeStore = useThemeStore()
 const commsStore = useCommsStore()
 const repeatersStore = useRepeatersStore()
 const basemapStore = useBasemapStore()
-const sdrManagerSitesStore = useSdrManagerSitesStore()
-const settingsStore = useSettingsStore()
 const mapRef = ref<InstanceType<typeof MapLibreMap> | null>(null)
 const { ready: searchPaneReady } = useSidebarPaneTarget('search')
 
@@ -155,7 +150,11 @@ watch(meshShown, (isShown) => {
 const { location: userLocation, start: startLocation } = useUserLocation()
 const getUserLocation = (): [number, number] | null =>
   userLocation.value ? [userLocation.value.lon, userLocation.value.lat] : null
-const _locationMarker = new UserLocationMarker('user-location-marker')
+// The mesh map is of the mesh alone: the operator's radios are on it as nodes.
+const sentinelLocationMarks = useSentinelLocationMarks(
+  computed(() => !meshShown.value),
+  getUserLocation,
+)
 
 // Where the range rings are centred — your own position by default, but equally
 // an SDR host site or a chosen point (see useRangeRingOrigin). Shared app-wide, so
@@ -178,9 +177,6 @@ let _repeatersControl: RepeatersControl | null = null
 let _rangeRingsControl: CommsRangeRingsControl | null = null
 let _gridControl: CoordinateGridControl | null = null
 let _namesControl: NamesToggleControl | null = null
-// SDR host sites are plotted on every domain map, this one included — see
-// SdrManagerSitesControl. No side-menu button: the sites are always shown.
-let _sdrManagerSitesControl: SdrManagerSitesControl | null = null
 let _roadsControl: RoadsToggleControl | null = null
 
 // Borders have no rail button: Settings › Map is their only switch, and
@@ -251,14 +247,6 @@ function onMapCreated(m: Map) {
   // apply the stored visibility to this map's style.
   _namesControl = new NamesToggleControl(basemapStore)
   _roadsControl = new RoadsToggleControl(basemapStore)
-  _sdrManagerSitesControl = new SdrManagerSitesControl(sdrManagerSitesStore, settingsStore, {
-    // The operator's own position joins the grouping pass, so an SDR host sitting
-    // on top of it collapses into a count instead of two marks smearing
-    // together; the marker is handed over so the count can stand in for it.
-    getUserLocation,
-    userMarker: _locationMarker,
-  })
-  _sdrManagerSitesControl.onAdd(m)
   _rangeRingsControl.onAdd(m)
   _gridControl.onAdd(m)
   _aprsControl.onAdd(m)
@@ -281,7 +269,7 @@ function onMapCreated(m: Map) {
   // Begin resolving the user's location, show its marker, and enable the
   // right-click "set my location" menu.
   startLocation()
-  _locationMarker.addTo(m)
+  sentinelLocationMarks.attach(m)
   ctxMenu.attach(m)
 }
 
@@ -342,16 +330,11 @@ onMounted(() => {
     (visible) => _repeatersControl?.setVisible(visible),
   )
 
-  // Keep the location marker and the grid's "my square" in sync with the live fix.
+  // Keep the grid's "my square" in sync with the live fix.
   watch(
     userLocation,
     (location) => {
       _gridControl?.setUserPosition(location ? [location.lon, location.lat] : null)
-      if (!location) {
-        _locationMarker.remove()
-        return
-      }
-      _locationMarker.update(location.lon, location.lat)
     },
     { immediate: true },
   )
@@ -397,9 +380,6 @@ onUnmounted(() => {
   _repeatersControl?.onRemove()
   _namesControl?.onRemove()
   _roadsControl?.onRemove()
-  _sdrManagerSitesControl?.onRemove()
-  _sdrManagerSitesControl = null
-  _locationMarker.remove()
   _rangeRingsControl = _aprsControl = null
   _repeatersControl = null
   _namesControl = _roadsControl = null

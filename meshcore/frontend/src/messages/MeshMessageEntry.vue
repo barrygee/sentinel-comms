@@ -46,6 +46,7 @@ const delivery = computed(() => deliveryLabel(props.message))
 .mesh-message-head {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 2px 10px;
   justify-content: space-between;
 }
@@ -57,14 +58,14 @@ const delivery = computed(() => deliveryLabel(props.message))
 
 .mesh-message-head time,
 .mesh-message-delivery {
-  font-size: 10px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
-  font-weight: 400;
-  letter-spacing: 0.08em;
 }
 
+/* Line breaks as sent; doubled spaces as one, as the conversation list shows them. */
 .mesh-message-text {
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  white-space: pre-line;
 }
 </style>
