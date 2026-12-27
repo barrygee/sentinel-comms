@@ -14,6 +14,7 @@ from pydantic.alias_generators import to_camel
 from sentinel_meshcore.packet_log import LoggedPacket, RoutedHearing
 from sentinel_meshcore.store.tables import MeshLink, MeshMessage, MeshNode, MeshPacket
 from sentinel_meshcore.topology.route import RouteMeaning, RouteStop, StopKind
+from sentinel_meshcore.topology.spread import ExpectedHop
 
 
 class _View(BaseModel):
@@ -50,11 +51,26 @@ class NodeView(_View):
         )
 
 
+class ExpectedHopView(_View):
+    """One node expected to pass a message to the next."""
+
+    step: int = Field(description="Hops that happen at once share a step; the first is 0")
+    from_public_key: str
+    to_public_key: str
+
+    @classmethod
+    def of(cls, hop: ExpectedHop) -> Self:
+        return cls(step=hop.step, from_public_key=hop.from_public_key, to_public_key=hop.to_public_key)
+
+
 class TransmissionView(_View):
     """The operator's own radio sending a message, as it happens."""
 
     public_key: str = Field(description="The radio's")
     type: str = Field(description="The packet's type, as in a packet")
+    expected_hops: list[ExpectedHopView] = Field(
+        description="Its likely way, from which nodes have heard one another; nearest first, and never a record"
+    )
 
 
 class LinkView(_View):

@@ -53,13 +53,16 @@ from sentinel_meshcore.store.source_passwords import SourcePasswords
 from sentinel_meshcore.store.tables import MeshNode
 from sentinel_meshcore.topology.directory import KnownNode, NodeDirectory
 from sentinel_meshcore.topology.links import LinkCounter
-from sentinel_meshcore.views import NodeView, PacketView, TransmissionView
+from sentinel_meshcore.topology.spread import ExpectedHop, expected_hops
+from sentinel_meshcore.views import ExpectedHopView, NodeView, PacketView, TransmissionView
 
 logger = logging.getLogger(__name__)
 
 PRUNE_INTERVAL_S = 10 * 60
 MIN_PRUNE_INTERVAL_S = 30
 _MS_PER_MINUTE = 60 * 1000
+# The busiest links a sent message is followed along; far more than one radio's surroundings have.
+_MAX_FOLLOWED_LINKS = 2_000
 
 
 def _keyring_for(config: MeshcoreConfig, radio_channels: Sequence[ChannelKey]) -> ChannelKeyring:
@@ -284,7 +287,12 @@ class MeshcoreContainer:
         on_channel = isinstance(message.target, ChannelTarget)
         if self.live.has_listeners:
             payload_type = PayloadType.GRP_TXT if on_channel else PayloadType.TXT_MSG
-            view = TransmissionView(public_key=radio.public_key, type=payload_type.name.lower())
+            hops = await self._expected_hops(radio, message)
+            view = TransmissionView(
+                public_key=radio.public_key,
+                type=payload_type.name.lower(),
+                expected_hops=[ExpectedHopView.of(hop) for hop in hops],
+            )
             self.live.send("transmission", view.to_json())
         if isinstance(message.target, ChannelTarget):
             await self.ingest(
@@ -296,6 +304,17 @@ class MeshcoreContainer:
                     transmitted=True,
                 )
             )
+
+    async def _expected_hops(self, radio: ReadyRadio, message: OutgoingMessage) -> list[ExpectedHop]:
+        """The way a message is likely to go, by the links heard lately."""
+        links = await self.reader.links(None, _MAX_FOLLOWED_LINKS)
+        recipient_key = None if isinstance(message.target, ChannelTarget) else message.target.public_key
+        return expected_hops(
+            radio.public_key,
+            [(link.from_public_key, link.to_public_key) for link in links],
+            self._directory,
+            recipient_key,
+        )
 
     def _channel_label(self, channel: ChannelKey) -> str:
         """What a channel is called here: the operator's name for its key wins over the radio's."""

@@ -40,6 +40,7 @@ from sentinel_meshcore.sources.supervisor import SourceSupervisor
 from sentinel_meshcore.store.engine import create_mesh_engine
 
 RADIO_KEY, REPEATER_KEY = "ab" * 32, "98bed7" + "11" * 29
+SIDE_REPEATER_KEY = "77" * 32
 ALICE = RadioContact("cc" * 32, "Alice")
 CHANNEL = ChannelTarget(1, ChannelKey("#test", build.OPERATOR_KEY))
 RADIO = ReadyRadio(RADIO_KEY, "Base", RadioSettings(869.618, 62.5, 8, 8), (CHANNEL,), (ALICE,))
@@ -203,7 +204,28 @@ class TestShowingATransmission:
         assert (await client.post("/messages", json={"text": "hello", **target})).status_code == 200
         assert [name for name, _ in told] == expected
         packet_type = "grp_txt" if "channelIndex" in target else "txt_msg"
-        assert told[0][1] == {"publicKey": RADIO_KEY, "type": packet_type}
+        assert told[0][1] == {"publicKey": RADIO_KEY, "type": packet_type, "expectedHops": []}
+
+    @pytest.mark.parametrize(
+        ("target", "way"),
+        [
+            ({"channelIndex": 1, "channelName": "#test"}, [REPEATER_KEY, SIDE_REPEATER_KEY]),
+            ({"contactKey": ALICE.public_key}, [REPEATER_KEY, ALICE.public_key]),
+        ],
+    )
+    async def test_open_maps_are_told_the_way_it_is_expected_to_go(self, client, container, monkeypatch, target, way):
+        now_ms = int(time.time() * 1000)
+        await container.learn_nodes([ReportedNode(SIDE_REPEATER_KEY, "Side", "repeater", 54.3, -1.0, 0, now_ms)])
+        links = [(RADIO_KEY, REPEATER_KEY), (REPEATER_KEY, SIDE_REPEATER_KEY), (REPEATER_KEY, ALICE.public_key)]
+        await container._store.count_links(links, now_ms)
+        told = []
+        monkeypatch.setattr(type(container.live), "has_listeners", True)
+        monkeypatch.setattr(container.live, "send", lambda _name, text: told.append(json.loads(text)))
+        assert (await client.post("/messages", json={"text": "hello", **target})).status_code == 200
+        assert told[0]["expectedHops"] == [
+            {"step": 0, "fromPublicKey": RADIO_KEY, "toPublicKey": way[0]},
+            {"step": 1, "fromPublicKey": way[0], "toPublicKey": way[1]},
+        ]
 
     async def test_a_message_the_radio_refused_is_not_shown(self, client, connection):
         connection.failure = RadioRefusedError("no")

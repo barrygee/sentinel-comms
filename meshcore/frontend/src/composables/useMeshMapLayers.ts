@@ -1,6 +1,7 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import type { MeshNode } from '../api/meshTypes'
+import { expectedLegs } from '../map/expectedLegs'
 import { centreOnPlace, framePlaces, type MapEdges } from '../map/mapFraming'
 import { MeshLinksLayer } from '../map/MeshLinksLayer'
 import { MeshLivePacketsLayer } from '../map/MeshLivePacketsLayer'
@@ -199,7 +200,11 @@ export function useMeshMapLayers({
   const stopHearingTransmissions = store.onTransmission((transmission) => {
     if (!log.acceptsTransmission(transmission)) return
     const from = nodePosition(store.nodes.get(transmission.publicKey))
-    if (from) layers?.packets.showTransmission(transmission.type, from)
+    if (!from) return
+    const legs = store.uncertainHopsShown
+      ? expectedLegs(transmission.expectedHops, store.nodes)
+      : []
+    layers?.packets.showTransmission(transmission.type, from, legs)
   })
   const stopShowing = store.onMapRequest(showOnMap)
   onScopeDispose(() => {
