@@ -23,40 +23,38 @@ defineProps<{ facts: MeshFact[] }>()
 </script>
 
 <style scoped>
-/* Stacked like the app's data cells: caption above, value below. */
 .mesh-fact-list {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   margin: 0;
 }
 
+/* One line each, the values lined up down the list. */
 .mesh-fact {
   display: grid;
-  gap: 4px;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
 }
 
 .mesh-fact dt {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  line-height: 20px;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 
 .mesh-fact dd {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.45;
+  font-size: 13px;
+  line-height: 20px;
   overflow-wrap: anywhere;
-  letter-spacing: 0.06em;
 }
 
 /* Bytes and keys: even digits, in the app's own face. */
-.mesh-fact-code {
+.mesh-fact .mesh-fact-code {
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
-  font-size: 13px;
-  font-weight: 400;
+  letter-spacing: 0.04em;
 }
 </style>
