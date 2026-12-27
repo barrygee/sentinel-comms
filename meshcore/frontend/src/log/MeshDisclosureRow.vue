@@ -1,27 +1,21 @@
 <template>
   <li class="mesh-disclosure-row" :class="{ 'mesh-disclosure-row--open': open }">
-    <div class="mesh-disclosure-row-bar">
-      <button
-        type="button"
-        class="mesh-disclosure-row-header"
-        :aria-expanded="open"
-        :aria-controls="open ? bodyId : undefined"
-        @click="emit('toggle')"
-      >
-        <span class="mesh-disclosure-row-summary"><slot name="summary" /></span>
-        <span class="mesh-disclosure-row-chevron"><ChevronIcon /></span>
-      </button>
-      <slot name="action" />
-    </div>
+    <button
+      type="button"
+      class="mesh-disclosure-row-header"
+      :aria-expanded="open"
+      :aria-controls="open ? bodyId : undefined"
+      @click="emit('toggle')"
+    >
+      <span class="mesh-disclosure-row-summary"><slot name="summary" /></span>
+      <span class="mesh-disclosure-row-chevron"><ChevronIcon /></span>
+    </button>
     <div v-if="open" :id="bodyId" class="mesh-disclosure-row-body"><slot /></div>
   </li>
 </template>
 
 <script setup lang="ts">
-/**
- * One entry of a list, opening beneath itself. The list decides which entry is open. The
- * `action` slot is for a button of the entry's own, beside the one that opens it.
- */
+/** One entry of a list, opening beneath itself. The list decides which entry is open. */
 import { useId } from 'vue'
 import ChevronIcon from '@sentinel/ui/icons/ChevronIcon.vue'
 
@@ -44,16 +38,11 @@ const bodyId = useId()
   background: var(--mesh-row-highlight, rgb(255 255 255 / 4%));
 }
 
-.mesh-disclosure-row-bar {
-  display: flex;
-}
-
 .mesh-disclosure-row-header {
   display: flex;
-  flex: 1;
   align-items: center;
   gap: 12px;
-  min-width: 0;
+  width: 100%;
   min-height: 44px;
   padding: var(--mesh-row-padding, 13px) 20px var(--mesh-row-padding, 13px) 24px;
   border: 0;

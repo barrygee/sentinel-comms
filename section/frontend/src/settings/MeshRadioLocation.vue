@@ -1,21 +1,24 @@
 <template>
   <form :aria-label="`Location of ${name}`" class="mesh-radio-location" @submit.prevent="save">
-    <BaseTextField
-      v-model="latitudeText"
-      v-bind="COORDINATE_FIELD"
-      label="Latitude"
-      placeholder="e.g. 54.9783"
-      :disabled="!canEdit"
-      :error="latitudeError"
-    />
-    <BaseTextField
-      v-model="longitudeText"
-      v-bind="COORDINATE_FIELD"
-      label="Longitude"
-      placeholder="e.g. -1.6178"
-      :disabled="!canEdit"
-      :error="longitudeError"
-    />
+    <div class="mesh-radio-location-coordinates">
+      <BaseTextField
+        v-model="latitudeText"
+        v-bind="COORDINATE_FIELD"
+        label="Latitude"
+        placeholder="e.g. 54.9783"
+        :disabled="!canEdit"
+        :error="latitudeError"
+      />
+      <BaseTextField
+        v-model="longitudeText"
+        class="mesh-radio-location-longitude"
+        v-bind="COORDINATE_FIELD"
+        label="Longitude"
+        placeholder="e.g. -1.6178"
+        :disabled="!canEdit"
+        :error="longitudeError"
+      />
+    </div>
     <p v-if="!radio.connected" class="mesh-radio-location-note">
       The radio keeps its location, so connect it to change this.
     </p>
@@ -131,6 +134,26 @@ const remove = (): Promise<void> => changeLocation(null)
   display: grid;
   /* As between the rows of the form it is in (meshForm.css). */
   gap: 32px;
+}
+
+/* One position, so one line; the latitude's caption stays in the form's caption column. */
+.mesh-radio-location-coordinates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  /* An error under one field must not move the other. */
+  align-items: start;
+}
+
+.mesh-radio-location-longitude {
+  --ba-form-field-label-width: 84px;
+}
+
+/* Half a phone's width can't show a whole coordinate beside its caption. */
+@media (max-width: 600px) {
+  .mesh-radio-location-coordinates {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .mesh-radio-location-note {

@@ -42,7 +42,7 @@ const bodyId = useId()
 
 .mesh-legend-section-body {
   display: grid;
-  gap: 26px;
+  gap: 36px;
   /* Scrolls by itself, so the traffic below stays in sight. */
   max-height: 45vh;
   overflow-y: auto;
