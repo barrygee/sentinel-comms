@@ -441,14 +441,14 @@ describe('MeshNodesLayer', () => {
       expect(counts()).toEqual([written])
     })
 
-    it('come apart at zoom 11, where every node is drawn, and go back again', () => {
-      const { map, counts, grouped, show } = layerAt(10.9)
+    it('come apart at zoom 7, where every node is drawn, and go back again', () => {
+      const { map, counts, grouped, show } = layerAt(6.9)
       show([meshNode('a', SUMMIT), meshNode('b', BESIDE)])
       expect(counts()).toEqual(['2'])
-      map.zoom = 11
+      map.zoom = 7
       map.fire('moveend')
       expect([counts(), grouped()]).toEqual([[], []])
-      map.zoom = 8
+      map.zoom = 6
       map.fire('moveend')
       expect(counts()).toEqual(['2'])
     })
