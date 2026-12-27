@@ -28,14 +28,20 @@ const settingsStore = useSettingsStore()
   font-size: var(--settings-text-body);
 }
 
-.comms-mesh-scopes :deep(:is(.mesh-scope-row-name, .mesh-scope-menu-name)) {
-  font-size: var(--settings-text-value);
-  letter-spacing: 0.04em;
-}
-
-.comms-mesh-scopes :deep(:is(.mesh-scope-row-use, .mesh-scope-menu-error)) {
+.comms-mesh-scopes :deep(:is(.mesh-scopes-use, .mesh-scope-menu-error)) {
   font-size: var(--settings-text-small);
   letter-spacing: 0;
+}
+
+.comms-mesh-scopes :deep(.mesh-detail-section) {
+  gap: 16px;
+}
+
+/* The page's caption column would leave a phone's field too narrow to read a name in. */
+@media (max-width: 600px) {
+  .comms-mesh-scopes {
+    --ba-form-field-label-width: 84px;
+  }
 }
 
 .comms-mesh-scopes :deep(.mesh-detail-section-heading) {

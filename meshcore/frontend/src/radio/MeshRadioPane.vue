@@ -72,6 +72,6 @@ async function signedIn(): Promise<void> {
 
 .mesh-radio-pane-content {
   display: grid;
-  gap: 20px;
+  gap: 28px;
 }
 </style>

@@ -1,11 +1,6 @@
 <template>
   <div ref="menuRef" class="mesh-scope-menu">
-    <span
-      :class="captionIsName ? 'mesh-scope-menu-name' : 'mesh-scope-menu-caption'"
-      aria-hidden="true"
-    >
-      {{ caption }}
-    </span>
+    <span v-if="caption" class="mesh-scope-menu-caption" aria-hidden="true">{{ caption }}</span>
     <!-- Not disabled while saving: the keyboard would lose its place. -->
     <SettingsDropdown
       v-if="look === 'settings'"
@@ -30,6 +25,7 @@
       v-if="isAdding"
       ref="newScopeForm"
       class="mesh-scope-menu-new"
+      stacked
       :error="changeError"
       :is-saving="isSaving"
       :add="addAndChoose"
@@ -62,9 +58,8 @@ const props = defineProps<{
   scopes: string[]
   /** What choosing none is called. */
   noneLabel: string
-  caption: string
-  /** Set the caption as a name, in a list where the menus line up. */
-  captionIsName?: boolean
+  /** Shown before the menu, where nothing beside it says what it is. */
+  caption?: string
   accessibleName: string
   save: (scope: string) => Promise<void>
   /** Add a scope to the ones to choose from. */
@@ -129,21 +124,11 @@ async function stopAdding(): Promise<void> {
 <style scoped>
 .mesh-scope-menu {
   display: flex;
-  flex: none;
+  flex: 1;
+  min-width: 0;
   flex-wrap: wrap;
   gap: 8px 14px;
   align-items: center;
-}
-
-.mesh-scope-menu-name {
-  /* One width for all, so the menus of a list line up. */
-  flex: 0 0 110px;
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .mesh-scope-menu-caption {

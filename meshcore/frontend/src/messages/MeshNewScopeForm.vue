@@ -1,8 +1,14 @@
 <template>
-  <form class="mesh-new-scope" @input.capture="lowerCase" @submit.prevent="submit">
+  <form
+    class="mesh-new-scope"
+    :class="{ 'mesh-new-scope--inline': fieldLook.layout === 'inline' }"
+    @input.capture="lowerCase"
+    @submit.prevent="submit"
+  >
     <BaseTextField
       ref="nameField"
       v-model="name"
+      class="mesh-new-scope-name"
       v-bind="fieldLook"
       label="New scope"
       placeholder="e.g. northeast"
@@ -31,11 +37,14 @@ const props = defineProps<{
   /** Why the last one could not be added, or ''. */
   error: string
   isSaving: boolean
+  /** Caption over field over buttons, where there is little room. */
+  stacked?: boolean
   /** Add the scope; true when it was added. */
   add: (name: string) => Promise<boolean>
 }>()
 
-const fieldLook = useMeshFieldLook()
+const formLook = useMeshFieldLook()
+const fieldLook = props.stacked ? { ...formLook, layout: 'stacked' as const } : formLook
 const name = ref('')
 const nameField = ref<{ focus: () => void } | null>(null)
 
@@ -63,6 +72,18 @@ defineExpose({ focus: () => nameField.value?.focus() })
 .mesh-new-scope {
   display: grid;
   gap: 12px;
+}
+
+.mesh-new-scope--inline {
+  display: flex;
+  /* By their text, so the button stays level with the name when an error is under it. */
+  align-items: baseline;
+  gap: 16px;
+}
+
+/* Room for a name beside its caption, and less where there is less. */
+.mesh-new-scope--inline .mesh-new-scope-name {
+  flex: 0 1 calc(var(--ba-form-field-label-width, 110px) + 254px);
 }
 
 .mesh-new-scope-actions {

@@ -3,8 +3,7 @@
     :scope="channel.scope"
     :scopes="scopes"
     none-label="The radio’s own setting"
-    :caption="named ? channel.name : 'Scope'"
-    :caption-is-name="named"
+    :caption="uncaptioned ? '' : 'Scope'"
     :accessible-name="`Scope of ${channel.name}`"
     :save="(scope) => api.setChannelScope(channel.index, channel.name, scope)"
     :add-scope="api.addScope"
@@ -23,8 +22,8 @@ defineProps<{
   channel: MeshSendingChannel
   /** The scopes to choose from. */
   scopes: string[]
-  /** Caption it with the channel's name, for a list of channels. */
-  named?: boolean
+  /** For a table, which has the words beside it. */
+  uncaptioned?: boolean
 }>()
 const emit = defineEmits<{
   /** What the store holds is out of date. */
