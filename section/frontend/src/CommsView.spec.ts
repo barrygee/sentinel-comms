@@ -72,6 +72,7 @@ const markerSpies = vi.hoisted(() => ({
   addTo: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
+  destroy: vi.fn(),
   setHidden: vi.fn(),
   setDetails: vi.fn(),
 }))
@@ -80,6 +81,7 @@ vi.mock('@sentinel/map-kit/UserLocationMarker', () => ({
     addTo = markerSpies.addTo
     update = markerSpies.update
     remove = markerSpies.remove
+    destroy = markerSpies.destroy
     // Borrowed by SdrManagerSitesControl, which hides this marker while one of its
     // counts stands for the operator's position, and gives it this machine's tag.
     setHidden = markerSpies.setHidden
@@ -593,7 +595,7 @@ describe('CommsView', () => {
   })
 
   describe('map controls', () => {
-    it('initialises the range-rings and APRS controls and hides the native corner', () => {
+    it('initialises the range-rings and APRS controls and hides the native corner', async () => {
       const map = makeFakeMap()
       const native = document.createElement('div')
       native.className = 'maplibregl-ctrl-top-right'
@@ -605,6 +607,7 @@ describe('CommsView', () => {
       expect(repeatersSpies.onAdd).toHaveBeenCalledWith(map)
       expect(native.style.display).toBe('none') // native controls hidden
       expect(locationState.start).toHaveBeenCalledOnce()
+      await nextTick()
       expect(markerSpies.addTo).toHaveBeenCalledWith(map)
       expect(ctxMenuSpies.attach).toHaveBeenCalledWith(map) // right-click set-location enabled
     })
@@ -1038,7 +1041,7 @@ describe('CommsView', () => {
       expect(repeatersSpies.onRemove).toHaveBeenCalledOnce()
       expect(namesSpies.onRemove).toHaveBeenCalledOnce()
       expect(roadsSpies.onRemove).toHaveBeenCalledOnce()
-      expect(markerSpies.remove).toHaveBeenCalled()
+      expect(markerSpies.destroy).toHaveBeenCalled()
     })
 
     it('unmounts cleanly when no map was ever created', () => {
@@ -1193,6 +1196,20 @@ describe('CommsView — MESH', () => {
     expect(useCommsStore().activeLayer).toBe('mesh')
     expect(aprsSpies.setVisible).toHaveBeenCalledWith(false)
     expect(repeatersSpies.setVisible).toHaveBeenCalledWith(false)
+  })
+
+  it('leaves Sentinel’s own locations off MESH, and puts them back for APRS', async () => {
+    const comms = useCommsStore()
+    comms.defaultLayers = ['mesh']
+    markerSpies.addTo.mockClear()
+    mountView()
+    const map = makeFakeMap()
+    shared.emit!('map-created', map)
+    await nextTick()
+    expect(markerSpies.addTo).not.toHaveBeenCalled()
+    comms.defaultLayers = ['aprs']
+    await flushPromises()
+    expect(markerSpies.addTo).toHaveBeenCalledExactlyOnceWith(map)
   })
 
   it('follows a later defaultLayers change onto and off MESH', async () => {
