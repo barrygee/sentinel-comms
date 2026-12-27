@@ -114,7 +114,6 @@ defineExpose({ focus: (): void => tabList.value?.focus() })
 .mesh-chat-header {
   display: flex;
   flex: none;
-  background: var(--mesh-header-bg, #141517);
 }
 
 .mesh-chat-close {
