@@ -1,44 +1,91 @@
 <template>
-  <MeshDisclosureRow :open="open" @toggle="emit('toggle')">
-    <template #summary>
+  <li>
+    <button
+      ref="button"
+      type="button"
+      class="mesh-conversation-row"
+      :aria-current="open || undefined"
+      @click="emit('choose')"
+    >
       <span class="mesh-conversation-row-name">{{ conversation.label }}</span>
-      <span v-if="!open" class="mesh-conversation-row-latest">{{ latestText }}</span>
-    </template>
-    <MeshConversationView :api="api" :conversation="conversation" @changed="emit('changed')" />
-  </MeshDisclosureRow>
+      <span v-if="unread > 0" class="mesh-conversation-row-unread"
+        >{{ unread }}<MeshHiddenText> unread</MeshHiddenText></span
+      >
+      <span v-else-if="latest" class="mesh-conversation-row-time">{{
+        logTime(latest.recordedAt, now)
+      }}</span>
+      <span class="mesh-conversation-row-latest">{{ latestText }}</span>
+    </button>
+  </li>
 </template>
 
 <script setup lang="ts">
-/** One conversation in the list: its latest message, or all of it when it is open. */
-import { computed } from 'vue'
-import type { MeshApi } from '../api/meshApi'
-import MeshDisclosureRow from '../log/MeshDisclosureRow.vue'
+/** One conversation in the list: who with, its latest message, and how many are unread. */
+import { computed, ref } from 'vue'
+import MeshHiddenText from '../log/MeshHiddenText.vue'
+import { logTime } from '../log/packetText'
 import type { MeshConversation } from './conversations'
-import MeshConversationView from './MeshConversationView.vue'
 
 const props = defineProps<{
-  api: Pick<MeshApi, 'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope'>
   conversation: MeshConversation
+  /** How many of its messages are yet to be read. */
+  unread: number
+  /** Whether it is the one on show. */
   open: boolean
+  /** The time now (Unix ms), to tell today's messages from older ones. */
+  now: number
 }>()
-const emit = defineEmits<{
-  toggle: []
-  /** What the store holds is out of date. */
-  changed: []
-}>()
+const emit = defineEmits<{ choose: [] }>()
 
+const button = ref<HTMLButtonElement | null>(null)
+const latest = computed(() => props.conversation.messages.at(-1))
 const latestText = computed(() => {
-  const latest = props.conversation.messages.at(-1)
-  if (latest === undefined) return 'No messages yet'
-  const author = latest.direction === 'out' ? 'You' : latest.senderName
+  if (latest.value === undefined) return 'No messages yet'
+  const { direction, senderName, text } = latest.value
+  const author = direction === 'out' ? 'You' : senderName
   // In a direct conversation the row's own name already says who.
-  const showsAuthor =
-    author !== null && (latest.direction === 'out' || props.conversation.isChannel)
-  return showsAuthor ? `${author}: ${latest.text}` : latest.text
+  const showsAuthor = author !== null && (direction === 'out' || props.conversation.isChannel)
+  return showsAuthor ? `${author}: ${text}` : text
+})
+
+defineExpose({
+  conversationKey: computed(() => props.conversation.key),
+  focus: (): void => button.value?.focus(),
 })
 </script>
 
 <style scoped>
+.mesh-conversation-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px var(--mesh-panel-gutter, 20px);
+  border: 0;
+  background: none;
+  color: var(--mesh-ink, #ffffff);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mesh-conversation-row:hover {
+  background: var(--mesh-row-highlight, rgb(255 255 255 / 4%));
+}
+
+.mesh-conversation-row[aria-current] {
+  background: var(--mesh-selected-bg, rgb(255 255 255 / 20%));
+}
+
+.mesh-conversation-row:focus-visible {
+  outline: none !important;
+  background: var(--mesh-focus-bg, #ffffff);
+  color: var(--mesh-focus-ink, #000000);
+}
+
 .mesh-conversation-row-name,
 .mesh-conversation-row-latest {
   overflow: hidden;
@@ -49,13 +96,37 @@ const latestText = computed(() => {
 .mesh-conversation-row-name {
   font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.1em;
+}
+
+.mesh-conversation-row-time,
+.mesh-conversation-row-latest {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 
 .mesh-conversation-row-latest {
-  font-size: 10px;
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+  grid-column: 1 / -1;
+}
+
+.mesh-conversation-row-unread {
+  position: relative;
+  min-width: 18px;
+  padding: 1px 5px;
+  box-sizing: border-box;
+  background: var(--mesh-focus-bg, #ffffff);
+  color: var(--mesh-focus-ink, #000000);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.mesh-conversation-row:focus-visible > * {
+  color: inherit;
+}
+
+.mesh-conversation-row:focus-visible .mesh-conversation-row-unread {
+  background: var(--mesh-focus-ink, #000000);
+  color: var(--mesh-focus-bg, #ffffff);
 }
 </style>

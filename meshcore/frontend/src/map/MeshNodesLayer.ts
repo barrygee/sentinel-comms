@@ -17,8 +17,8 @@ import { ageLabel } from '../log/packetText'
 
 /** The zoom from which labels show every value wanted; further out there is room for the name only. */
 const DETAILS_MIN_ZOOM = 9
-/** The zoom from which every node is drawn by itself, however close to another: one past the repeaters'. */
-const ALL_NODES_MIN_ZOOM = 11
+/** The zoom from which every node is drawn by itself, however close to another. */
+const ALL_NODES_MIN_ZOOM = 7
 /** A count's filled middle, and the ring round it (px). */
 const GROUP_RADIUS_PX = 10
 const GROUP_RING_PX = 6

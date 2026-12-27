@@ -3,7 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { axe } from 'jest-axe'
 import CommsFilter from './CommsFilter.vue'
-import MeshLiveLog from '@sentinel/meshcore/log/MeshLiveLog.vue'
+import MeshInformation from '@sentinel/meshcore/legend/MeshInformation.vue'
 import { useThemeStore } from '@sentinel/shell-api/stores/theme'
 import { useCommsStore, type AprsStation } from './stores/comms'
 import { useRepeatersStore } from './stores/repeaters'
@@ -978,7 +978,7 @@ describe('CommsFilter — MESH', () => {
     setActivePinia(createPinia())
   })
 
-  it('shows the MeshCore live log in place of the station list while MESH is the layer', () => {
+  it('shows what the mesh’s symbols mean in place of the station list while MESH is the layer', () => {
     useCommsStore().selectLayer('mesh')
     const wrapper = mount(CommsFilter, {
       props: {
@@ -990,33 +990,33 @@ describe('CommsFilter — MESH', () => {
         },
       },
     })
-    const log = wrapper.findComponent(MeshLiveLog)
-    expect(log.exists()).toBe(true)
-    expect(log.props('status')).toEqual({
+    const information = wrapper.findComponent(MeshInformation)
+    expect(information.exists()).toBe(true)
+    expect(information.props('status')).toEqual({
       configured: false,
       configError: null,
       bluetoothPinEntry: 'sentinel',
       sources: [],
     })
     expect(wrapper.find('.bfp-group-heading').exists()).toBe(false)
-    expect(wrapper.text()).toContain('No MeshCore source is set.')
+    expect(wrapper.text()).toContain('Channel message')
   })
 
-  it('draws the log’s legend for the map’s theme', async () => {
+  it('draws the symbols for the map’s theme', async () => {
     useCommsStore().selectLayer('mesh')
     const wrapper = mount(CommsFilter, { props: { meshStatus: null } })
-    const log = wrapper.getComponent(MeshLiveLog)
+    const information = wrapper.getComponent(MeshInformation)
     useThemeStore().setMapTheme('light')
     await wrapper.vm.$nextTick()
-    expect(log.props('ground')).toBe('bright')
+    expect(information.props('ground')).toBe('bright')
     useThemeStore().setMapTheme('night')
     await wrapper.vm.$nextTick()
-    expect(log.props('ground')).toBe('night')
+    expect(information.props('ground')).toBe('night')
   })
 
-  it('shows the station list, not the log, for another layer', () => {
+  it('shows the station list, not the symbols, for another layer', () => {
     useCommsStore().selectLayer('repeaters')
     const wrapper = mount(CommsFilter, { props: { meshStatus: null } })
-    expect(wrapper.findComponent(MeshLiveLog).exists()).toBe(false)
+    expect(wrapper.findComponent(MeshInformation).exists()).toBe(false)
   })
 })

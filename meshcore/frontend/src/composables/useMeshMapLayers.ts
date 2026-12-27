@@ -29,8 +29,6 @@ export interface MeshMapLayersOptions {
   ownKeys?: Ref<ReadonlySet<string>>
   /** How long a node stays on the map after it was last heard. By default for as long as it is known. */
   nodesShownForMinutes?: Ref<number>
-  /** Called when the operator clicks a node, once the log shows its packets. */
-  onNodeChosen?: () => void
   /** What covers each edge of the map (px), so a replayed route is framed clear of it. */
   coveredEdges?: () => MapEdges
 }
@@ -53,7 +51,6 @@ export function useMeshMapLayers({
   labelFields = ref(DEFAULT_MESH_LABEL_FIELDS),
   ownKeys = ref(new Set<string>()),
   nodesShownForMinutes = ref(Infinity),
-  onNodeChosen = () => {},
   coveredEdges = () => NOTHING_COVERED,
 }: MeshMapLayersOptions): {
   onStyleLoaded: (map: MapLibreMap) => void
@@ -128,10 +125,9 @@ export function useMeshMapLayers({
     layers ??= {
       map,
       links: new MeshLinksLayer(map),
-      nodes: new MeshNodesLayer(map, labelFonts, (publicKey) => {
-        log.showPacketsOf('node', publicKey)
-        onNodeChosen()
-      }),
+      nodes: new MeshNodesLayer(map, labelFonts, (publicKey) =>
+        log.showPacketsOf('node', publicKey),
+      ),
       packets: new MeshLivePacketsLayer(map),
     }
     drawAll()

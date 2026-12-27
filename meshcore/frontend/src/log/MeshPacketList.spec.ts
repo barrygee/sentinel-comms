@@ -22,8 +22,7 @@ import { dateAndTime, logTime, timeOfDay } from './packetText'
 
 /**
  * The log's rows. What matters: a row reads as the packet's story (what, who,
- * which way, how sure), opening it shows every hearing, and Replay asks the map
- * for just that packet.
+ * which way, how sure), and opening it shows every hearing and draws it on the map.
  */
 
 const NOW = Date.now()
@@ -46,7 +45,7 @@ async function mountList(
   useMeshLogStore().finishRead(meshPacketPage(packets, nextUntil))
   const getPacket = vi.fn<MeshApi['getPacket']>(async (hash) => meshPacketDetail(hash, detail))
   const list = mount(MeshPacketList, {
-    props: { api: { getPacket }, packets: useMeshLogStore().shownPackets },
+    props: { api: { getPacket }, packets: useMeshLogStore().shownPackets, ground: 'bright' },
   })
   const headers = () => list.findAll('.mesh-disclosure-row-header')
   const open = async (index = 0) => {
@@ -81,7 +80,7 @@ describe('MeshPacketList', () => {
         }),
       ])
       expect(visibleText(headers()[0]!.element)).toBe(
-        `Channel message · Public${timeOfDay(NOW)}Alice: HelloAlice → Hilltop 1 hop · heard by 3`,
+        `${timeOfDay(NOW)}PublicAlice: HelloHilltop1 hop · heard by 3`,
       )
     })
 
@@ -90,9 +89,20 @@ describe('MeshPacketList', () => {
         heard('a', { message: { senderName: null, text: 'Anonymous', senderTimestamp: 0 } }),
         heard('b', { receivedAt: NOW - 1 }),
       ])
-      expect(headers()[0]!.get('.mesh-packet-row-message').text()).toBe('Anonymous')
-      expect(headers()[0]!.get('.mesh-packet-row-type').text()).toBe('Advert')
-      expect(headers()[1]!.find('.mesh-packet-row-message').exists()).toBe(false)
+      expect(headers()[0]!.get('.mesh-packet-row-text').text()).toBe('Anonymous')
+      expect(headers()[0]!.get('.mesh-packet-row-kind').text()).toBe('Advert')
+      expect(headers()[1]!.get('.mesh-packet-row-text').text()).toBe('Unknown sender')
+    })
+
+    it('says in words what kind of packet a channel’s name stands for', async () => {
+      const { headers } = await mountList([heard('p', { type: 'grp_txt', channelName: 'Public' })])
+      expect(headers()[0]!.get('.mesh-hidden-text').text()).toBe(', Channel message')
+    })
+
+    it('colours a symbol so that it can be seen on the panel, which is dark', async () => {
+      const { headers } = await mountList([heard('p')])
+      const { style } = headers()[0]!.get('.mesh-symbol-icon').element as SVGElement
+      expect(style.color).toBe('rgb(77, 210, 255)')
     })
 
     it('dates a packet not heard today', async () => {
@@ -108,7 +118,7 @@ describe('MeshPacketList', () => {
     ])('says what the node the log is for did: %s', async (part, fields) => {
       useMeshLogStore().filterByNode('node', 'aa')
       const { headers } = await mountList([heard('p', fields)])
-      expect(headers()[0]!.get('.mesh-packet-row-part').text()).toBe(part)
+      expect(headers()[0]!.get('.mesh-packet-row-part').text()).toBe(`${part} ·`)
     })
 
     it('says a route is still to come, and marks what is uncertain in words too', async () => {
@@ -302,12 +312,14 @@ describe('MeshPacketList', () => {
       useMeshStore().onMapRequest(onRequest)
       const hearings = [meshHearing({ route: travelled(HILLTOP, SHED) })]
       const { open, button } = await mountList([heard('a')], { hearings })
+      const replay = { kind: 'replay', packet: meshPacketDetail('a', { hearings }) }
       await open()
+      // Opening it draws it once.
+      expect(onRequest.mock.calls).toEqual([[replay]])
       await button('Replay on map')!.trigger('click')
-      expect(onRequest).toHaveBeenCalledExactlyOnceWith({
-        kind: 'replay',
-        packet: meshPacketDetail('a', { hearings }),
-      })
+      expect(onRequest.mock.calls).toEqual([[replay], [replay]])
+      await open()
+      expect(onRequest).toHaveBeenCalledTimes(2)
     })
 
     it('says why a packet can’t be replayed with fewer than two places known', async () => {

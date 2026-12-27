@@ -44,8 +44,7 @@ const chosenLabel = computed(() => {
 <style scoped>
 .mesh-node-picker {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
-  align-items: center;
+  gap: 6px;
 }
 
 .mesh-node-picker-label {

@@ -213,15 +213,32 @@ describe('useMeshLogStore', () => {
 
     it('shows one node’s packets, whatever was asked for before', () => {
       const log = useMeshLogStore()
-      log.view = 'nodes'
+      log.panelTab = 'nodes'
+      log.isPanelOpen = false
       log.toggleKind('trace')
       log.filterByNode('via', 'bob')
       log.showPacketsOf('node', 'alice')
       expect(log).toMatchObject({
-        view: 'packets',
+        panelTab: 'traffic',
+        isPanelOpen: true,
         kinds: [],
         nodeFilters: { node: 'alice', sender: null, via: null, receiver: null },
       })
+    })
+
+    it('is for one node only while nothing else is asked of the nodes', () => {
+      const log = useMeshLogStore()
+      expect(log.chosenNode).toBeNull()
+      log.placeChosenNode('via')
+      expect(log.activeFilterCount).toBe(0)
+      log.filterByNode('sender', 'alice')
+      expect(log.chosenNode).toEqual({ filter: 'sender', publicKey: 'alice' })
+      log.receive(meshPacket('sent', from('alice')))
+      log.placeChosenNode('via')
+      expect(log.nodeFilters).toEqual({ node: null, sender: null, via: 'alice', receiver: null })
+      expect(hashesOf(log)).toEqual([])
+      log.filterByNode('receiver', 'bob')
+      expect(log.chosenNode).toBeNull()
     })
 
     it('says what the node the log is for did with a packet, and nothing without one', () => {

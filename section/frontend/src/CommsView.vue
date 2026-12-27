@@ -18,6 +18,8 @@
         @map-created="onMapCreated"
         @style-loaded="onStyleLoaded"
       />
+      <!-- With no source set the no-source card says so instead. -->
+      <CommsMeshPanel v-if="meshShown && meshStatus?.configured !== false" :status="meshStatus" />
       <CommsSideMenu
         :zoom-in="zoomIn"
         :zoom-out="zoomOut"
@@ -73,9 +75,10 @@ import { useMeshRadios } from '@sentinel/meshcore/composables/useMeshRadios'
 import { useMeshMapLayers } from '@sentinel/meshcore/composables/useMeshMapLayers'
 import { MESH_LAYER_IDS } from '@sentinel/meshcore/map/meshLayerIds'
 import { commsMeshApi, meshGroundFor } from './composables/commsMesh'
-import { commsMapCoveredEdges, openMeshLog, useMeshMapReveal } from './composables/useMeshMapReveal'
+import { commsMapCoveredEdges, isSidebarOverMap } from './composables/commsMapCover'
 import MapLibreMap from '@sentinel/map-kit/MapLibreMap.vue'
 import CommsSideMenu from './CommsSideMenu.vue'
+import CommsMeshPanel from './CommsMeshPanel.vue'
 import CommsFilter from './CommsFilter.vue'
 import { sidebarPaneSelector } from '@sentinel/shell-api/constants/sidebarPanes'
 import { useSidebarPaneTarget } from '@sentinel/shell-api/composables/useSidebarPaneTarget'
@@ -137,11 +140,15 @@ const meshMapLayers = useMeshMapLayers({
   labelFields: toRef(commsStore, 'meshLabelFields'),
   ownKeys: ownMeshKeys,
   nodesShownForMinutes: toRef(commsStore, 'meshNodesShownMinutes'),
-  onNodeChosen: openMeshLog,
   labelFonts: { latin: 'Barlow Condensed Medium', other: 'Noto Sans Regular' },
   coveredEdges: commsMapCoveredEdges,
 })
-useMeshMapReveal(() => _map)
+// On a phone the sidebar MESH is chosen in covers the panel it brings up.
+watch(meshShown, (isShown) => {
+  if (isShown && isSidebarOverMap()) {
+    document.dispatchEvent(new CustomEvent('sentinel:hide-sidebar'))
+  }
+})
 
 // User location drives the "go to my location" button and the on-map location
 // marker (shared app-wide via useUserLocation).
@@ -288,7 +295,13 @@ function zoomOut() {
 function goToLocation() {
   const location = getUserLocation()
   if (!_map || !location) return
-  _map.flyTo({ center: location, zoom: Math.max(_map.getZoom(), LOCATE_ZOOM) })
+  const { top, right, bottom, left } = commsMapCoveredEdges()
+  _map.flyTo({
+    center: location,
+    zoom: Math.max(_map.getZoom(), LOCATE_ZOOM),
+    // To the middle of what can be seen of the map, not of all of it.
+    offset: [(left - right) / 2, (top - bottom) / 2],
+  })
 }
 function toggleRangeRings() {
   _rangeRingsControl?.handleClickPublic()

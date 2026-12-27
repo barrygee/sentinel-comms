@@ -154,17 +154,16 @@ describe('useMeshMapLayers', () => {
         features: [{ source: MESH_LAYER.nodes, properties: { publicKey } }],
       })
 
-    it('has the log show its packets alone, tells the host, and is labelled', async () => {
-      const onNodeChosen = vi.fn(() => expect(useMeshLogStore().nodeFilters.node).toBe('a'))
-      const { map, store, onStyleLoaded } = runLayers(undefined, { onNodeChosen })
+    it('has the log show its packets alone, and is labelled', async () => {
+      const { map, store, onStyleLoaded } = runLayers()
       const log = useMeshLogStore()
-      log.view = 'nodes'
+      log.panelTab = 'nodes'
       log.toggleKind('trace')
       store.setNodes(NODES)
       onStyleLoaded(map.asMap)
       click(map, 'a')
-      expect(onNodeChosen).toHaveBeenCalledOnce()
-      expect(log).toMatchObject({ view: 'packets', kinds: [], activeFilterCount: 1 })
+      expect(log).toMatchObject({ panelTab: 'traffic', kinds: [], activeFilterCount: 1 })
+      expect(log.nodeFilters.node).toBe('a')
       await nextTick()
       expect(map.filters.get(MESH_LAYER.hoveredNodeName)).toEqual([
         'in',
@@ -177,13 +176,6 @@ describe('useMeshMapLayers', () => {
       expect(map.layers.get(MESH_LAYER.hoveredNodeName)).toMatchObject({
         filter: ['in', ['get', 'publicKey'], ['literal', ['a']]],
       })
-    })
-
-    it('needs nothing of the host', () => {
-      const { map, onStyleLoaded } = runLayers()
-      onStyleLoaded(map.asMap)
-      click(map, 'b')
-      expect(useMeshLogStore().nodeFilters.node).toBe('b')
     })
 
     it('stays on the map past its time for as long as the log is for it', async () => {

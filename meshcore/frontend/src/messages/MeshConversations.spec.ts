@@ -1,18 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { axe } from 'jest-axe'
 import { MeshApiError, type MeshApi } from '../api/meshApi'
 import type { MeshMessage, MeshSending } from '../api/meshTypes'
-import { useMeshMessagesStore } from '../stores/meshMessagesStore'
+import { useMeshMessages } from '../composables/useMeshMessages'
+import { useMeshMessagesStore, type MeshConversationKind } from '../stores/meshMessagesStore'
+import { logTime } from '../log/packetText'
 import { deferred } from '../testing/deferred'
-import { ALICE_KEY, meshMessage, meshSending } from '../testing/meshFixtures'
+import { fakeElementSize } from '../testing/elementSize'
+import { ALICE_KEY, HEARD_AT, meshMessage, meshSending } from '../testing/meshFixtures'
 import { clickOption, openOptions, optionLabel } from '../testing/selectMenus'
-import MeshMessages from './MeshMessages.vue'
+import MeshConversations from './MeshConversations.vue'
 
 /**
- * The messages screen, run whole against a fake API. What matters: a message
+ * The channels and the direct messages, run whole against a fake API. What matters: a message
  * goes to the conversation on show, exactly once and only when it can; signing in
  * is asked for once; a failure says why and keeps what was written; and the keyboard
  * is never left on something that has gone.
@@ -21,6 +24,7 @@ import MeshMessages from './MeshMessages.vue'
 let messages: MeshMessage[]
 let sending: MeshSending
 let wrapper: VueWrapper
+let layout: ReturnType<typeof fakeElementSize>
 const sendMessage = vi.fn<MeshApi['sendMessage']>()
 const signInToSend = vi.fn<MeshApi['signInToSend']>()
 const addScope = vi.fn<MeshApi['addScope']>()
@@ -29,6 +33,7 @@ const listMessages = vi.fn<MeshApi['listMessages']>()
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  layout = fakeElementSize(300, 200)
   messages = [meshMessage(1)]
   sending = meshSending()
   sendMessage.mockReset().mockImplementation(async () => meshMessage(50))
@@ -41,9 +46,37 @@ beforeEach(() => {
 })
 afterEach(() => {
   wrapper.unmount()
+  vi.unstubAllGlobals()
 })
 
-async function show(): Promise<void> {
+/** The panel's part in it: reading the messages, again whenever they are out of date. */
+const Host = defineComponent({
+  props: {
+    api: { type: Object, required: true },
+    kind: { type: String, required: true },
+    searchText: { type: String, default: '' },
+    isSideBySide: Boolean,
+  },
+  setup(props) {
+    const api = props.api as InstanceType<typeof MeshConversations>['$props']['api'] &
+      Parameters<typeof useMeshMessages>[0]
+    const { read } = useMeshMessages(api)
+    return () =>
+      h(MeshConversations, {
+        key: props.kind,
+        api,
+        kind: props.kind as MeshConversationKind,
+        searchText: props.searchText,
+        isSideBySide: props.isSideBySide,
+        onChanged: () => void read(),
+      })
+  },
+})
+
+async function show(
+  kind: MeshConversationKind = 'channels',
+  props: { isSideBySide?: boolean } = {},
+): Promise<void> {
   const api = {
     listMessages,
     getSending: async () => sending,
@@ -52,7 +85,7 @@ async function show(): Promise<void> {
     setChannelScope,
     addScope,
   }
-  wrapper = mount(MeshMessages, { props: { api, searchText: '' }, attachTo: document.body })
+  wrapper = mount(Host, { props: { api, kind, ...props }, attachTo: document.body })
   await flushPromises()
 }
 
@@ -67,14 +100,25 @@ async function press(name: string): Promise<void> {
   await button(name).trigger('click')
   await flushPromises()
 }
-function field(caption: string) {
-  const label = wrapper.findAll('label').find((candidate) => candidate.text() === caption)
-  if (!label) throw new Error(`no field captioned ${caption}`)
-  return wrapper.get<HTMLInputElement>(`[id="${label.attributes('for')}"]`)
+/** Open a conversation from its own tab's list. */
+async function open(name: string): Promise<void> {
+  await wrapper.setProps({ kind: name.startsWith('#') ? 'channels' : 'direct' })
+  await press(name)
 }
-const hasField = (caption: string) =>
-  wrapper.findAll('label').some((candidate) => candidate.text() === caption)
-const rows = () => wrapper.findAll('.mesh-disclosure-row-header').map((row) => row.text())
+/** The field with this caption on screen, or for a screen reader. */
+function findField(caption: string) {
+  const label = wrapper.findAll('label').find((candidate) => candidate.text() === caption)
+  return wrapper.find<HTMLInputElement>(
+    label ? `[id="${label.attributes('for')}"]` : `[aria-label="${caption}"]`,
+  )
+}
+function field(caption: string) {
+  const found = findField(caption)
+  if (!found.exists()) throw new Error(`no field captioned ${caption}`)
+  return found
+}
+const hasField = (caption: string) => findField(caption).exists()
+const rows = () => wrapper.findAll('.mesh-conversation-row').map((row) => row.text())
 const note = () => wrapper.get('[role="status"]').text()
 async function submit(): Promise<void> {
   await wrapper.get('form').trigger('submit')
@@ -82,7 +126,7 @@ async function submit(): Promise<void> {
 }
 async function openAndWrite(conversation: string, text: string): Promise<void> {
   await show()
-  await press(conversation)
+  await open(conversation)
   await field('Message').setValue(text)
 }
 
@@ -91,25 +135,33 @@ describe('the list', () => {
     const alice = { channelName: null, peerPublicKey: ALICE_KEY, senderName: 'Alice' }
     messages = [meshMessage(2, { text: 'latest' }), meshMessage(1)]
     await show()
-    expect(rows()).toEqual(['#testBob: latest', 'AliceNo messages yet'])
-    messages = [meshMessage(4, { ...alice, text: 'hi' }), meshMessage(3, { senderName: null })]
-    wrapper.unmount()
-    await show()
-    expect(rows()).toEqual(['#testmessage 3', 'Alicehi'])
-    messages = [meshMessage(5, { ...alice, direction: 'out', text: 'yo' })]
-    wrapper.unmount()
-    await show()
-    expect(rows()[1]).toBe('AliceYou: yo')
+    const time = logTime(HEARD_AT, Date.now())
+    expect(rows()).toEqual([`#test${time}Bob: latest`])
+    await wrapper.setProps({ kind: 'direct' })
+    expect(rows()).toEqual(['AliceNo messages yet'])
+    useMeshMessagesStore().messages = [
+      meshMessage(4, { ...alice, text: 'hi' }),
+      meshMessage(3, { senderName: null }),
+    ]
+    await nextTick()
+    expect(rows()).toEqual(['Alice1 unreadhi'])
+    await wrapper.setProps({ kind: 'channels' })
+    expect(rows()).toEqual(['#test1 unreadmessage 3'])
+    useMeshMessagesStore().messages = [meshMessage(5, { ...alice, direction: 'out', text: 'yo' })]
+    await wrapper.setProps({ kind: 'direct' })
+    expect(rows()).toEqual([`Alice${time}You: yo`])
   })
 
   it('finds a conversation, and says when none match', async () => {
-    await show()
+    await show('direct')
     expect(note()).toBe('')
     await wrapper.setProps({ searchText: ' ALI ' })
-    expect(rows()).toEqual(['AliceNo messages yet'])
+    expect(rows()).toHaveLength(1)
     await wrapper.setProps({ searchText: 'zebra' })
     expect(rows()).toEqual([])
-    expect(note()).toBe('No channel or contact matches.')
+    expect(note()).toBe('No contact matches.')
+    await wrapper.setProps({ kind: 'channels' })
+    expect(note()).toBe('No channel matches.')
   })
 
   it('says why it is empty', async () => {
@@ -128,56 +180,61 @@ describe('the list', () => {
     expect(note()).toBe('The messages can’t be read.')
   })
 
-  it('lists the channels, then the contacts, under headings of their own', async () => {
-    await show()
-    const groups = wrapper.findAll('.mesh-conversation-group')
-    expect(groups.map((group) => group.get('h3, h4').text())).toEqual(['Channels', 'Direct'])
-    expect(groups.map((group) => group.findAll('.mesh-disclosure-row-header').length)).toEqual([
-      1, 1,
-    ])
-    await wrapper.setProps({ searchText: 'alice' })
-    expect(wrapper.findAll('.mesh-conversation-group')).toHaveLength(1)
-  })
-
-  it('moves no row while a conversation is open, and puts a new one last', async () => {
-    const onChannel = (id: number, channelName: string) => meshMessage(id, { channelName })
-    messages = [onChannel(2, '#busy'), onChannel(1, '#test')]
-    await show()
-    const names = () => rows().map((row) => /^(#busy|#test|#new|Alice)/.exec(row)?.[0])
-    expect(names()).toEqual(['#busy', '#test', 'Alice'])
-    await press('#test')
-    useMeshMessagesStore().messages = [onChannel(4, '#new'), onChannel(3, '#test'), ...messages]
-    await nextTick()
-    expect(names()).toEqual(['#busy', '#test', '#new', 'Alice'])
-    await press('#test')
-    expect(names()).toEqual(['#new', '#test', '#busy', 'Alice'])
-  })
-
   it('shows a long list a hundred at a time', async () => {
     const contacts = Array.from({ length: 150 }, (_, index) => ({
       publicKey: String(index).padStart(64, '0'),
       name: `Contact ${index}`,
     }))
     sending = meshSending({ radio: { ...meshSending().radio!, contacts } })
-    await show()
+    await show('direct')
     expect(rows()).toHaveLength(100)
     await press('Show more')
-    expect(rows()).toHaveLength(151)
+    expect(rows()).toHaveLength(150)
     expect(wrapper.text()).not.toContain('Show more')
   })
 })
 
 describe('a conversation', () => {
-  it('opens and closes in its own row, one at a time', async () => {
+  it('takes the list’s place where there is no room for both, and gives it back', async () => {
     await show()
-    await press('Alice')
-    expect(button('Alice').attributes('aria-expanded')).toBe('true')
-    expect(wrapper.get('[role="log"]').text()).toBe('No messages yet.')
-    await press('#test')
-    expect(button('Alice').attributes('aria-expanded')).toBe('false')
-    expect(wrapper.findAll('[role="log"]')).toHaveLength(1)
-    await press('#test')
     expect(wrapper.find('[role="log"]').exists()).toBe(false)
+    await press('#test')
+    expect(rows()).toEqual([])
+    expect(document.activeElement).toBe(wrapper.get('h2').element)
+    expect(wrapper.get('h2').text()).toBe('#test')
+    await press('All channels')
+    expect(wrapper.find('[role="log"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(button('#test').element)
+  })
+
+  it('opens beside the list where there is room, the latest to begin with', async () => {
+    messages = [meshMessage(2, { channelName: '#busy' }), meshMessage(1)]
+    await show('channels', { isSideBySide: true })
+    const current = () =>
+      wrapper
+        .findAll('.mesh-conversation-row[aria-current]')
+        .map((row) => row.get('.mesh-conversation-row-name').text())
+    expect(current()).toEqual(['#busy'])
+    expect(wrapper.get('h2').text()).toBe('#busy')
+    expect(wrapper.find('.mesh-conversation-back').exists()).toBe(false)
+    button('#test').element.focus()
+    await press('#test')
+    expect(current()).toEqual(['#test'])
+    // The keyboard stays in the list, which is still there.
+    expect(document.activeElement).toBe(button('#test').element)
+  })
+
+  it('is kept while its list is searched for another', async () => {
+    await show('channels', { isSideBySide: true })
+    await wrapper.setProps({ searchText: 'zebra' })
+    expect(rows()).toEqual([])
+    expect(wrapper.get('h2').text()).toBe('#test')
+  })
+
+  it('says when nobody has written yet', async () => {
+    await show('direct')
+    await press('Alice')
+    expect(wrapper.get('[role="log"]').text()).toBe('No messages yet.')
   })
 
   it('shows who wrote each message and what became of ours', async () => {
@@ -197,16 +254,43 @@ describe('a conversation', () => {
   it.each([
     ['at the end, follows', 380, 500],
     ['further up, leaves', 100, 100],
-  ])('for a reader %s a new message', async (_label, scrollTop, expected) => {
+  ])(
+    'for a reader %s a new message, and a change of height',
+    async (_label, scrollTop, expected) => {
+      await show()
+      await press('#test')
+      const log = wrapper.get('[role="log"]')
+      Object.defineProperties(log.element, {
+        scrollHeight: { value: 500 },
+        clientHeight: { value: 100 },
+      })
+      log.element.scrollTop = scrollTop
+      await log.trigger('scroll')
+      useMeshMessagesStore().messages = [meshMessage(2), meshMessage(1)]
+      await nextTick()
+      expect(log.element.scrollTop).toBe(expected)
+      log.element.scrollTop = scrollTop
+      layout.resize({})
+      await nextTick()
+      expect(log.element.scrollTop).toBe(expected)
+    },
+  )
+
+  it('counts as read once it is on screen, and not in a page that is hidden', async () => {
+    const store = useMeshMessagesStore()
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
     await show()
     await press('#test')
-    const log = wrapper.get('[role="log"]').element
-    Object.defineProperties(log, { scrollHeight: { value: 500 }, clientHeight: { value: 100 } })
-    log.scrollTop = scrollTop
-    useMeshMessagesStore().messages = [meshMessage(2), meshMessage(1)]
+    store.messages = [meshMessage(2), meshMessage(1)]
     await nextTick()
+    expect(store.unreadCounts.channels).toBe(0)
+    hidden.mockReturnValue(true)
+    store.messages = [meshMessage(3), ...store.messages]
     await nextTick()
-    expect(log.scrollTop).toBe(expected)
+    expect(store.unreadCounts.channels).toBe(1)
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(store.unreadCounts.channels).toBe(0)
   })
 })
 
@@ -332,7 +416,7 @@ describe('a channel’s scope', () => {
   ])('is not offered for %s', async (_label, conversation, fields) => {
     sending = meshSending(fields)
     await show()
-    await press(conversation)
+    await open(conversation)
     expect(wrapper.find('[role="combobox"]').exists()).toBe(false)
   })
 })
@@ -357,7 +441,7 @@ describe('writing', () => {
   it('is not offered to a node outside the radio’s contacts, or before the radio is known', async () => {
     messages = [meshMessage(1, { channelName: null, peerPublicKey: 'ee'.repeat(32) })]
     await show()
-    await press('Bob')
+    await open('Bob')
     expect(wrapper.get('.mesh-composer-obstacle').text()).toContain(
       'isn’t in the companion radio’s',
     )
@@ -455,12 +539,14 @@ describe('signing in', () => {
   it('is asked for once, then gives way to writing', async () => {
     sending = meshSending({ signedIn: false })
     await show()
-    await press('Alice')
+    await open('Alice')
+    await press('Sign in to send')
+    expect(document.activeElement).toBe(field('Username').element)
     expect(hasField('Message')).toBe(false)
     await signIn('long enough')
     expect(signInToSend).toHaveBeenCalledExactlyOnceWith('barney', 'long enough')
     expect(document.activeElement).toBe(field('Message').element)
-    await press('#test')
+    await open('#test')
     expect(hasField('Password')).toBe(false)
   })
 
@@ -471,7 +557,8 @@ describe('signing in', () => {
   ])('needs both a username and a password, not “%s” and “%s”', async (username, password) => {
     sending = meshSending({ signedIn: false })
     await show()
-    await press('Alice')
+    await open('Alice')
+    await press('Sign in to send')
     await field('Username').setValue(username)
     await field('Password').setValue(password)
     expect(button('Sign in').attributes()).toHaveProperty('disabled')
@@ -487,7 +574,8 @@ describe('signing in', () => {
     signInToSend.mockReturnValueOnce(answer.promise)
     sending = meshSending({ signedIn: false })
     await show()
-    await press('Alice')
+    await open('Alice')
+    await press('Sign in to send')
     await signIn('wrong')
     expect(button('Checking…').attributes()).toHaveProperty('disabled')
     answer.reject(failure)
@@ -519,6 +607,7 @@ it('has no accessibility violations, listing, reading or signing in', async () =
   expect(await axe(wrapper.element.parentElement!)).toHaveNoViolations()
   useMeshMessagesStore().sending = meshSending({ signedIn: false })
   await nextTick()
+  await press('Sign in to send')
   expect(hasField('Password')).toBe(true)
   expect(await axe(wrapper.element.parentElement!)).toHaveNoViolations()
 })

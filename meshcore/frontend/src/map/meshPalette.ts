@@ -136,10 +136,15 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
 }
 
 /**
- * A node's dot in the side panel: as on the map, but white where that is black, as the panel is
+ * A node's dot in the panel: as on the map, but white where that is black, as the panel is
  * dark in every theme.
  */
 export function nodeColourOnPanel(ground: MeshGround, role: MeshNodeRole): string {
   const colour = MESH_PALETTES[ground].nodes[role]
   return colour === BLACK ? WHITE : colour
+}
+
+/** A packet's symbol in the panel: as on the map, but as on dark maps where the map is bright. */
+export function packetColourOnPanel(ground: MeshGround, kind: MeshPacketKind): string {
+  return MESH_PALETTES[ground === 'bright' ? 'dark' : ground].packets[kind]
 }

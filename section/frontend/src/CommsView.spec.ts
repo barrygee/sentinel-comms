@@ -335,7 +335,8 @@ import { useThemeStore } from '@sentinel/shell-api/stores/theme'
 import { MESH_LAYER_IDS } from '@sentinel/meshcore/map/meshLayerIds'
 import { useOfflineMapsStore } from '@sentinel/shell-api/stores/offlineMaps'
 import { useMeshStore } from '@sentinel/meshcore/stores/meshStore'
-import { commsMapCoveredEdges } from './composables/useMeshMapReveal'
+import CommsMeshPanel from './CommsMeshPanel.vue'
+import { commsMapCoveredEdges } from './composables/commsMapCover'
 import { useCommsStore } from './stores/comms'
 import { useRepeatersStore } from './stores/repeaters'
 import { useBasemapStore } from '@sentinel/shell-api/stores/basemap'
@@ -403,9 +404,15 @@ function mountView() {
         MapLibreMap: MapLibreMapStub,
         CommsSideMenu: CommsSideMenuStub,
         CommsFilter: CommsFilterStub,
+        CommsMeshPanel: true,
       },
     },
   })
+}
+
+/** A screen with the sidebar beside the map, or one it covers. */
+function setWidth(width: 'phone' | 'desktop'): void {
+  vi.stubGlobal('matchMedia', () => ({ matches: width === 'desktop' }))
 }
 
 /** Map tiles in the shared offline-maps store, as its status fetch would leave
@@ -747,13 +754,18 @@ describe('CommsView', () => {
       expect(map.zoomOut).toHaveBeenCalledOnce()
     })
 
-    it('go-to-location flies to the user location, zooming in to at least the locate zoom', () => {
+    it('go-to-location flies to the user location, in the middle of the map in view', () => {
+      setWidth('desktop')
+      document.body.setAttribute('data-sidebar-open', '')
       locationState.location!.value = { lat: 55, lon: -1.5, accuracy: 10 }
       const map = makeFakeMap()
       mountView()
       shared.emit!('map-created', map)
       ;(sideMenuProps!.goToLocation as () => void)()
-      expect(map.flyTo).toHaveBeenCalledWith({ center: [-1.5, 55], zoom: 10 })
+      // At least the zoom to find a place at, and clear of the sidebar on the left.
+      expect(map.flyTo).toHaveBeenCalledWith({ center: [-1.5, 55], zoom: 10, offset: [193, 0] })
+      document.body.removeAttribute('data-sidebar-open')
+      vi.unstubAllGlobals()
     })
 
     it('go-to-location does nothing without a fix', () => {
@@ -1146,7 +1158,7 @@ describe('CommsView — MESH', () => {
   /**
    * MESH is the MeshCore live map (ADR 0012). While it is the layer on show the
    * view reads its sources' status from `/api/comms/mesh/status`, for the
-   * no-source card and the live log; it stops reading when another layer is chosen.
+   * no-source card and the panel; it stops reading when another layer is chosen.
    */
   let fetchMock: ReturnType<typeof vi.fn>
 
@@ -1160,6 +1172,7 @@ describe('CommsView — MESH', () => {
       Response.json({ configured: false, configError: null, sources: [] }),
     )
     vi.stubGlobal('fetch', fetchMock)
+    setWidth('desktop')
     shared.emit = null
     sideMenuProps = null
     localStorage.clear()
@@ -1274,7 +1287,6 @@ describe('CommsView — MESH', () => {
       ground: { value: string }
       labelFields: { value: unknown }
       ownKeys: { value: ReadonlySet<string> }
-      onNodeChosen: () => void
     }
     const optionsGiven = () => meshLayerSpies.use.mock.lastCall![0] as MeshLayerOptions
 
@@ -1287,14 +1299,6 @@ describe('CommsView — MESH', () => {
       useThemeStore().setMapTheme('night')
       expect(optionsGiven().visible.value).toBe(true)
       expect(optionsGiven().ground.value).toBe('night')
-    })
-
-    it('bring the mesh log into view when a node is clicked', () => {
-      mountView()
-      const onOpen = vi.fn()
-      document.addEventListener('comms-open-mesh-log', onOpen, { once: true })
-      optionsGiven().onNodeChosen()
-      expect(onOpen).toHaveBeenCalledOnce()
     })
 
     it('are told the operator’s own radios, read again by the minute while MESH has a source', async () => {
@@ -1349,20 +1353,55 @@ describe('CommsView — MESH', () => {
       expect(optionsGiven().labelFields.value).toEqual(fields)
     })
 
-    it('move focus to the map on a phone when the log shows something there', () => {
-      vi.stubGlobal('matchMedia', () => ({ matches: false }))
-      mountView()
-      const focus = vi.fn()
-      shared.emit!('map-created', { ...makeFakeMap(), getCanvas: () => ({ focus }) })
-      useMeshStore().requestOnMap({ kind: 'locate', position: [1, 2] })
-      expect(focus).toHaveBeenCalledOnce()
-    })
-
     it('let go of the map when the view goes', () => {
       const wrapper = mountView()
       meshLayerSpies.detach.mockClear()
       wrapper.unmount()
       expect(meshLayerSpies.detach).toHaveBeenCalledOnce()
+    })
+  })
+
+  describe('the panel under the map', () => {
+    const panel = (wrapper: ReturnType<typeof mountView>) => wrapper.findComponent(CommsMeshPanel)
+
+    it('is there while MESH is on show, except with no source, when a card says so', async () => {
+      const wrapper = mountView()
+      expect(panel(wrapper).exists()).toBe(false)
+      fetchMock.mockImplementation(async () =>
+        Response.json({ configured: true, configError: null, sources: [] }),
+      )
+      useCommsStore().selectLayer('mesh')
+      await nextTick()
+      expect(panel(wrapper).props('status')).toBeNull()
+      await flushPromises()
+      expect(panel(wrapper).props('status')).toMatchObject({ configured: true })
+      useCommsStore().selectLayer('repeaters')
+      await nextTick()
+      expect(panel(wrapper).exists()).toBe(false)
+      fetchMock.mockImplementation(async () =>
+        Response.json({ configured: false, configError: null, sources: [] }),
+      )
+      useCommsStore().selectLayer('mesh')
+      await flushPromises()
+      expect(panel(wrapper).exists()).toBe(false)
+    })
+
+    it.each([
+      ['phone', 1],
+      ['desktop', 0],
+    ] as const)('has the sidebar over it on a %s hidden: %i time', async (width, times) => {
+      setWidth(width)
+      const onHide = vi.fn()
+      document.addEventListener('sentinel:hide-sidebar', onHide)
+      mountView()
+      useCommsStore().selectLayer('mesh')
+      await nextTick()
+      expect(onHide).toHaveBeenCalledTimes(times)
+      // Leaving MESH is no reason to.
+      useCommsStore().selectLayer('repeaters')
+      await nextTick()
+      expect(onHide).toHaveBeenCalledTimes(times)
+      document.removeEventListener('sentinel:hide-sidebar', onHide)
     })
   })
 

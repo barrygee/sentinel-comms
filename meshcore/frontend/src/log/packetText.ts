@@ -1,4 +1,4 @@
-import type { MeshHearing, MeshRouteStop } from '../api/meshTypes'
+import type { MeshHearing, MeshPacket, MeshRouteStop } from '../api/meshTypes'
 import type { MeshPosition } from '../map/meshPositions'
 import { isTransmission } from './packetFilter'
 
@@ -25,6 +25,13 @@ export function stopLabel({ name, publicKey, namedAs }: MeshRouteStop): string {
   if (publicKey !== null) return nodeLabel({ name, publicKey })
   // A key or part of one is cut short; a name someone claims is kept whole.
   return /^[0-9a-f]+$/.test(namedAs) ? namedAs.slice(0, SHORT_KEY_DIGITS) : namedAs
+}
+
+/** Who a packet came from and what it says, as far as either can be read: `Alice: Anyone about?`. */
+export function packetSummary({ message, sender }: Pick<MeshPacket, 'message' | 'sender'>): string {
+  const origin = message?.senderName ?? (sender && stopLabel(sender))
+  if (!message) return origin ?? 'Unknown sender'
+  return origin ? `${origin}: ${message.text}` : message.text
 }
 
 /** `1 hop`, `2 hops`. */

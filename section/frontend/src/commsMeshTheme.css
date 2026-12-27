@@ -5,6 +5,7 @@
   --mesh-muted-ink: rgba(var(--ink-rgb), 0.7);
   --mesh-accent-ink: var(--accent-text);
   --mesh-panel-bg: var(--panel-bg);
+  --mesh-header-bg: var(--rail-bg);
   --mesh-control-bg: rgba(var(--ink-rgb), 0.06);
   --mesh-control-hover-bg: rgba(var(--ink-rgb), 0.12);
   --mesh-selected-bg: rgba(var(--accent-rgb), 0.12);
@@ -30,6 +31,6 @@
 /* The sidebar's close button, over the pane's top right corner at this width. */
 @media (max-width: 768px) {
   .comms-mesh-theme {
-    --mesh-header-end-inset: 52px;
+    --mesh-header-inset: 52px;
   }
 }

@@ -1,25 +1,32 @@
 <template>
   <p v-if="obstacle" class="mesh-composer-obstacle">{{ obstacle }}</p>
-  <MeshSendingSignIn v-else-if="!store.sending?.signedIn" :api="api" @signed-in="startWriting" />
+  <MeshSendingSignIn
+    v-else-if="!store.sending?.signedIn"
+    in-panel
+    :api="api"
+    @signed-in="startWriting"
+  />
   <form v-else class="mesh-composer" @submit.prevent="send">
     <BaseTextField
       ref="textField"
       v-model="draft"
       multiline
-      rows="3"
-      label="Message"
+      rows="1"
+      class="mesh-composer-text"
+      aria-label="Message"
+      :placeholder="`Message ${conversation.label}`"
       :described-by="noteId"
       :error="textError"
     />
+    <MeshLogButton type="submit" class="mesh-composer-send" :disabled="!canSend">
+      {{ isSending ? 'Sending…' : 'Send' }}
+    </MeshLogButton>
     <p :id="noteId" class="mesh-composer-note">
       {{ textBytes(draft) }} of {{ byteLimit }} bytes<template v-if="conversation.isChannel"
         >. Everyone on this channel can read it</template
       >
     </p>
     <p v-if="sendError" class="mesh-composer-error" role="alert">{{ sendError }}</p>
-    <MeshLogButton type="submit" class="mesh-composer-send" :disabled="!canSend">
-      {{ isSending ? 'Sending…' : 'Send' }}
-    </MeshLogButton>
   </form>
 </template>
 
@@ -129,7 +136,16 @@ function showFailure(error: unknown): void {
 <style scoped>
 .mesh-composer {
   display: grid;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px 8px;
+}
+
+/* A line to begin with, growing as it is written in. */
+.mesh-composer .mesh-composer-text :deep(textarea) {
+  min-height: 40px;
+  max-height: 96px;
+  field-sizing: content;
 }
 
 .mesh-composer-note,
@@ -150,7 +166,12 @@ function showFailure(error: unknown): void {
   color: var(--mesh-ink, #ffffff);
 }
 
-.mesh-composer-send {
-  justify-self: start;
+.mesh-composer-note,
+.mesh-composer-error {
+  grid-column: 1 / -1;
+}
+
+.mesh-composer .mesh-composer-send {
+  min-height: 40px;
 }
 </style>

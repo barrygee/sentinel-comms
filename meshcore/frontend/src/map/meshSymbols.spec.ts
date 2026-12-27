@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { MeshNodeRole, MeshPacketType } from '../api/meshTypes'
 import { MESH_LABEL } from './meshLabel'
 import { MESH_LAYER, MESH_LAYER_IDS } from './meshLayerIds'
-import { MESH_PALETTES, nodeColourOnPanel, type MeshGround } from './meshPalette'
+import {
+  MESH_PALETTES,
+  nodeColourOnPanel,
+  packetColourOnPanel,
+  type MeshGround,
+} from './meshPalette'
 import { meshHearing, routeStop, travelled } from '../testing/meshFixtures'
 import { nodePosition, routePlaces } from './meshPositions'
 import {
@@ -103,10 +108,12 @@ describe('mesh palettes', () => {
   )
 
   it.each(Object.keys(MESH_PALETTES) as MeshGround[])(
-    'has node colours for the dark side panel when the map is %s (WCAG 1.4.11)',
+    'has node and packet colours for the dark panel when the map is %s (WCAG 1.4.11)',
     (ground) => {
       const roles = Object.keys(MESH_NODE_SYMBOLS) as MeshNodeRole[]
       const colours = roles.map((role) => nodeColourOnPanel(ground, role))
+      const kinds = Object.keys(MESH_PACKET_SYMBOLS) as MeshPacketKind[]
+      colours.push(...kinds.map((kind) => packetColourOnPanel(ground, kind)))
       for (const colour of [...colours, MESH_PALETTES[ground].ownNode]) {
         expect(contrastRatio(colour, '#27282c')).toBeGreaterThanOrEqual(3)
       }

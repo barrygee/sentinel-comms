@@ -63,7 +63,13 @@ const emptyMessage = computed(() => {
 <style scoped>
 .mesh-node-list {
   display: grid;
+  flex: 1;
+  align-content: start;
   justify-items: start;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mesh-muted-ink, rgb(255 255 255 / 70%)) transparent;
 }
 
 .mesh-node-list > * {
@@ -87,11 +93,11 @@ const emptyMessage = computed(() => {
 }
 
 .mesh-node-list-note:not(:empty) {
-  padding: 18px 24px;
+  padding: 18px var(--mesh-panel-gutter, 20px);
 }
 
 .mesh-node-list > .mesh-node-list-more {
   justify-self: start;
-  margin: 20px 24px;
+  margin: 12px var(--mesh-panel-gutter, 20px);
 }
 </style>
