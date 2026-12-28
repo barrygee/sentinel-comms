@@ -79,6 +79,11 @@ export const useMeshStore = defineStore('mesh', () => {
     return count / Math.max(1, (now.value - windowStart) / MS_PER_MINUTE)
   })
 
+  /** When the latest of the recent packets was heard, or null when there are none. */
+  const latestPacketAt = computed(() =>
+    recentPackets.value.size === 0 ? null : Math.max(...recentPackets.value.values()),
+  )
+
   /** Move the time-based counts on, and forget packets that have left the rate window. */
   function tick(): void {
     now.value = Date.now()
@@ -177,6 +182,7 @@ export const useMeshStore = defineStore('mesh', () => {
     links,
     streamState,
     now,
+    latestPacketAt,
     retainedShown,
     shownSince,
     linksShown,

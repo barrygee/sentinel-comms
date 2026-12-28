@@ -16,13 +16,8 @@ export interface MeshPalette {
   nodes: Readonly<Record<MeshNodeRole, string>>
   /** The operator's own radios. */
   ownNode: string
-  /** What nodes' names are written on: dark in every theme. */
+  /** What nodes' dots and names are put on: dark in every theme. */
   labelGround: string
-  /**
-   * The dots on nodes' labels, or null where the map's own can be
-   * seen there. A label with a dot of its own covers the node's.
-   */
-  labelDots: { node: string; own: string } | null
   link: string
   packets: Readonly<Record<MeshPacketKind, string>>
 }
@@ -59,7 +54,6 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
     labelGround: BLACK,
     nodes: everyNode(WHITE),
     ownNode: LIME,
-    labelDots: null,
     link: '#8fb8d8',
     packets: packetsOnDark(LIME),
   },
@@ -75,16 +69,14 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
       none: '#8d949e',
     },
     ownNode: WHITE,
-    labelDots: null,
     link: '#a9bccb',
     packets: packetsOnDark(SAGE),
   },
   bright: {
     ground: '#f2efe9',
     labelGround: BLACK,
-    nodes: everyNode(BLACK),
+    nodes: everyNode(WHITE),
     ownNode: '#7a5cff',
-    labelDots: { node: WHITE, own: '#7a5cff' },
     link: '#2f5673',
     packets: {
       advert: '#005f8a',
@@ -102,7 +94,6 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
     // One colour, so only the operator's own differ, by being brighter.
     nodes: everyNode(NIGHT_NODE),
     ownNode: WHITE,
-    labelDots: null,
     // Lit, as black vanishes into this map.
     link: '#a0a0a0',
     packets: {
@@ -115,15 +106,6 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
       other: NIGHT_INK,
     },
   },
-}
-
-/**
- * A node's dot in the panel: as on the map, but white where that is black, as the panel is
- * dark in every theme.
- */
-export function nodeColourOnPanel(ground: MeshGround, role: MeshNodeRole): string {
-  const colour = MESH_PALETTES[ground].nodes[role]
-  return colour === BLACK ? WHITE : colour
 }
 
 /** A packet's symbol in the panel: as on the map, but as on dark maps where the map is bright. */

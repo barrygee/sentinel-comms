@@ -2,12 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MeshNodeRole, MeshPacketType } from '../api/meshTypes'
 import { MESH_LABEL } from './meshLabel'
 import { MESH_LAYER, MESH_LAYER_IDS } from './meshLayerIds'
-import {
-  MESH_PALETTES,
-  nodeColourOnPanel,
-  packetColourOnPanel,
-  type MeshGround,
-} from './meshPalette'
+import { MESH_PALETTES, packetColourOnPanel, type MeshGround } from './meshPalette'
 import { meshHearing, routeStop, travelled } from '../testing/meshFixtures'
 import { nodePosition, routePlaces } from './meshPositions'
 import {
@@ -91,17 +86,14 @@ describe('mesh palettes', () => {
       for (const colour of [palette.link, ...Object.values(palette.packets)]) {
         expect(contrastRatio(colour, palette.ground)).toBeGreaterThanOrEqual(3)
       }
-      const { node, own } = palette.labelDots ?? {}
-      for (const colour of [
-        ...(node ? [node] : Object.values(palette.nodes)),
-        own ?? palette.ownNode,
-      ]) {
-        expect(contrastRatio(colour, palette.labelGround)).toBeGreaterThanOrEqual(3)
-      }
       expect(contrastRatio(MESH_LABEL.textColor, palette.labelGround)).toBeGreaterThanOrEqual(4.5)
-      // A node's dot has no outline.
       for (const colour of [...Object.values(palette.nodes), palette.ownNode]) {
-        expect(contrastRatio(colour, palette.ground)).toBeGreaterThanOrEqual(3)
+        expect(contrastRatio(colour, palette.labelGround)).toBeGreaterThanOrEqual(3)
+        // Either the dot or the circle it is on stands out from the map.
+        const onMap = [colour, palette.labelGround].map((part) =>
+          contrastRatio(part, palette.ground),
+        )
+        expect(Math.max(...onMap)).toBeGreaterThanOrEqual(3)
       }
     },
   )
@@ -110,7 +102,7 @@ describe('mesh palettes', () => {
     'has node and packet colours for the dark panel when the map is %s (WCAG 1.4.11)',
     (ground) => {
       const roles = Object.keys(MESH_NODE_SYMBOLS) as MeshNodeRole[]
-      const colours = roles.map((role) => nodeColourOnPanel(ground, role))
+      const colours = roles.map((role) => MESH_PALETTES[ground].nodes[role])
       const kinds = Object.keys(MESH_PACKET_SYMBOLS) as MeshPacketKind[]
       colours.push(...kinds.map((kind) => packetColourOnPanel(ground, kind)))
       for (const colour of [...colours, MESH_PALETTES[ground].ownNode]) {
@@ -138,7 +130,7 @@ describe('mesh palettes', () => {
 
   it.each([
     ['dark', '#ffffff'],
-    ['bright', '#000000'],
+    ['bright', '#ffffff'],
     ['night', '#a8a8a8'],
   ] as const)('draws every other node alike on the %s basemap, in %s', (ground, colour) => {
     expect(new Set(Object.values(MESH_PALETTES[ground].nodes))).toEqual(new Set([colour]))

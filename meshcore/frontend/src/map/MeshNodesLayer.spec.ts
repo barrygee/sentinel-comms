@@ -6,7 +6,7 @@ import { MESH_LAYER } from './meshLayerIds'
 import { MeshNodesLayer } from './MeshNodesLayer'
 import { MESH_PALETTES } from './meshPalette'
 import { DEFAULT_MESH_LABEL_FIELDS, type MeshLabelFields } from './meshLabel'
-import { BARE_LABEL_IMAGE_ID, LABEL_IMAGE_ID, OWN_LABEL_IMAGE_ID } from './meshSymbolImages'
+import { BARE_LABEL_IMAGE_ID, LABEL_IMAGE_ID } from './meshSymbolImages'
 
 /**
  * The nodes on the map. What matters: each shows by role at its place, fades
@@ -121,7 +121,7 @@ describe('MeshNodesLayer', () => {
     const label = map.layers.get(MESH_LAYER.nodeNames)!
     // The dot's square is 26 px, so its middle is 13 px before the name, laid out at 28 px.
     expect(label.layout).toMatchObject({
-      'icon-image': ['case', ['get', 'isOwn'], OWN_LABEL_IMAGE_ID, LABEL_IMAGE_ID],
+      'icon-image': LABEL_IMAGE_ID,
       'icon-text-fit': 'both',
       'text-anchor': 'left',
       'text-size': 28,
@@ -226,17 +226,6 @@ describe('MeshNodesLayer', () => {
       )
     })
 
-    it('covers the symbols with solid labels where those have dots of their own', () => {
-      const { map, layer } = drawnLayer()
-      layer.draw(MESH_PALETTES.bright)
-      expect(layerOrder(map)).toEqual([
-        MESH_LAYER.nodes,
-        MESH_LAYER.nodeNames,
-        MESH_LAYER.hoveredNodeName,
-      ])
-      expect(map.layers.get(MESH_LAYER.nodeNames)!.paint).toMatchObject({ 'icon-opacity': 1 })
-    })
-
     it('leaves nothing of the old labels behind when it changes', () => {
       const { map, layer } = drawnLayer()
       layer.setLabelFields({ ...DEFAULT_MESH_LABEL_FIELDS, symbol: false })
@@ -254,8 +243,11 @@ describe('MeshNodesLayer', () => {
   })
 
   it('draws the symbols over the labels, so none is hidden', () => {
-    const { map } = drawnLayer()
-    expect([...map.layers.keys()].at(-1)).toBe(MESH_LAYER.nodes)
+    const { map, layer } = drawnLayer()
+    for (const palette of Object.values(MESH_PALETTES)) {
+      layer.draw(palette)
+      expect([...map.layers.keys()].at(-1)).toBe(MESH_LAYER.nodes)
+    }
   })
 
   it('names the node under the pointer, once, until it leaves', () => {

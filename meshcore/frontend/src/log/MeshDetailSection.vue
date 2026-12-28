@@ -22,9 +22,9 @@ const headingId = useId()
 
 .mesh-detail-section-heading {
   margin: 0;
-  font-size: 9px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--mesh-accent-ink, #ffffff);
 }

@@ -10,7 +10,12 @@
         :panel-id="contentsId"
         @select="store.chatKind = $event"
       />
-      <MeshPanelButton class="mesh-chat-close" label="Close chat" @click="emit('close')">
+      <MeshPanelButton
+        v-if="isClosable"
+        class="mesh-chat-close"
+        label="Close chat"
+        @click="emit('close')"
+      >
         <CloseIcon :size="14" />
       </MeshPanelButton>
     </div>
@@ -68,6 +73,8 @@ const props = defineProps<{
   api: Pick<MeshApi, 'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope'>
   /** How wide it is (px). */
   width: number
+  /** Whether it closes itself, as it must where it covers the button that opened it. */
+  isClosable?: boolean
 }>()
 const emit = defineEmits<{
   close: []

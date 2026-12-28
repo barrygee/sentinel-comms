@@ -37,22 +37,24 @@ defineProps<{ facts: MeshFact[] }>()
   gap: 10px;
 }
 
+/* What a value is stands out more than the value. */
 .mesh-fact dt {
-  font-size: 11px;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 20px;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 
 .mesh-fact dd {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
+  font-weight: 400;
   line-height: 20px;
+  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
   overflow-wrap: anywhere;
 }
 
 /* Bytes and keys: even digits, in the app's own face. */
 .mesh-fact .mesh-fact-code {
-  font-size: 12px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
 }

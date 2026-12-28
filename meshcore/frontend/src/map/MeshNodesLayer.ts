@@ -5,13 +5,7 @@ import { MESH_LAYER } from './meshLayerIds'
 import { MeshMapLayer } from './meshMapLayer'
 import { nodePosition } from './meshPositions'
 import { MESH_NODE_SYMBOLS } from './meshSymbols'
-import {
-  BARE_LABEL_IMAGE_ID,
-  LABEL_IMAGE_ID,
-  nodeImageId,
-  OWN_LABEL_IMAGE_ID,
-} from './meshSymbolImages'
-import type { MeshPalette } from './meshPalette'
+import { BARE_LABEL_IMAGE_ID, LABEL_IMAGE_ID, nodeImageId } from './meshSymbolImages'
 import { ageLabel } from '../log/packetText'
 
 /** The zoom from which nodes are labelled; further out there are only their dots. */
@@ -148,7 +142,7 @@ export class MeshNodesLayer extends MeshMapLayer {
     this.setFeatures(MESH_LAYER.nodeNames, features)
   }
 
-  protected buildLayers(palette: MeshPalette): LayerSpecification[] {
+  protected buildLayers(): LayerSpecification[] {
     const symbols = {
       id: MESH_LAYER.nodes,
       type: 'symbol',
@@ -162,8 +156,8 @@ export class MeshNodesLayer extends MeshMapLayer {
       paint: { 'icon-opacity': ['get', 'opacity'] },
     }
     // Under the symbols, so no node is hidden by another's label; but a label without a
-    // symbol, or with its own, goes over them, to cover the one it stands for.
-    const coversSymbol = !this.labelFields.symbol || palette.labelDots !== null
+    // symbol goes over them, to cover the one it stands for.
+    const coversSymbol = !this.labelFields.symbol
     const labels = this.buildLabelLayers(coversSymbol)
     const layers = coversSymbol ? [symbols, ...labels] : [...labels, symbols]
     return layers as LayerSpecification[]
@@ -226,9 +220,7 @@ export class MeshNodesLayer extends MeshMapLayer {
       // The label's first square, where the dot is if it has one, is centred on the node.
       'text-anchor': 'left',
       'text-offset': [textOffsetX, textOffsetY],
-      'icon-image': hasSymbol
-        ? ['case', ['get', 'isOwn'], OWN_LABEL_IMAGE_ID, LABEL_IMAGE_ID]
-        : BARE_LABEL_IMAGE_ID,
+      'icon-image': hasSymbol ? LABEL_IMAGE_ID : BARE_LABEL_IMAGE_ID,
       'icon-text-fit': 'both',
     }
     const paint = { 'text-color': MESH_LABEL.textColor }

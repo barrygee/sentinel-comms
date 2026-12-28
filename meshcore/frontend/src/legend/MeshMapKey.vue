@@ -9,7 +9,7 @@
       @click="toggle"
     >
       <CloseIcon v-if="isOpen" :size="14" />
-      <KeyIcon v-else :size="20" />
+      <KeyIcon v-else :size="21" />
     </MeshPanelButton>
     <MeshInformation
       v-if="isOpen"
@@ -71,7 +71,9 @@ function close(): void {
     var(--mesh-header-bg, #141517);
 }
 
+/* The size of the app's side menu buttons, which it is beside. */
 .mesh-map-key-button {
+  height: 40px;
   color: var(--mesh-ink, #ffffff);
 }
 

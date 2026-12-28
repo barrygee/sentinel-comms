@@ -31,6 +31,7 @@
         class="mesh-workspace-chat-contents"
         :api="api"
         :width="shownChatWidth"
+        :is-closable="isChatAlone"
         @close="messages.isChatOpen = false"
         @changed="readMessages"
       />

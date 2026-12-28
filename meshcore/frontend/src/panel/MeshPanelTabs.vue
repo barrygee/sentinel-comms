@@ -82,6 +82,7 @@ const { onTabKeydown } = useTabListKeyboard({
   border: 0;
   background: none;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+  /* The chat button's type (MeshChatButton), which stands in the same row. */
   font: inherit;
   font-size: 11px;
   font-weight: 600;
@@ -108,7 +109,6 @@ const { onTabKeydown } = useTabListKeyboard({
 
 .mesh-panel-tab-count {
   display: none;
-  letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -120,7 +120,6 @@ const { onTabKeydown } = useTabListKeyboard({
   .mesh-panel-tab {
     gap: 8px;
     padding: 0 20px;
-    letter-spacing: 0.16em;
   }
 
   .mesh-panel-tab-count {

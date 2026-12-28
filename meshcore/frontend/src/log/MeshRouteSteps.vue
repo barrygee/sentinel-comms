@@ -87,7 +87,6 @@ function uncertaintyOf({ namedAs, candidates }: MeshRouteStop): string {
 
 .mesh-route-steps-note,
 .mesh-route-step-detail,
-.mesh-route-step-part,
 .mesh-route-step-number {
   font-size: 11px;
   font-weight: 400;
@@ -98,7 +97,7 @@ function uncertaintyOf({ namedAs, candidates }: MeshRouteStop): string {
 .mesh-route-step {
   position: relative;
   display: grid;
-  grid-template-columns: 18px 76px minmax(0, 1fr);
+  grid-template-columns: 18px 92px minmax(0, 1fr);
   align-items: baseline;
   gap: 10px;
   padding-bottom: 24px;
@@ -131,9 +130,16 @@ function uncertaintyOf({ namedAs, candidates }: MeshRouteStop): string {
   overflow-wrap: anywhere;
 }
 
-.mesh-route-step-name {
+/* Its part stands out more than the node's name, as a fact's label does. */
+.mesh-route-step-part {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.mesh-route-step-name {
+  font-size: 12px;
+  font-weight: 500;
   line-height: 20px;
 }
 </style>
