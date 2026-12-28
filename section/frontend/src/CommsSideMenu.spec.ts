@@ -92,10 +92,10 @@ describe('CommsSideMenu', () => {
     expect(railLabels).toEqual(['Zoom in', 'Zoom out', 'Go to my location', 'Map layers'])
   })
 
-  it('draws an area from the rail while the mesh is on the map', async () => {
+  it('draws an area from MAP LAYERS while the mesh is on the map', async () => {
     expect(mountMenu().wrapper.find('[aria-label="Zoom in on area"]').exists()).toBe(false)
     const { wrapper, props } = mountMenu({ hasMeshArea: true, meshAreaDrawing: true })
-    const areaButton = wrapper.get('[aria-label="Zoom in on area"]')
+    const areaButton = wrapper.get('#comms-layers-panel [aria-label="Zoom in on area"]')
     expect(areaButton.attributes('aria-pressed')).toBe('true')
     await areaButton.trigger('click')
     expect(props.toggleMeshAreaDrawing).toHaveBeenCalledOnce()

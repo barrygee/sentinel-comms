@@ -108,13 +108,6 @@ describe('commsSidebarFilter', () => {
     expect(commsSidebarFilter.hasPane!()).toBe(hasPane)
   })
 
-  it('has a pane on MESH for a zoomed area pinned in it', () => {
-    const store = useCommsStore()
-    store.selectLayer('mesh')
-    store.meshAreaNeedsPane = true
-    expect(commsSidebarFilter.hasPane!()).toBe(true)
-  })
-
   it('keeps every APRS button usable with no receiver, as AIR does', () => {
     useCommsStore().selectLayer('aprs')
     // A radio merely decoding is not the designated receiver; the map's

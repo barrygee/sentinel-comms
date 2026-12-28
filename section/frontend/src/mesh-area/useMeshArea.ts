@@ -23,7 +23,7 @@ export interface MeshArea {
   start: () => void
   /** Start drawing, or give up. */
   toggleDrawing: () => void
-  /** Outline what the second map shows now: it can be moved. */
+  /** Take in what the second map shows now, for its outline: it can be moved. */
   showView: (bounds: MeshAreaBounds) => void
   /** Keep what the second map shows, now that it has stopped moving. */
   keepView: (bounds: MeshAreaBounds) => void
@@ -52,7 +52,11 @@ export function useMeshArea({ isShown, ground }: MeshAreaOptions): MeshArea {
       framed.value = bounds
     },
   })
-  const outlined = computed(() => drawing.preview.value ?? view.value ?? framed.value)
+  /** The area being drawn, or the one the second map shows when its outline is wanted. */
+  const outlined = computed(() => {
+    if (drawing.preview.value) return drawing.preview.value
+    return commsStore.meshArea.isOutlineShown ? (view.value ?? framed.value) : null
+  })
 
   let outlineFrame: number | null = null
   function drawOutline(): void {

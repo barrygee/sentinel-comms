@@ -1,28 +1,22 @@
 <template>
   <div ref="roomElement" class="comms-mesh-area-room comms-mesh-theme">
-    <!-- Its map is kept as the window moves from one place to another. -->
-    <Teleport
-      v-if="framedArea && box && placement"
-      :to="placement === 'pinned' ? sidebarPaneSelector('search') : 'body'"
+    <CommsMeshAreaWindow
+      v-if="framedArea && box"
+      ref="areaWindow"
+      v-model:box="box"
+      :room="roomFor(box)"
+      :is-outline-shown="commsStore.meshArea.isOutlineShown"
+      :is-faded="area.isDrawing.value"
+      @close="close"
+      @toggle-outline="commsStore.setMeshAreaOutlineShown(!commsStore.meshArea.isOutlineShown)"
     >
-      <CommsMeshAreaWindow
-        ref="areaWindow"
-        v-model:box="box"
-        :room="screenSize"
-        :placement="placement"
-        :can-pin="canPin(screenSize)"
-        :is-faded="area.isDrawing.value"
-        @close="close"
-        @toggle-pin="togglePin"
-      >
-        <CommsMeshAreaMap
-          :area="framedArea"
-          :mesh-drawing="meshDrawing"
-          @view="area.showView"
-          @settled="area.keepView"
-        />
-      </CommsMeshAreaWindow>
-    </Teleport>
+      <CommsMeshAreaMap
+        :area="framedArea"
+        :mesh-drawing="meshDrawing"
+        @view="area.showView"
+        @settled="area.keepView"
+      />
+    </CommsMeshAreaWindow>
     <CommsMeshAreaHint v-if="area.isDrawing.value" />
   </div>
 </template>
@@ -30,126 +24,123 @@
 <script setup lang="ts">
 /**
  * The zoomed-in map of an area drawn on the mesh's map, in a window that opens over that map and
- * can be put anywhere on the page, or pinned in the sidebar's FILTER pane.
+ * stays within what can be seen of it, moving aside while the map's key is open.
  */
-import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useElementSize } from '@sentinel/meshcore/composables/useElementSize'
 import type { MeshMapLayersOptions } from '@sentinel/meshcore/composables/useMeshMapLayers'
-import { shownSidebarPane } from '@sentinel/shell-api/composables/shownSidebarPane'
-import { useSidebarPaneTarget } from '@sentinel/shell-api/composables/useSidebarPaneTarget'
-import { sidebarPaneSelector } from '@sentinel/shell-api/constants/sidebarPanes'
 import { useCommsStore } from '../stores/comms'
 import '../commsMeshTheme.css'
+import { MESH_KEY_ID } from '../constants/meshKey'
 import CommsMeshAreaHint from './CommsMeshAreaHint.vue'
 import CommsMeshAreaMap from './CommsMeshAreaMap.vue'
 import CommsMeshAreaWindow from './CommsMeshAreaWindow.vue'
-import { canPin, fitInRoom, openingBox, type FloatingBox, type FloatingRoom } from './floatingBox'
-import { MESH_AREA_BUTTON_ID } from './meshAreaButtonId'
-import type { MeshAreaPlacement } from './meshAreaPlacement'
+import {
+  fitInRoom,
+  hasRoomFor,
+  openingBox,
+  roomBeside,
+  type FloatingBox,
+  type FloatingRoom,
+} from './floatingBox'
+import { MAP_LAYERS_BUTTON_ID, MESH_AREA_BUTTON_ID } from './meshAreaButtonId'
 import type { MeshArea } from './useMeshArea'
-import { useScreenSize } from './useScreenSize'
 
 const props = defineProps<{
   area: MeshArea
+  /** Whether the key to the map's symbols is on show, in the map's top right. */
+  isKeyShown: boolean
   /** How the main map draws the mesh. */
   meshDrawing: Omit<MeshMapLayersOptions, 'visible' | 'coveredEdges' | 'movesToRequests'>
 }>()
 
+/** Left between the window and the menus round the map. */
+const EDGE_MARGIN_PX = 12
+
 const commsStore = useCommsStore()
 const framedArea = computed(() => props.area.framed.value)
-
-const screenSize = useScreenSize()
-const { ready: isPaneReady } = useSidebarPaneTarget('search')
-const isPaneShown = computed(() => isPaneReady.value && shownSidebarPane.value === 'search')
-/** Pinned, but still where it was until the sidebar's pane is open for it. */
-const isPinning = ref(false)
-const isPinned = computed(() => commsStore.meshArea.isPinned && canPin(screenSize.value))
-
-/** Where the window is, or null while the pane it is pinned in is shut. */
-const placement = computed<MeshAreaPlacement | null>(() => {
-  if (!isPinned.value) return 'floating'
-  return isPaneShown.value ? 'pinned' : null
-})
-
-watch(
-  () => framedArea.value !== null && (isPinned.value || isPinning.value),
-  (needsPane) => {
-    commsStore.meshAreaNeedsPane = needsPane
-  },
-  { immediate: true },
-)
-onScopeDispose(() => {
-  commsStore.meshAreaNeedsPane = false
-})
-
-function showPane(): void {
-  document.dispatchEvent(new CustomEvent('sentinel:show-filter-pane'))
-}
-watch([isPinning, isPaneShown], () => {
-  if (!isPinning.value || !isPaneShown.value) return
-  isPinning.value = false
-  commsStore.setMeshAreaPinned(true)
-})
-
-function togglePin(): void {
-  if (isPinned.value) {
-    commsStore.setMeshAreaPinned(false)
-    return
-  }
-  isPinning.value = true
-  showPane()
-}
 
 /** The part of the page the main map can be seen in. */
 const roomElement = ref<HTMLElement | null>(null)
 const { width, height } = useElementSize(roomElement)
-const room = computed<FloatingRoom>(() => ({ width: width.value, height: height.value }))
-const hasRoom = computed(() => width.value > 0 && height.value > 0)
+/** The room for the window, or null while there is too little. */
+const room = computed<FloatingRoom | null>(() => {
+  if (!roomElement.value || !width.value || !height.value) return null
+  const { left, top } = roomElement.value.getBoundingClientRect()
+  const inset: FloatingRoom = {
+    left: left + EDGE_MARGIN_PX,
+    top: top + EDGE_MARGIN_PX,
+    width: width.value - 2 * EDGE_MARGIN_PX,
+    height: height.value - 2 * EDGE_MARGIN_PX,
+  }
+  return hasRoomFor(inset) ? inset : null
+})
 
-/** Where on the page the window opens for the area on show: over the main map, beside the area. */
-function boxToOpenIn(): FloatingBox {
-  const drawn = framedArea.value && props.area.pageBoxOf(framedArea.value)
-  // Asked for only once the room has been measured, so it is there.
-  const { left, top } = roomElement.value!.getBoundingClientRect()
-  const opened = openingBox(
-    drawn
-      ? { ...drawn, left: drawn.left - left, top: drawn.top - top }
-      : { left: 0, top: 0, width: 4, height: 3 },
-    room.value,
-  )
-  return { ...opened, left: opened.left + left, top: opened.top + top }
+const keyElement = ref<HTMLElement | null>(null)
+watch(
+  () => props.isKeyShown,
+  (isShown) => {
+    keyElement.value = isShown ? document.getElementById(MESH_KEY_ID) : null
+  },
+  { immediate: true, flush: 'post' },
+)
+const { width: keyWidth, height: keyHeight } = useElementSize(keyElement)
+/**
+ * Where the key is on the page, or null when it is put away. Not a computed: the key keeps to the
+ * right of the room, so it is measured afresh whenever the room or the key changes size.
+ */
+function keyBox(): FloatingBox | null {
+  if (!keyElement.value || keyWidth.value * keyHeight.value === 0) return null
+  const { left, top, width, height } = keyElement.value.getBoundingClientRect()
+  return { left, top, width, height }
 }
 
-/** The window's place, or null until the room for it is known. */
+/** The room the window has where it is, beside the key if that is open. */
+function roomFor(windowBox: FloatingBox): FloatingRoom {
+  // Asked for only while the window is on show, which takes a room.
+  return roomBeside(windowBox, keyBox(), room.value!)
+}
+
+/** Where the window opens for the area on show: over the main map, beside the area. */
+function boxToOpenIn(openingRoom: FloatingRoom): FloatingBox {
+  return openingBox(framedArea.value && props.area.pageBoxOf(framedArea.value), openingRoom)
+}
+
+/** The window's place: as it was left, wherever that still fits. Null until it opens, or with no room for it. */
 const box = computed<FloatingBox | null>({
   get: () => {
-    if (!hasRoom.value) return null
-    return fitInRoom(commsStore.meshArea.box ?? boxToOpenIn(), screenSize.value)
+    if (!room.value || !commsStore.meshArea.box) return null
+    const kept = fitInRoom(commsStore.meshArea.box, room.value)
+    return fitInRoom(kept, roomFor(kept))
   },
   set: (moved) => commsStore.setMeshArea(commsStore.meshArea.bounds, moved),
 })
 
 const areaWindow = ref<InstanceType<typeof CommsMeshAreaWindow> | null>(null)
-// Kept from the start, or the window would move as the main map does under the area.
+// Opened once for each area, or the window would move as the main map does under the area.
 watch(
-  [framedArea, hasRoom],
+  [framedArea, room],
   () => {
-    if (!framedArea.value || !box.value || commsStore.meshArea.box) return
-    box.value = boxToOpenIn()
+    if (!framedArea.value || !room.value || commsStore.meshArea.box) return
+    box.value = boxToOpenIn(room.value)
   },
   { immediate: true },
 )
 // The keyboard follows a newly drawn area into its window.
 watch(framedArea, async (drawn) => {
   if (!drawn) return
-  if (isPinned.value) showPane()
   await nextTick()
   areaWindow.value?.focus()
 })
 
 function close(): void {
   props.area.close()
-  document.getElementById(MESH_AREA_BUTTON_ID)?.focus()
+  // The button is out of sight while MAP LAYERS is folded, and can't take the keyboard then.
+  for (const buttonId of [MESH_AREA_BUTTON_ID, MAP_LAYERS_BUTTON_ID]) {
+    const button = document.getElementById(buttonId)
+    button?.focus()
+    if (button && document.activeElement === button) return
+  }
 }
 </script>
 

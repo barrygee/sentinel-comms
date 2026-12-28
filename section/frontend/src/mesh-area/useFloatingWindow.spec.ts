@@ -7,7 +7,7 @@ const OPENED: FloatingBox = { left: 100, top: 100, width: 300, height: 250 }
 
 function openWindow() {
   const box = ref({ ...OPENED })
-  const handles = useFloatingWindow(box, ref({ width: 1000, height: 600 }))
+  const handles = useFloatingWindow(box, ref({ left: 0, top: 0, width: 1000, height: 600 }))
   return { box, ...handles }
 }
 
@@ -24,9 +24,9 @@ function press(handle: FloatingHandle, button = 0) {
 }
 const drag = (handle: FloatingHandle, clientX: number, clientY: number) =>
   handle.pointermove({ clientX, clientY } as PointerEvent)
-function pressKey(handle: FloatingHandle, key: string) {
+function pressKey(onArrowKey: (event: KeyboardEvent) => void, key: string, shiftKey = false) {
   const preventDefault = vi.fn()
-  handle.keydown({ key, preventDefault } as unknown as KeyboardEvent)
+  onArrowKey({ key, shiftKey, preventDefault } as unknown as KeyboardEvent)
   return preventDefault
 }
 
@@ -59,15 +59,18 @@ describe('useFloatingWindow', () => {
     expect(box.value).toEqual(OPENED)
   })
 
-  it('is resized with its top left where it was, as far as its room goes', () => {
+  it('is resized by the sides a handle is for, from where the drag began', () => {
     const { box, resizeHandle } = openWindow()
-    press(resizeHandle)
-    drag(resizeHandle, 70, 60)
-    expect(box.value).toEqual({ ...OPENED, width: 320, height: 260 })
-    drag(resizeHandle, 5000, 5000)
-    expect(box.value).toEqual({ ...OPENED, width: 900, height: 500 })
-    drag(resizeHandle, -5000, -5000)
-    expect(box.value).toEqual({ ...OPENED, width: 240, height: 220 })
+    const topLeft = resizeHandle({ across: -1, down: -1 })
+    press(topLeft)
+    drag(topLeft, 60, 40)
+    drag(topLeft, 70, 60)
+    expect(box.value).toEqual({ left: 120, top: 110, width: 280, height: 240 })
+    topLeft.lostpointercapture()
+    const right = resizeHandle({ across: 1, down: 0 })
+    press(right)
+    drag(right, 5000, 5000)
+    expect(box.value).toEqual({ left: 120, top: 110, width: 880, height: 240 })
   })
 
   it.each([
@@ -75,18 +78,18 @@ describe('useFloatingWindow', () => {
     ['ArrowRight', { left: 120 }, { width: 320 }],
     ['ArrowUp', { top: 80 }, { height: 230 }],
     ['ArrowDown', { top: 120 }, { height: 270 }],
-  ])('moves and resizes a step with %s, which then does no scrolling', (key, moved, resized) => {
+  ])('moves a step with %s, or resizes with Shift, scrolling nothing', (key, moved, resized) => {
     const moving = openWindow()
-    expect(pressKey(moving.moveHandle, key)).toHaveBeenCalledOnce()
+    expect(pressKey(moving.onArrowKey, key)).toHaveBeenCalledOnce()
     expect(moving.box.value).toEqual({ ...OPENED, ...moved })
     const resizing = openWindow()
-    expect(pressKey(resizing.resizeHandle, key)).toHaveBeenCalledOnce()
+    expect(pressKey(resizing.onArrowKey, key, true)).toHaveBeenCalledOnce()
     expect(resizing.box.value).toEqual({ ...OPENED, ...resized })
   })
 
   it('leaves other keys to the page', () => {
-    const { box, moveHandle } = openWindow()
-    expect(pressKey(moveHandle, 'Tab')).not.toHaveBeenCalled()
+    const { box, onArrowKey } = openWindow()
+    expect(pressKey(onArrowKey, 'Tab')).not.toHaveBeenCalled()
     expect(box.value).toEqual(OPENED)
   })
 })

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { axe } from 'jest-axe'
 import CommsMeshAreaWindow from './CommsMeshAreaWindow.vue'
 
-/** The window's frame and its buttons (CommsMeshAreaControls). */
+/** The window's frame, its resize handles and its buttons (CommsMeshAreaControls). */
 
 const BOX = { left: 100, top: 100, width: 300, height: 250 }
 
@@ -15,9 +15,8 @@ function mountWindow(props: Record<string, unknown> = {}) {
     props: {
       box: BOX,
       'onUpdate:box': (box: typeof BOX) => wrapper.setProps({ box }),
-      room: { width: 1000, height: 600 },
-      placement: 'floating',
-      canPin: true,
+      room: { left: 0, top: 0, width: 1000, height: 600 },
+      isOutlineShown: false,
       isFaded: false,
       ...props,
     },
@@ -48,7 +47,7 @@ describe('CommsMeshAreaWindow', () => {
       top: '100px',
       width: '300px',
       height: '250px',
-      padding: '6px',
+      padding: '8px',
     })
     expect(wrapper.find('header, h2').exists()).toBe(false)
     expect(wrapper.find('.map-stand-in').exists()).toBe(true)
@@ -68,50 +67,56 @@ describe('CommsMeshAreaWindow', () => {
     expect(wrapper.props('box')).toEqual(moved)
   })
 
-  it('is moved and resized from the keyboard', async () => {
-    mountWindow()
-    await button('Move').trigger('keydown', { key: 'ArrowRight' })
-    await button('Resize').trigger('keydown', { key: 'ArrowDown' })
-    expect(wrapper.props('box')).toEqual({ ...BOX, left: 120, height: 270 })
+  it.each([
+    ['n', { top: 90, height: 260 }],
+    ['e', { width: 320 }],
+    ['s', { height: 240 }],
+    ['w', { left: 120, width: 280 }],
+    ['nw', { left: 120, top: 90, width: 280, height: 260 }],
+    ['ne', { top: 90, width: 320, height: 260 }],
+    ['se', { width: 320, height: 240 }],
+    ['sw', { left: 120, width: 280, height: 240 }],
+  ])('is resized by its %s side, not moved', async (side, resized) => {
+    const handle = mountWindow().get<HTMLElement>(`[data-side="${side}"]`)
+    expect(handle.element.style.cursor).toBe(`${side}-resize`)
+    await point(handle.element, 'pointerdown', 100, 100)
+    await point(handle.element, 'pointermove', 120, 90)
+    expect(wrapper.props('box')).toEqual({ ...BOX, ...resized })
+    await handle.trigger('lostpointercapture')
+    await point(handle.element, 'pointermove', 300, 300)
+    expect(wrapper.props('box')).toEqual({ ...BOX, ...resized })
   })
 
-  it('asks to be closed and pinned', async () => {
+  it('is moved and resized from the keyboard while its frame has it, as it says', async () => {
+    mountWindow()
+    expect(wrapper.attributes('tabindex')).toBe('0')
+    const hint = document.getElementById(wrapper.attributes('aria-describedby')!)
+    expect(hint?.textContent).toBe('Arrow keys move it. With Shift, they resize it.')
+    await wrapper.trigger('keydown', { key: 'ArrowRight' })
+    await wrapper.trigger('keydown', { key: 'ArrowDown', shiftKey: true })
+    const changed = { ...BOX, left: 120, height: 270 }
+    expect(wrapper.props('box')).toEqual(changed)
+    // The map in it has uses of its own for them.
+    await wrapper.get('.map-stand-in').trigger('keydown', { key: 'ArrowRight' })
+    expect(wrapper.props('box')).toEqual(changed)
+  })
+
+  it('asks to be closed, and for its outline on the main map', async () => {
     mountWindow()
     await button('Close').trigger('click')
     expect(wrapper.emitted('close')).toHaveLength(1)
-    await button('Pin the zoomed area').trigger('click')
-    expect(wrapper.emitted('togglePin')).toHaveLength(1)
-  })
-
-  it('fills the pane it is pinned in, with nothing to move or resize it by', async () => {
-    mountWindow()
-    await wrapper.setProps({ placement: 'pinned' })
-    await flushPromises()
-    const { style } = wrapper.element as HTMLElement
-    expect(style.width).toBe('')
-    expect(style.padding).toBe('')
-    expect(button('Move').exists()).toBe(false)
-    expect(button('Resize').exists()).toBe(false)
-    // Its place in the page changed under the keyboard.
-    expect(document.activeElement).toBe(button('Unpin').element)
-  })
-
-  it('has no pin where there is no panel beside the map, and loses nothing by it', async () => {
-    mountWindow({ canPin: false, placement: 'pinned' })
-    expect(button('Unpin').exists()).toBe(false)
-    await wrapper.setProps({ placement: 'floating' })
-    await flushPromises()
-    expect(button('Pin').exists()).toBe(false)
-    expect(document.activeElement).toBe(document.body)
-  })
-
-  it.each([
-    ['floating', true, '104px'],
-    ['floating', false, '72px'],
-    ['pinned', true, '72px'],
-  ])('%s, with a pin %s, leaves its buttons %s over the zoom ones', (placement, canPin, top) => {
-    const { style } = mountWindow({ placement, canPin }).element as HTMLElement
-    expect(style.getPropertyValue('--mesh-area-zoom-top')).toBe(top)
+    const outline = button('Outline on the main map')
+    expect(outline.attributes()).toMatchObject({
+      'aria-pressed': 'false',
+      'data-tooltip': 'SHOW OUTLINE ON MAIN MAP',
+    })
+    await outline.trigger('click')
+    expect(wrapper.emitted('toggleOutline')).toHaveLength(1)
+    await wrapper.setProps({ isOutlineShown: true })
+    expect(outline.attributes()).toMatchObject({
+      'aria-pressed': 'true',
+      'data-tooltip': 'HIDE OUTLINE ON MAIN MAP',
+    })
   })
 
   it('fades out of the way, and takes the focus when given it', () => {
@@ -121,7 +126,7 @@ describe('CommsMeshAreaWindow', () => {
     expect(document.activeElement).toBe(wrapper.element)
   })
 
-  it.each(['floating', 'pinned'])('has no accessibility violations %s', async (placement) => {
-    expect(await axe(mountWindow({ placement }).element)).toHaveNoViolations()
+  it('has no accessibility violations', async () => {
+    expect(await axe(mountWindow({ isOutlineShown: true }).element)).toHaveNoViolations()
   })
 })

@@ -439,22 +439,22 @@ describe('comms store', () => {
     describe('the zoomed area of the mesh', () => {
       const bounds = { west: -3, south: 51, east: -1, north: 52 }
       const box = { left: 0, top: 10, width: 300, height: 250 }
-      const nothing = { bounds: null, box: null, isPinned: false }
+      const nothing = { bounds: null, box: null, isOutlineShown: false }
       const reloaded = () => {
         setActivePinia(createPinia())
         return useCommsStore().meshArea
       }
 
-      it('is kept in this browser, with where its window is and whether it is pinned', async () => {
+      it('is kept in this browser, with where its window is and whether it is outlined', async () => {
         expect(useCommsStore().meshArea).toEqual(nothing)
-        useCommsStore().setMeshAreaPinned(true)
+        useCommsStore().setMeshAreaOutlineShown(true)
         useCommsStore().setMeshArea(bounds, box)
         await nextTick()
-        expect(reloaded()).toEqual({ bounds, box, isPinned: true })
+        expect(reloaded()).toEqual({ bounds, box, isOutlineShown: true })
       })
 
       it.each([
-        ['no area', { bounds: null, box: null, isPinned: 'yes' }, nothing],
+        ['no area', { bounds: null, box: null, isOutlineShown: 'yes' }, nothing],
         ['an edge missing', { bounds: { west: 1, south: 2, east: 3 }, box }, { ...nothing, box }],
         ['a side in words', { bounds, box: { ...box, left: '0' } }, { ...nothing, bounds }],
         ['text for both', { bounds: 'UK', box: 'left' }, nothing],

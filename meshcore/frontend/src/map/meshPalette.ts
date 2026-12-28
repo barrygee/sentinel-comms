@@ -19,7 +19,7 @@ export interface MeshPalette {
   /** What nodes' dots and names are put on: dark in every theme. */
   labelGround: string
   link: string
-  /** The outline of an area the operator draws. */
+  /** The outline of an area the operator draws: black, but where the map is too. */
   area: string
   packets: Readonly<Record<MeshPacketKind, string>>
 }
@@ -57,7 +57,7 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
     nodes: everyNode(WHITE),
     ownNode: LIME,
     link: '#8fb8d8',
-    area: LIME,
+    area: BLACK,
     packets: packetsOnDark(LIME),
   },
   mint: {
@@ -73,7 +73,7 @@ export const MESH_PALETTES: Readonly<Record<MeshGround, MeshPalette>> = {
     },
     ownNode: WHITE,
     link: '#a9bccb',
-    area: SAGE,
+    area: BLACK,
     packets: packetsOnDark(SAGE),
   },
   bright: {

@@ -25,7 +25,12 @@
         :status="meshStatus"
       />
       <CommsMeshChat v-if="meshShown" />
-      <CommsMeshArea v-if="hasMeshArea" :area="meshArea" :mesh-drawing="meshDrawing" />
+      <CommsMeshArea
+        v-if="hasMeshArea"
+        :area="meshArea"
+        :is-key-shown="meshKeyShown"
+        :mesh-drawing="meshDrawing"
+      />
       <CommsSideMenu
         :zoom-in="zoomIn"
         :zoom-out="zoomOut"

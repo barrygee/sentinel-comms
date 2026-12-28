@@ -502,28 +502,26 @@ export const useCommsStore = defineStore('comms', () => {
 
   /**
    * The area of the mesh's map shown closer up, and where its window is on the page: each null
-   * when there is none, or none chosen yet. Pinned, the window is in the sidebar instead.
+   * when there is none, or none chosen yet. Its outline on the main map is off until asked for.
    */
   const meshArea = usePersistedObject<{
     bounds: MeshAreaBounds | null
     box: FloatingBox | null
-    isPinned: boolean
-  }>('sentinel_comms_meshArea', { bounds: null, box: null, isPinned: false }, (saved) => {
-    const { bounds, box, isPinned } = saved as Record<string, unknown>
+    isOutlineShown: boolean
+  }>('sentinel_comms_meshArea', { bounds: null, box: null, isOutlineShown: false }, (saved) => {
+    const { bounds, box, isOutlineShown } = saved as Record<string, unknown>
     return {
       bounds: hasNumbers(bounds, ['west', 'south', 'east', 'north']) ? bounds : null,
       box: hasNumbers(box, ['left', 'top', 'width', 'height']) ? box : null,
-      isPinned: isPinned === true,
+      isOutlineShown: isOutlineShown === true,
     }
   })
   function setMeshArea(bounds: MeshAreaBounds | null, box: FloatingBox | null): void {
     meshArea.value = { ...meshArea.value, bounds, box }
   }
-  function setMeshAreaPinned(isPinned: boolean): void {
-    meshArea.value = { ...meshArea.value, isPinned }
+  function setMeshAreaOutlineShown(isOutlineShown: boolean): void {
+    meshArea.value = { ...meshArea.value, isOutlineShown }
   }
-  /** Whether the zoomed-in map has, or is about to have, the sidebar's FILTER pane. */
-  const meshAreaNeedsPane = ref(false)
 
   // The MeshCore live map; its data and status live in `@sentinel/meshcore`.
   const meshLayerVisible = ref(false)
@@ -688,8 +686,7 @@ export const useCommsStore = defineStore('comms', () => {
     setMeshPanelHeight,
     meshArea,
     setMeshArea,
-    setMeshAreaPinned,
-    meshAreaNeedsPane,
+    setMeshAreaOutlineShown,
     setMeshTraffic,
     aprsRetentionMinutes,
     setAprsRetentionMinutes,

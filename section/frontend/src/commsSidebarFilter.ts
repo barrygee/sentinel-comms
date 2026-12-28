@@ -68,14 +68,10 @@ export const commsSidebarFilter: SidebarFilterSubTabs = {
       { id: 'repeaters', label: 'REPEATERS' },
     ]
   },
-  // MESH has its key and lists over the map, so only its chat and a pinned zoomed area go beside it.
+  // MESH has its key and lists over the map, so only its chat goes beside it.
   hasPane: () => {
     const commsStore = useCommsStore()
-    return (
-      commsStore.activeLayer !== 'mesh' ||
-      commsStore.meshAreaNeedsPane ||
-      useMeshMessagesStore().openKind !== null
-    )
+    return commsStore.activeLayer !== 'mesh' || useMeshMessagesStore().openKind !== null
   },
   isActive(id) {
     const commsStore = useCommsStore()

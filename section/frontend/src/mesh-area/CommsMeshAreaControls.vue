@@ -1,68 +1,48 @@
 <template>
   <div class="comms-mesh-area-controls theme-dark" role="group" aria-label="Zoomed area window">
     <BaseIconButton
-      class="comms-mesh-area-controls-button"
+      class="comms-mesh-area-controls-button comms-mesh-area-controls-close"
       tooltip-side="left"
       tooltip="CLOSE"
       accessible-name="Close the zoomed area"
       @click="emit('close')"
     >
-      <CloseIcon :size="13" />
+      <CloseIcon />
     </BaseIconButton>
     <BaseIconButton
-      v-if="canPin"
-      ref="pinButton"
-      class="comms-mesh-area-controls-button"
+      class="comms-mesh-area-controls-button comms-mesh-area-controls-outline"
       tooltip-side="left"
-      :tooltip="isPinned ? 'UNPIN' : 'PIN TO LEFT PANEL'"
-      :accessible-name="
-        isPinned
-          ? 'Unpin the zoomed area from the left panel'
-          : 'Pin the zoomed area to the left panel'
-      "
-      @click="emit('togglePin')"
+      :tooltip="isOutlineShown ? 'HIDE OUTLINE ON MAIN MAP' : 'SHOW OUTLINE ON MAIN MAP'"
+      accessible-name="Outline on the main map"
+      :active="isOutlineShown"
+      :aria-pressed="isOutlineShown"
+      @click="emit('toggleOutline')"
     >
-      <PinIcon :size="15" :is-crossed-out="isPinned" />
-    </BaseIconButton>
-    <BaseIconButton
-      v-if="!isPinned"
-      class="comms-mesh-area-controls-button comms-mesh-area-controls-mover"
-      tooltip-side="left"
-      tooltip="DRAG TO MOVE"
-      accessible-name="Move the zoomed area with the arrow keys"
-      v-on="moveHandle"
-    >
-      <span class="comms-mesh-area-controls-grip" aria-hidden="true" />
+      <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect
+          x="1.5"
+          y="3"
+          width="13"
+          height="10"
+          stroke="currentColor"
+          stroke-width="1.3"
+          stroke-dasharray="2.6 2"
+        />
+      </svg>
     </BaseIconButton>
   </div>
 </template>
 
 <script setup lang="ts">
-/** The zoomed-in map's own buttons, over the top right of it: close, pin and move. */
-import { nextTick, ref, watch, type ComponentPublicInstance } from 'vue'
+/** The zoomed-in map's own buttons, over the top right of it: close, and outline it on the main map. */
 import BaseIconButton from '@sentinel/ui/base/BaseIconButton.vue'
 import CloseIcon from '@sentinel/ui/icons/CloseIcon.vue'
-import PinIcon from '@sentinel/ui/icons/PinIcon.vue'
-import type { FloatingHandle } from './useFloatingWindow'
 
-const props = defineProps<{
-  isPinned: boolean
-  /** Whether there is a sidebar to pin it in. */
-  canPin: boolean
-  /** Moves the window. */
-  moveHandle: FloatingHandle
+defineProps<{
+  /** Whether the main map outlines the area. */
+  isOutlineShown: boolean
 }>()
-const emit = defineEmits<{ close: []; togglePin: [] }>()
-
-const pinButton = ref<ComponentPublicInstance | null>(null)
-// Pinning moves the window elsewhere in the page, which drops the keyboard's place in it.
-watch(
-  () => props.isPinned,
-  async () => {
-    await nextTick()
-    ;(pinButton.value?.$el as HTMLElement | undefined)?.focus({ preventScroll: true })
-  },
-)
+const emit = defineEmits<{ close: []; toggleOutline: [] }>()
 </script>
 
 <style scoped>
@@ -82,14 +62,16 @@ watch(
     var(--map-bar-bg);
 }
 
-.comms-mesh-area-controls-mover {
-  cursor: move;
-  touch-action: none;
+/* No heavier than the zoom buttons' + and −, where a rail's icons are 19px. */
+.comms-mesh-area-controls .comms-mesh-area-controls-close :deep(svg) {
+  height: 11px;
 }
 
-.comms-mesh-area-controls-grip {
-  width: 10px;
-  height: 15px;
-  background: radial-gradient(circle, currentcolor 1px, transparent 1.4px) 0 0 / 5px 5px;
+.comms-mesh-area-controls .comms-mesh-area-controls-close :deep(line) {
+  stroke-width: 1.1;
+}
+
+.comms-mesh-area-controls .comms-mesh-area-controls-outline :deep(svg) {
+  height: 14px;
 }
 </style>
