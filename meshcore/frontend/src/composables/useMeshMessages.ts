@@ -3,8 +3,8 @@ import type { MeshApi } from '../api/meshApi'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 
 export const MESH_MESSAGES_POLL_MS = 5_000
-/** Often enough for a count of unread messages, while the messages themselves are out of sight. */
-export const MESH_UNREAD_POLL_MS = 20_000
+/** Often enough for the lists to be up to date when they open, while the messages are out of sight. */
+export const MESH_OUT_OF_SIGHT_POLL_MS = 20_000
 /** The most the API gives at once. */
 const MESSAGE_LIMIT = 500
 
@@ -45,7 +45,7 @@ export function useMeshMessages(
       clearInterval(pollTimer)
       pollTimer = setInterval(
         () => void read(),
-        inView ? MESH_MESSAGES_POLL_MS : MESH_UNREAD_POLL_MS,
+        inView ? MESH_MESSAGES_POLL_MS : MESH_OUT_OF_SIGHT_POLL_MS,
       )
     },
     { immediate: true },

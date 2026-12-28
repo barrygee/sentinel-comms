@@ -54,13 +54,6 @@ const CAPTIONED_FIELDS = [
  */
 const LAYOUT_SCALE = 2
 
-/** Between a label and one moved a row to make room for it. MapLibre pads what it places by 2 px a side. */
-const LABEL_ROW_GAP_PX = 4
-/** MapLibre's own margin round text it places. */
-const TEXT_PADDING_PX = 2
-/** How far MapLibre moves text anchored by its top or bottom back towards the node, unasked. */
-const ANCHOR_BASELINE_SHIFT_EM = 7 / 24
-
 /** The fonts names are written in. The host's basemap style must serve their glyphs. */
 export interface MeshLabelFonts {
   /** For names in Latin letters. */
@@ -200,10 +193,6 @@ export class MeshNodesLayer extends MeshMapLayer {
     // In text sizes, as MapLibre wants them.
     const textOffsetX = (textStartPx - MESH_LABEL.heightPx / 2) / layoutSizePx
     const textOffsetY = MESH_LABEL.nameDropPx / layoutSizePx
-    // A row up or down, less the half line the anchor's change moves the text by itself.
-    const halfLinePx = (MESH_LABEL.fontSizePx * MESH_LABEL.lineHeightEm) / 2 + TEXT_PADDING_PX
-    const rowPx = MESH_LABEL.heightPx + LABEL_ROW_GAP_PX
-    const rowShift = (rowPx - halfLinePx) / layoutSizePx + ANCHOR_BASELINE_SHIFT_EM
     const layout = {
       'text-field': ['format', ...text],
       'text-font': [
@@ -250,16 +239,6 @@ export class MeshNodesLayer extends MeshMapLayer {
           ...layout,
           'text-allow-overlap': true,
           'icon-allow-overlap': true,
-          // Where another label has its place, one goes a row above or below its symbol instead:
-          // MapLibre draws every label's text over every pill, so two in one place would mix.
-          'text-variable-anchor-offset': [
-            'left',
-            [textOffsetX, textOffsetY],
-            'bottom-left',
-            [textOffsetX, textOffsetY - rowShift],
-            'top-left',
-            [textOffsetX, textOffsetY + rowShift],
-          ],
         },
         paint,
       },
@@ -270,16 +249,19 @@ export class MeshNodesLayer extends MeshMapLayer {
     return this.labelFields.symbol ? MESH_LAYER.hoveredNodeName : MESH_LAYER.hoveredBareNodeName
   }
 
-  /** The nodes labelled at any zoom: the chosen one, and the one under the pointer. */
+  /**
+   * The node labelled at any zoom: the one under the pointer, or else the chosen one. Never both,
+   * since the labels of two that are close would cover each other.
+   */
   private get alwaysNamedFilter(): FilterSpecification {
-    const publicKeys = [this.chosenKey, this.hoveredKey].filter((key) => key !== null)
+    const publicKeys = [this.hoveredKey ?? this.chosenKey].filter((key) => key !== null)
     return ['in', ['get', 'publicKey'], ['literal', publicKeys]]
   }
 
   private hoveredKey: string | null = null
   private chosenKey: string | null = null
 
-  /** Label this node at any zoom, in place of the one before. */
+  /** Label this node at any zoom, in place of the one before, while the pointer is on no other. */
   setChosen(publicKey: string | null): void {
     this.chosenKey = publicKey
     this.applyAlwaysNamed()

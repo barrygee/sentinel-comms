@@ -133,6 +133,11 @@ async function goBack(): Promise<void> {
   grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
 }
 
+/* Told apart from the list beside it. */
+.mesh-conversations--side-by-side .mesh-conversation {
+  background: var(--mesh-row-highlight, rgb(255 255 255 / 4%));
+}
+
 .mesh-conversations-list {
   min-height: 0;
   overflow-y: auto;
@@ -142,7 +147,8 @@ async function goBack(): Promise<void> {
 
 .mesh-conversations-rows {
   margin: 0;
-  padding: 0;
+  /* With the first row's own, as much as there is between two rows. */
+  padding: 13px 0 0;
   list-style: none;
 }
 

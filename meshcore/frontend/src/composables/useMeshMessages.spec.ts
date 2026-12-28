@@ -8,7 +8,11 @@ import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 import { useMeshStore } from '../stores/meshStore'
 import { deferred } from '../testing/deferred'
 import { ALICE_KEY, meshMessage, meshNode, meshSending } from '../testing/meshFixtures'
-import { MESH_MESSAGES_POLL_MS, MESH_UNREAD_POLL_MS, useMeshMessages } from './useMeshMessages'
+import {
+  MESH_MESSAGES_POLL_MS,
+  MESH_OUT_OF_SIGHT_POLL_MS,
+  useMeshMessages,
+} from './useMeshMessages'
 
 /**
  * Keeping the messages up to date. What matters: they are read at once and then
@@ -55,7 +59,7 @@ describe('useMeshMessages', () => {
   it('reads less often while they are out of sight, and at once when they come into view', async () => {
     const areInView = ref(false)
     scope.run(() => useMeshMessages({ listMessages, getSending }, areInView))
-    vi.advanceTimersByTime(MESH_UNREAD_POLL_MS - 1)
+    vi.advanceTimersByTime(MESH_OUT_OF_SIGHT_POLL_MS - 1)
     expect(listMessages).toHaveBeenCalledTimes(1)
     vi.advanceTimersByTime(1)
     expect(listMessages).toHaveBeenCalledTimes(2)
@@ -95,6 +99,15 @@ describe('useMeshMessages', () => {
 })
 
 describe('the messages store', () => {
+  /** How many messages are unread in each conversation of either kind. */
+  function unreadByKind() {
+    const { conversationsByKind, unreadIn } = useMeshMessagesStore()
+    return {
+      channels: conversationsByKind.channels.map(unreadIn),
+      direct: conversationsByKind.direct.map(unreadIn),
+    }
+  }
+
   beforeEach(() => {
     setActivePinia(createPinia())
   })
@@ -111,26 +124,25 @@ describe('the messages store', () => {
     const direct = { channelName: null, peerPublicKey: ALICE_KEY }
     const first = [meshMessage(2, direct), meshMessage(1)]
     store.receive(first, meshSending())
-    expect(store.unreadCounts).toEqual({ channels: 0, direct: 0 })
+    expect(unreadByKind()).toEqual({ channels: [0], direct: [0] })
     const later = [meshMessage(5, direct), meshMessage(4), meshMessage(3), ...first]
     store.receive(later, meshSending())
-    expect(store.unreadCounts).toEqual({ channels: 2, direct: 1 })
+    expect(unreadByKind()).toEqual({ channels: [2], direct: [1] })
     const [channel] = store.conversationsByKind.channels
     expect(store.unreadIn(channel!)).toBe(2)
     store.markRead(channel!)
-    expect(store.unreadCounts).toEqual({ channels: 0, direct: 1 })
+    expect(unreadByKind()).toEqual({ channels: [0], direct: [1] })
     // As after a reload.
     setActivePinia(createPinia())
-    const reopened = useMeshMessagesStore()
-    reopened.receive(later, meshSending())
-    expect(reopened.unreadCounts).toEqual({ channels: 0, direct: 1 })
+    useMeshMessagesStore().receive(later, meshSending())
+    expect(unreadByKind()).toEqual({ channels: [0], direct: [1] })
   })
 
   it('counts from the start when there was nothing at the first look', () => {
     const store = useMeshMessagesStore()
     store.receive([], meshSending())
     store.receive([meshMessage(1)], meshSending())
-    expect(store.unreadCounts).toEqual({ channels: 1, direct: 0 })
+    expect(unreadByKind()).toEqual({ channels: [1], direct: [0] })
   })
 
   it('changes only whether this browser can send, once that much is known', () => {

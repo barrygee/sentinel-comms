@@ -10,7 +10,7 @@ import CommsMeshChat from './CommsMeshChat.vue'
 
 /**
  * The mesh's chat in the sidebar's FILTER pane. What matters: it is there only while it can be
- * seen, as what it shows counts as read, and unread messages are counted all the while.
+ * seen, as what it shows counts as read, and the messages are read all the while.
  */
 
 let wrapper: VueWrapper
@@ -46,7 +46,7 @@ afterEach(() => {
 })
 
 describe('CommsMeshChat', () => {
-  it('reads the messages before it is opened, for the counts on its buttons', () => {
+  it('reads the messages before it is opened, so they are there when it is', () => {
     expect(chat().exists()).toBe(false)
     expect(messageReads()).toBe(1)
     expect(useMeshMessagesStore().messages).toHaveLength(1)

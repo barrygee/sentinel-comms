@@ -19,6 +19,7 @@
             :scope="defaultScope"
             :scopes="scopes"
             none-label="None"
+            none-short-label="None"
             accessible-name="The radio’s default scope"
             :save="api.setDefaultScope"
             :add-scope="api.addScope"

@@ -16,7 +16,7 @@ defineProps<{
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 18px 0 4px;
+  padding: 12px 0 2px;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.08em;
