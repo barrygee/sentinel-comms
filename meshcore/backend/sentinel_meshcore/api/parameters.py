@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import Annotated
 
 from fastapi import Path, Query
-from pydantic import AfterValidator
+from pydantic import AfterValidator, StringConstraints
 
 from sentinel_meshcore.packet.kinds import PayloadType
 
@@ -16,6 +16,11 @@ _MAX_TIME_MS = 2**53
 
 PublicKeyFilter = Annotated[
     str | None, AfterValidator(lambda key: key and key.lower()), Query(pattern=_PUBLIC_KEY_PATTERN)
+]
+# The operator's own radios: far more than anyone has.
+OwnRadioKeys = Annotated[
+    list[Annotated[str, AfterValidator(str.lower), StringConstraints(pattern=_PUBLIC_KEY_PATTERN)]] | None,
+    Query(max_length=32),
 ]
 SinceMs = Annotated[int | None, Query(ge=0, le=_MAX_TIME_MS, description="Unix milliseconds")]
 Limit = Annotated[int, Query(ge=1, le=500)]

@@ -6,7 +6,7 @@ from collections import defaultdict
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from sentinel_meshcore.store.tables import MeshLink, MeshMessage, MeshNode, MeshObservation, MeshPacket
@@ -31,6 +31,11 @@ class PacketCriteria:
     # A node with any part in the packet (sent it, passed it on, was to receive it or heard it), and its name.
     node_key: str | None = None
     node_name: str | None = None
+    # The operator's own traffic: what any of these radios sent, or any of those received for the operator.
+    outbound_from_keys: tuple[str, ...] = ()
+    inbound_to_keys: tuple[str, ...] = ()
+    # The names the radios in ``outbound_from_keys`` go by.
+    outbound_from_names: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -81,11 +86,21 @@ def _passed_on_by(key: str) -> ColumnElement[bool]:
     return or_(MeshPacket.packet_hash.in_(through), MeshPacket.payload_type == "trace")
 
 
+def _own_traffic(criteria: PacketCriteria) -> list[ColumnElement[bool]]:
+    """The ways a packet can be the operator's own: sent by one of their radios, or in to one."""
+    ways = [way for key in criteria.outbound_from_keys for way in _sent_by(key, None)]
+    ways += [way for name in criteria.outbound_from_names for way in _sent_by(None, name)]
+    for key in criteria.inbound_to_keys:
+        ways.append(MeshPacket.destination_key.in_(_named_by(key)))
+        ways.append(and_(MeshPacket.channel_name.is_not(None), _heard_by(key)))
+    return ways
+
+
 def _conditions(criteria: PacketCriteria) -> list[ColumnElement[bool]]:
     """The criteria as SQL.
 
     Names in packets are short, so for ``sender_key``, ``receiver_key``,
-    ``via_key`` and ``node_key`` this also lets other nodes' packets through: the caller resolves
+    ``via_key``, ``node_key`` and the operator's own radios this also lets other nodes' packets through: the caller resolves
     each route to tell.
     """
     conditions: list[ColumnElement[bool]] = []
@@ -111,6 +126,8 @@ def _conditions(criteria: PacketCriteria) -> list[ColumnElement[bool]]:
                 _passed_on_by(criteria.node_key),
             )
         )
+    if own_traffic := _own_traffic(criteria):
+        conditions.append(or_(*own_traffic))
     return conditions
 
 

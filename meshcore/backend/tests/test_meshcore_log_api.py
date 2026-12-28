@@ -354,6 +354,38 @@ class TestFilters:
         await ingest(container, flooded_text("x"))
         assert await found(client, node=STRANGER_KEY) == []
 
+    async def test_outbound_is_what_that_radio_sent_by_key_or_by_name(self, client, container, known_nodes):
+        by_key = await ingest(container, direct_text(KEYS[PEAK][:2], KEYS[WALKER][:2]), at_ms=START_MS + 1)
+        by_name = await ingest(container, flooded_text("mine", HILL), at_ms=START_MS + 2)
+        await ingest(container, flooded_text("someone else's", HILL, sender="Other"), at_ms=START_MS + 3)
+        await ingest(container, direct_text(KEYS[WALKER][:2], KEYS[PEAK][:2]), at_ms=START_MS + 4)
+        texts = {"type": ["grp_txt", "txt_msg"]}
+        assert await found(client, outboundFrom=KEYS[WALKER], **texts) == [by_name, by_key]
+        # However its key is written.
+        assert await found(client, outboundFrom=KEYS[WALKER].upper(), **texts) == [by_name, by_key]
+        assert await found(client, outboundFrom=STRANGER_KEY, **texts) == []
+
+    async def test_inbound_is_addressed_to_it_or_a_channel_message_it_heard(self, client, container, known_nodes):
+        listener = {"observer_key": KEYS[LISTENER]}
+        to_it = await ingest(
+            container, direct_text(KEYS[LISTENER][:2], KEYS[WALKER][:2]), observer_key=STRANGER_KEY, at_ms=START_MS + 1
+        )
+        on_a_channel = await ingest(container, flooded_text("hello"), **listener, at_ms=START_MS + 2)
+        # Passing by: for someone else, its own words coming back, and a message only another radio heard.
+        await ingest(container, direct_text(KEYS[PEAK][:2], KEYS[WALKER][:2]), **listener, at_ms=START_MS + 3)
+        await ingest(container, flooded_text("mine", sender="Listener"), **listener, at_ms=START_MS + 4)
+        await ingest(container, flooded_text("far off"), observer_key=STRANGER_KEY, at_ms=START_MS + 5)
+        assert await found(client, inboundTo=KEYS[LISTENER], type=["grp_txt", "txt_msg"]) == [on_a_channel, to_it]
+
+    async def test_own_traffic_is_any_of_what_is_asked_for(self, client, container, known_nodes):
+        sent = await ingest(container, flooded_text("out"), observer_key=STRANGER_KEY, at_ms=START_MS + 1)
+        received = await ingest(container, flooded_text("in", sender="Other"), at_ms=START_MS + 2)
+        await ingest(container, flooded_text("neither", sender="Other"), observer_key=STRANGER_KEY, at_ms=START_MS + 3)
+        asked = {"outboundFrom": KEYS[WALKER], "inboundTo": KEYS[LISTENER], "type": "grp_txt"}
+        assert await found(client, **asked) == [received, sent]
+        # The other filters still hold.
+        assert await found(client, **asked, senderName="Other") == [received]
+
     async def test_a_long_search_stops_and_says_so(self, client, container, monkeypatch):
         monkeypatch.setattr(packet_log_module, "_PAGE_SIZE", 2)
         monkeypatch.setattr(packet_log_module, "MAX_SCANNED", 2)
@@ -380,6 +412,9 @@ class TestFilters:
             "until=-1",
             "node=abcd",
             "since=99999999999999999999",
+            "outboundFrom=abcd",
+            "inboundTo=",
+            "&".join(["inboundTo=" + "a" * 64] * 33),
         ],
     )
     async def test_bad_filters_are_refused(self, client, query):

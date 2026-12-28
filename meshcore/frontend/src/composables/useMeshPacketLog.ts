@@ -51,6 +51,7 @@ export function useMeshPacketLog(
       () => mesh.streamState,
       () => log.nodeFilters,
       () => log.kinds,
+      () => log.ownTraffic,
       () => mesh.retainedShown,
     ],
     ([isActive, streamState], [wasActive, previousState]) => {

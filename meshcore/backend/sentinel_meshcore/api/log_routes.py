@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sentinel_meshcore.api.parameters import (
     Limit,
     NameFilter,
+    OwnRadioKeys,
     PacketHash,
     PacketTypeName,
     PublicKeyFilter,
@@ -49,6 +50,8 @@ def create_log_router(container: MeshcoreContainer) -> APIRouter:
         receiver: PublicKeyFilter = None,
         via: PublicKeyFilter = None,
         observer: PublicKeyFilter = None,
+        outbound_from: Annotated[OwnRadioKeys, Query(alias="outboundFrom")] = None,
+        inbound_to: Annotated[OwnRadioKeys, Query(alias="inboundTo")] = None,
         packet_type: Annotated[list[PacketTypeName] | None, Query(alias="type", max_length=16)] = None,
         since: SinceMs = None,
         until: SinceMs = None,
@@ -62,6 +65,10 @@ def create_log_router(container: MeshcoreContainer) -> APIRouter:
         ``receiver`` is the node it is for, or one that heard it. ``via`` is a
         repeater on its path. Packets often name nodes by a byte or two of their
         key: one that may well be the node asked for is included, marked ambiguous.
+
+        ``outboundFrom`` and ``inboundTo`` are the operator's own radios, and any one of
+        them will do: a packet one of the first sent, or that came in to one of the second, which is one
+        addressed to it or a readable channel message it heard from someone else.
         """
         result = await container.packet_log.search(
             PacketCriteria(
@@ -74,6 +81,8 @@ def create_log_router(container: MeshcoreContainer) -> APIRouter:
                 via_key=via,
                 observer_key=observer,
                 node_key=node,
+                outbound_from_keys=tuple(outbound_from or ()),
+                inbound_to_keys=tuple(inbound_to or ()),
             ),
             limit,
         )

@@ -23,6 +23,7 @@ function meets(packet: MeshPacket, criteria: Partial<MeshPacketCriteria>): boole
     sender: null,
     via: null,
     receiver: null,
+    ownTraffic: [],
     kinds: [],
     ...criteria,
   })
@@ -49,6 +50,50 @@ describe('packetMeets', () => {
     ['unknown, the packet giving none', null, false],
   ])('looks for a sender that is %s', (_label, sender, expected) => {
     expect(meets(meshPacket('p', { sender }), { sender: ALICE })).toBe(expected)
+  })
+
+  describe('the traffic of the operator’s own radio', () => {
+    const RADIO = meshNode('aa', { name: 'Base', role: 'companion' })
+    const sender = routeStop('aa', null)
+    const destination = routeStop('aa', null, { kind: 'destination' })
+    const heardByRadio = meshHearing({ observer: routeStop('aa', null, { kind: 'observer' }) })
+    const way = (direction: 'in' | 'out') => ({ ownTraffic: [{ radio: RADIO, direction }] })
+
+    it.each<[string, Partial<MeshPacket>, { in: boolean; out: boolean }]>([
+      ['it sent', { sender }, { in: false, out: true }],
+      ['addressed to it', { destination }, { in: true, out: false }],
+      [
+        'on a channel it can read',
+        { channelName: 'Public', hearing: heardByRadio },
+        { in: true, out: false },
+      ],
+      [
+        'on a channel, that only others heard',
+        { channelName: 'Public' },
+        { in: false, out: false },
+      ],
+      ['it heard but can’t read', { hearing: heardByRadio }, { in: false, out: false }],
+      [
+        'between others',
+        { sender: routeStop('bb', null), destination: routeStop('cc', null) },
+        { in: false, out: false },
+      ],
+      [
+        'its own, passed on and heard again',
+        { sender, channelName: 'Public', hearing: heardByRadio },
+        { in: false, out: true },
+      ],
+    ])('judges a packet %s', (_label, fields, expected) => {
+      const packet = meshPacket('p', fields)
+      expect({ in: meets(packet, way('in')), out: meets(packet, way('out')) }).toEqual(expected)
+    })
+
+    it('keeps what meets any of those asked for, and every other filter', () => {
+      const both = { ownTraffic: [...way('in').ownTraffic, ...way('out').ownTraffic] }
+      const packet = meshPacket('p', { sender })
+      expect(meets(packet, both)).toBe(true)
+      expect(meets(packet, { ...both, sender: HILLTOP })).toBe(false)
+    })
   })
 
   it('never matches a nameless node by name', () => {
@@ -119,6 +164,7 @@ describe('transmissionMeets', () => {
     sender: null,
     via: null,
     receiver: null,
+    ownTraffic: [],
     kinds: [],
   }
 
@@ -130,6 +176,9 @@ describe('transmissionMeets', () => {
     ['another sender', { sender: HILLTOP }, false],
     ['a repeater, which it hasn’t reached', { via: ALICE }, false],
     ['a receiver, which it hasn’t reached', { receiver: ALICE }, false],
+    ['what its own radio sends', { ownTraffic: [{ radio: ALICE, direction: 'out' }] }, true],
+    ['what comes in to its radio', { ownTraffic: [{ radio: ALICE, direction: 'in' }] }, false],
+    ['what another radio sends', { ownTraffic: [{ radio: HILLTOP, direction: 'out' }] }, false],
     ['its kind', { kinds: ['advert', 'channel'] }, true],
     ['another kind', { kinds: ['advert'] }, false],
   ])('answers a filter for %s', (_label, criteria, expected) => {

@@ -241,6 +241,10 @@ export interface MeshPacketFilters {
   via?: string | undefined
   /** Public key of the observer that heard it. */
   observer?: string | undefined
+  /** Public keys of the operator's radios: what any of them sent, or any in `inboundTo` got, will do. */
+  outboundFrom?: readonly string[] | undefined
+  /** Public keys of the operator's radios: packets for any of them, or readable on a channel by it. */
+  inboundTo?: readonly string[] | undefined
   /** Any of these types; none given means every type. */
   types?: readonly MeshPacketType[] | undefined
   /** Heard since (Unix ms). */
