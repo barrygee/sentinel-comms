@@ -5,7 +5,6 @@
       v-model:is-key-shown="isKeyShown"
       :key-id="MESH_KEY_ID"
       class="comms-mesh-theme"
-      :api="commsMeshApi"
       :status="status"
       :ground="ground"
       @cover="setFootCover"
@@ -23,7 +22,7 @@ import { computed, nextTick, onScopeDispose, watch } from 'vue'
 import type { MeshStatus } from '@sentinel/meshcore/api/meshTypes'
 import MeshWorkspace from '@sentinel/meshcore/MeshWorkspace.vue'
 import { useThemeStore } from '@sentinel/shell-api/stores/theme'
-import { commsMeshApi, meshGroundFor } from './composables/commsMesh'
+import { meshGroundFor } from './composables/commsMesh'
 import { MAP_FOOT_COVER } from './composables/commsMapCover'
 import { MESH_KEY_BUTTON_ID, MESH_KEY_ID } from './constants/meshKey'
 import { useCommsStore } from './stores/comms'

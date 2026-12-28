@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { dateAndTime } from '../log/packetText'
 import { useMeshLogStore } from '../stores/meshLogStore'
+import { useMeshPaneStore } from '../stores/meshPaneStore'
 import { useMeshStore } from '../stores/meshStore'
 import { HEARD_AT, meshNode } from '../testing/meshFixtures'
 import MeshNodeList from './MeshNodeList.vue'
@@ -116,13 +117,12 @@ describe('MeshNodeList', () => {
     const log = useMeshLogStore()
     log.toggleKind('trace')
     log.filterByNode('sender', 'bb')
-    log.panelTab = 'nodes'
     const { headers, button } = mountList()
     await headers()[0]!.trigger('click')
     await button(name)!.trigger('click')
     expect(log.nodeFilters).toEqual(expected)
     expect(log.kinds).toEqual([])
-    expect(log.panelTab).toBe('traffic')
+    expect(useMeshPaneStore().openPane).toBe('traffic')
   })
 
   it('shows a node on the map when its place is known', async () => {

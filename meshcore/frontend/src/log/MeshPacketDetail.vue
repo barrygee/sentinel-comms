@@ -12,19 +12,17 @@
         </span>
       </div>
     </MeshPacketBlock>
-    <MeshHearings class="mesh-packet-detail-hearings" :detail="detail" />
-    <div class="mesh-packet-detail-payload">
-      <MeshPacketBlock v-if="decoded.length > 0" name="payload" heading="Decoded payload">
-        <MeshFactList :facts="decoded" />
-      </MeshPacketBlock>
-      <MeshPacketBlock
-        v-if="rawBytes.length > 0"
-        name="bytes"
-        :heading="wasHeard ? 'Raw bytes, as first heard' : 'Raw bytes, as transmitted'"
-      >
-        <MeshFactList :facts="rawBytes" />
-      </MeshPacketBlock>
-    </div>
+    <MeshPacketBlock v-if="decoded.length > 0" name="payload" heading="Decoded payload">
+      <MeshFactList :facts="decoded" />
+    </MeshPacketBlock>
+    <MeshHearings :detail="detail" />
+    <MeshPacketBlock
+      v-if="rawBytes.length > 0"
+      name="bytes"
+      :heading="wasHeard ? 'Raw bytes, as first heard' : 'Raw bytes, as transmitted'"
+    >
+      <MeshFactList :facts="rawBytes" />
+    </MeshPacketBlock>
   </div>
 </template>
 
@@ -84,41 +82,11 @@ const rawBytes = computed<MeshFact[]>(() => {
 </script>
 
 <style scoped>
-.mesh-packet-detail,
-.mesh-packet-detail-payload {
-  display: grid;
-  gap: 20px;
-}
-
 .mesh-packet-detail {
-  padding-top: 12px;
-}
-
-/*
- * Columns only as wide as what they hold, side by side from the left, and the same for every
- * packet. The last row takes up what is left of the longer side.
- */
-@container mesh-panel (min-width: 760px) {
-  .mesh-packet-detail {
-    grid-template: auto 1fr / 240px minmax(0, 1fr);
-    align-items: start;
-    gap: 20px 40px;
-  }
-
-  .mesh-packet-detail-hearings {
-    grid-area: 1 / 2 / -1;
-  }
-}
-
-/* And the payload beside them, where there is room. */
-@container mesh-panel (min-width: 1100px) {
-  .mesh-packet-detail {
-    grid-template: auto / 240px 400px minmax(0, 1fr);
-  }
-
-  .mesh-packet-detail-payload {
-    grid-area: 1 / 3;
-  }
+  display: grid;
+  /* Long keys and names break rather than widen it. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
 }
 
 .mesh-packet-detail-replay {

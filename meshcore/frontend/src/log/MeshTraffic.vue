@@ -1,6 +1,6 @@
 <template>
   <MeshLogNode />
-  <div class="mesh-traffic">
+  <div ref="scroller" class="mesh-traffic">
     <MeshLogFilters v-if="areFiltersShown" />
     <p class="mesh-traffic-message" role="status">{{ message }}</p>
     <MeshLogButton v-if="hasFailed" class="mesh-traffic-retry" @click="emit('retry')">
@@ -11,13 +11,14 @@
       :packets="foundPackets"
       :ground="ground"
       @older-wanted="emit('olderWanted')"
+      @replay="emit('replay')"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-/** The traffic tab: every packet heard that meets the filters and the search, newest first. */
-import { computed } from 'vue'
+/** The traffic: every packet heard that meets the filters and the search, newest first. */
+import { computed, ref, watch } from 'vue'
 import type { MeshApi } from '../api/meshApi'
 import type { MeshStatus } from '../api/meshTypes'
 import type { MeshGround } from '../map/meshPalette'
@@ -44,9 +45,12 @@ const emit = defineEmits<{
   retry: []
   /** The operator wants the packets from before those listed. */
   olderWanted: []
+  /** The operator asked to see a packet's way on the map again. */
+  replay: []
 }>()
 
 const log = useMeshLogStore()
+const scroller = ref<HTMLElement | null>(null)
 const foundPackets = computed(() => searchPackets(log.shownPackets, props.searchText))
 const hasFailed = computed(() => props.status?.configured === true && log.readState === 'failed')
 const message = computed(() => {
@@ -59,6 +63,15 @@ const message = computed(() => {
   if (log.activeFilterCount > 0) return 'No packets match the filters.'
   return 'No packets heard yet.'
 })
+
+// The filters are at the top of what scrolls, so opened from further down they would be out of sight.
+watch(
+  () => props.areFiltersShown,
+  (areShown) => {
+    if (areShown && scroller.value) scroller.value.scrollTop = 0
+  },
+  { flush: 'post' },
+)
 </script>
 
 <style scoped>

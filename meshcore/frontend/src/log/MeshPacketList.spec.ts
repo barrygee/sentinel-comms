@@ -70,7 +70,7 @@ describe('MeshPacketList', () => {
   })
 
   describe('a row', () => {
-    it('gives the type, time, message, path and counts', async () => {
+    it('gives the time, type and sender, then the hops and how many heard it', async () => {
       const { headers } = await mountList([
         heard('p', {
           type: 'grp_txt',
@@ -80,24 +80,25 @@ describe('MeshPacketList', () => {
           observationCount: 3,
         }),
       ])
-      expect(visibleText(headers()[0]!.element)).toBe(
-        `${timeOfDay(NOW)}PublicAlice: HelloHilltop1 hop · heard by 3`,
-      )
-    })
-
-    it('leaves out a channel, message or sender’s name it doesn’t have', async () => {
-      const { headers } = await mountList([
-        heard('a', { message: { senderName: null, text: 'Anonymous', senderTimestamp: 0 } }),
-        heard('b', { receivedAt: NOW - 1 }),
+      const lines = [...headers()[0]!.get('.mesh-packet-row-title').element.parentElement!.children]
+      expect(lines.map(visibleText)).toEqual([
+        `${timeOfDay(NOW)}Channel message`,
+        'Alice',
+        '1 hop · heard by 3',
       ])
-      expect(headers()[0]!.get('.mesh-packet-row-text').text()).toBe('Anonymous')
-      expect(headers()[0]!.get('.mesh-packet-row-kind').text()).toBe('Advert')
-      expect(headers()[1]!.get('.mesh-packet-row-text').text()).toBe('Unknown sender')
     })
 
-    it('says in words what kind of packet a channel’s name stands for', async () => {
-      const { headers } = await mountList([heard('p', { type: 'grp_txt', channelName: 'Public' })])
-      expect(headers()[0]!.get('.mesh-hidden-text').text()).toBe(', Channel message')
+    it.each([
+      ['the node it came from', { sender: ALICE }, 'Alice'],
+      [
+        'nobody, for a message that doesn’t say',
+        { message: { senderName: null, text: 'Anonymous', senderTimestamp: 0 } },
+        'Unknown sender',
+      ],
+      ['nobody, when nothing is known of it', {}, 'Unknown sender'],
+    ])('names %s', async (_label, fields, expected) => {
+      const { headers } = await mountList([heard('p', fields)])
+      expect(headers()[0]!.get('.mesh-packet-row-sender').text()).toBe(expected)
     })
 
     it('colours a symbol so that it can be seen on the panel, which is dark', async () => {
@@ -122,27 +123,9 @@ describe('MeshPacketList', () => {
       expect(headers()[0]!.get('.mesh-packet-row-part').text()).toBe(`${part} ·`)
     })
 
-    it('says a route is still to come, and marks what is uncertain in words too', async () => {
-      const { headers } = await mountList([
-        heard('p', {
-          route: ahead(
-            HILLTOP,
-            routeStop('cc', null, { name: 'Dale', ambiguous: true }),
-            routeStop(null, null, { namedAs: 'ee' }),
-          ),
-        }),
-      ])
-      const path = headers()[0]!.get('.mesh-route-path')
-      expect(visibleText(path.element)).toBe('Still to come: Hilltop → Dale ⚠ → ee ⚠')
-      expect(path.findAll('.mesh-route-stop-name').map((stop) => stop.attributes('title'))).toEqual(
-        [undefined, 'More than one node fits', 'No known node fits'],
-      )
-      expect(path.findAll('.mesh-hidden-text').map((hidden) => hidden.text())).toEqual([
-        'to',
-        '(uncertain)',
-        'to',
-        '(uncertain)',
-      ])
+    it('says how many hops are still to come', async () => {
+      const { headers } = await mountList([heard('p', { route: ahead(HILLTOP, SHED) })])
+      expect(headers()[0]!.get('.mesh-packet-row-counts').text()).toBe('1 hop to go · heard by 1')
     })
   })
 
@@ -339,15 +322,18 @@ describe('MeshPacketList', () => {
           detail,
         )
         await open(0)
-        const blocks = ['Packet', 'Heard by 2', 'Decoded payload', 'Raw bytes, as first heard']
-        expect(blocks.map((block) => isOpen(list, block))).toEqual([true, true, true, true])
-        await toggle(list, 'Packet').trigger('click')
-        await toggle(list, 'Decoded payload').trigger('click')
-        expect(blocks.map((block) => isOpen(list, block))).toEqual([false, true, false, true])
+        // In the order they are read, the long ones folded to begin with.
+        const blocks = ['Packet', 'Decoded payload', 'Heard by 2', 'Raw bytes, as first heard']
+        expect(list.findAll('h3').map(({ element }) => visibleText(element))).toEqual(blocks)
+        expect(blocks.map((block) => isOpen(list, block))).toEqual([true, true, false, false])
+        for (const block of ['Packet', 'Heard by 2', 'Raw bytes, as first heard']) {
+          await toggle(list, block).trigger('click')
+        }
+        expect(blocks.map((block) => isOpen(list, block))).toEqual([false, true, true, true])
         await open(1)
-        expect(blocks.map((block) => isOpen(list, block))).toEqual([false, true, false, true])
+        expect(blocks.map((block) => isOpen(list, block))).toEqual([false, true, true, true])
         await toggle(list, 'Packet').trigger('click')
-        expect(blocks.map((block) => isOpen(list, block))).toEqual([true, true, false, true])
+        expect(blocks.map((block) => isOpen(list, block))).toEqual([true, true, true, true])
       })
 
       it('shows the steps of the first hearing only, until others are opened', async () => {
@@ -378,13 +364,15 @@ describe('MeshPacketList', () => {
       const onRequest = vi.fn()
       useMeshStore().onMapRequest(onRequest)
       const hearings = [meshHearing({ route: travelled(HILLTOP, SHED) })]
-      const { open, button } = await mountList([heard('a')], { hearings })
+      const { list, open, button } = await mountList([heard('a')], { hearings })
       const replay = { kind: 'replay', packet: meshPacketDetail('a', { hearings }) }
       await open()
-      // Opening it draws it once.
+      // Opening it draws it once, which isn't asking for a replay.
       expect(onRequest.mock.calls).toEqual([[replay]])
+      expect(list.emitted('replay')).toBeUndefined()
       await button('Replay on map')!.trigger('click')
       expect(onRequest.mock.calls).toEqual([[replay], [replay]])
+      expect(list.emitted('replay')).toHaveLength(1)
       await open()
       expect(onRequest).toHaveBeenCalledTimes(2)
     })

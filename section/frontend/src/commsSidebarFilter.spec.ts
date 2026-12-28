@@ -60,14 +60,15 @@ describe('commsSidebarFilter', () => {
   })
 
   describe('MESH', () => {
-    const MESH_RAIL = ['mesh', 'mesh:channels', 'mesh:direct', 'aprs', 'repeaters']
+    const MESH_RAIL = ['mesh', 'mesh:traffic', 'mesh:channels', 'mesh:direct', 'aprs', 'repeaters']
     const litIds = () => railIds().filter((id) => commsSidebarFilter.isActive(id))
 
-    it('has CHANNELS and DIRECT nested beneath it while it is the layer, with its chat shut', () => {
+    it('has its panes nested beneath it while it is the layer, with none of them open', () => {
       commsSidebarFilter.select('mesh')
       expect(useCommsStore().activeLayer).toBe('mesh')
-      expect(commsSidebarFilter.tabs().slice(0, 3)).toEqual([
+      expect(commsSidebarFilter.tabs().slice(0, 4)).toEqual([
         { id: 'mesh', label: 'MESH' },
+        { id: 'mesh:traffic', label: 'TRAFFIC', nested: true },
         { id: 'mesh:channels', label: 'CHANNELS', nested: true },
         { id: 'mesh:direct', label: 'DIRECT', nested: true },
       ])
@@ -75,11 +76,11 @@ describe('commsSidebarFilter', () => {
       expect(litIds()).toEqual(['mesh'])
     })
 
-    it('opens one kind at a time in the pane, and shuts it when it is chosen again', () => {
+    it('opens one at a time in the pane, and shuts it when it is chosen again', () => {
       commsSidebarFilter.select('mesh')
       vi.mocked(settingsApi.put).mockClear()
-      commsSidebarFilter.select('mesh:channels')
-      expect(litIds()).toEqual(['mesh', 'mesh:channels'])
+      commsSidebarFilter.select('mesh:traffic')
+      expect(litIds()).toEqual(['mesh', 'mesh:traffic'])
       expect(commsSidebarFilter.hasPane!()).toBe(true)
       commsSidebarFilter.select('mesh:direct')
       expect(litIds()).toEqual(['mesh', 'mesh:direct'])
