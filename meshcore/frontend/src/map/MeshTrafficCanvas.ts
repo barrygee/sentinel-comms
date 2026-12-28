@@ -1,12 +1,10 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import type { MeshPalette } from './meshPalette'
 import type { MeshPosition } from './meshPositions'
-import { MESH_PACKET_SYMBOLS, MESH_SHAPE_SIZE, type MeshPacketKind } from './meshSymbols'
+import type { MeshPacketKind } from './meshSymbols'
 import type { PacketFrame } from './packetAnimation'
 import type { TransmissionRing } from './transmissionRing'
 
-const PACKET_SIZE_PX = 14
-const PACKET_OUTLINE_WIDTH_PX = 1.5
 const TRAIL_WIDTH_PX = 2
 const UNCERTAIN_TRAIL_WIDTH_PX = 1.5
 const UNCERTAIN_TRAIL_DASH_PX = [4.5, 6]
@@ -32,7 +30,6 @@ export interface DrawnRing extends TransmissionRing {
 export class MeshTrafficCanvas {
   private readonly canvas = document.createElement('canvas')
   private readonly context = this.canvas.getContext('2d')
-  private readonly shapes = new Map<MeshPacketKind, Path2D>()
   private frames: readonly DrawnFrame[] = []
   private rings: readonly DrawnRing[] = []
   private palette: MeshPalette | null = null
@@ -66,14 +63,12 @@ export class MeshTrafficCanvas {
     const { context, palette } = this
     if (!context || !palette) return
     const isEmpty =
-      this.rings.length === 0 &&
-      this.frames.every(({ trails, packetAt }) => trails.length === 0 && packetAt === null)
+      this.rings.length === 0 && this.frames.every(({ trails }) => trails.length === 0)
     if (isEmpty && this.isBlank) return
     this.clear(context)
     this.isBlank = isEmpty
     for (const ring of this.rings) this.drawRing(context, ring, palette)
     for (const frame of this.frames) this.drawTrails(context, frame, palette)
-    for (const frame of this.frames) this.drawPacket(context, frame, palette)
   }
 
   /** Empty the canvas, at the map's size and the screen's density, to be drawn on in CSS pixels. */
@@ -130,37 +125,6 @@ export class MeshTrafficCanvas {
       context.setLineDash([])
     }
     context.globalAlpha = 1
-  }
-
-  /** The packet's symbol, outlined to lift it off the map. */
-  private drawPacket(
-    context: CanvasRenderingContext2D,
-    { kind, packetAt }: DrawnFrame,
-    palette: MeshPalette,
-  ): void {
-    if (!packetAt) return
-    const { x, y } = this.pixelOf(packetAt, this.turnsTo(packetAt))
-    const scale = PACKET_SIZE_PX / MESH_SHAPE_SIZE
-    const shape = this.shapeOf(kind)
-    context.save()
-    context.translate(x - PACKET_SIZE_PX / 2, y - PACKET_SIZE_PX / 2)
-    context.scale(scale, scale)
-    context.lineJoin = 'round'
-    context.strokeStyle = palette.outline
-    // Half of the stroke is under the fill.
-    context.lineWidth = (2 * PACKET_OUTLINE_WIDTH_PX) / scale
-    context.stroke(shape)
-    context.fillStyle = palette.packets[kind]
-    context.fill(shape)
-    context.restore()
-  }
-
-  private shapeOf(kind: MeshPacketKind): Path2D {
-    const known = this.shapes.get(kind)
-    if (known) return known
-    const shape = new Path2D(MESH_PACKET_SYMBOLS[kind].path)
-    this.shapes.set(kind, shape)
-    return shape
   }
 
   /** How many times round the world the copy of a place nearest the map's centre is. */

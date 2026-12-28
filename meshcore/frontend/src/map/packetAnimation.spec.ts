@@ -97,25 +97,21 @@ describe('frameOf', () => {
   const frameAt = (elapsedMs: number, animation = twoHops, isStill = false) =>
     frameOf(animation, STARTED_AT + elapsedMs, isStill)
 
-  it('moves the packet along its first hop, with the trail up to it', () => {
-    const frame = frameAt(LEG_DURATION_MS / 2)!
-    expect(frame.packetAt![0]).toBeCloseTo(0.5)
-    expect(frame.trails).toEqual([{ ...FIRST_LEG, to: frame.packetAt, opacity: 0.8 }])
+  it('draws the first hop as far as the packet has got along it', () => {
+    const { trails } = frameAt(LEG_DURATION_MS / 2)!
+    expect(trails).toEqual([{ ...FIRST_LEG, to: pointAlong(FIRST_LEG, 0.5), opacity: 0.8 }])
   })
 
   it('goes on to the next hop while the trail of the last one fades', () => {
-    const frame = frameAt(LEG_DURATION_MS * 1.5)!
-    expect(frame.packetAt![0]).toBeCloseTo(1.5)
-    const [faded, current] = frame.trails
+    const [faded, current] = frameAt(LEG_DURATION_MS * 1.5)!.trails
     expect(faded).toMatchObject(FIRST_LEG)
     expect(faded!.opacity).toBeCloseTo(0.8 * (1 - (LEG_DURATION_MS * 0.5) / TRAIL_FADE_MS))
-    expect(current).toEqual({ ...SECOND_LEG, to: frame.packetAt, opacity: 0.8 })
+    expect(current).toEqual({ ...SECOND_LEG, to: pointAlong(SECOND_LEG, 0.5), opacity: 0.8 })
   })
 
   it('drops each trail as it fades, and is over once the last one has', () => {
     const travelMs = 2 * LEG_DURATION_MS
     const arrived = frameAt(travelMs)!
-    expect(arrived.packetAt).toBeNull()
     // The first hop's trail has faded by now.
     expect(arrived.trails).toEqual([{ ...SECOND_LEG, opacity: 0.8 }])
     expect(frameAt(travelMs + TRAIL_FADE_MS - 1)!.trails).toHaveLength(1)
@@ -123,12 +119,12 @@ describe('frameOf', () => {
   })
 
   it('waits at the start when the frame’s clock is behind', () => {
-    expect(frameAt(-20)!.packetAt).toEqual(WEST)
+    expect(frameAt(-20)!.trails).toEqual([{ ...FIRST_LEG, to: WEST, opacity: 0.8 }])
   })
 
   it('draws nothing until its delay is over, then sets off', () => {
     const delayed = { ...twoHops, delayMs: 300 }
-    expect(frameAt(299, delayed)).toEqual({ packetAt: null, trails: [] })
+    expect(frameAt(299, delayed)).toEqual({ trails: [] })
     expect(frameAt(300, delayed)).toEqual(frameAt(0))
     expect(frameAt(300 + 2 * LEG_DURATION_MS + TRAIL_FADE_MS, delayed)).toBeNull()
   })
@@ -137,7 +133,6 @@ describe('frameOf', () => {
     const KEPT_FOR_MS = 2_000
     const replayed = { ...twoHops, trailsKeptForMs: KEPT_FOR_MS }
     const wholeWay = (opacity: number) => ({
-      packetAt: null,
       trails: [
         { ...FIRST_LEG, opacity },
         { ...SECOND_LEG, opacity },
@@ -167,7 +162,6 @@ describe('frameOf', () => {
 
   it('with less motion asked for, shows the whole route at once, then fades it', () => {
     expect(frameAt(STILL_FADE_MS / 2, twoHops, true)).toEqual({
-      packetAt: null,
       trails: [
         { ...FIRST_LEG, opacity: 0.4 },
         { ...SECOND_LEG, opacity: 0.4 },
