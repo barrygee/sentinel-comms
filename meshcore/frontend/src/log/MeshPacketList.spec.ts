@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
+import { axe } from 'jest-axe'
 import type { MeshApi } from '../api/meshApi'
 import type { MeshNode, MeshPacket, MeshPacketDetail } from '../api/meshTypes'
 import { useMeshLogStore } from '../stores/meshLogStore'
@@ -230,7 +231,9 @@ describe('MeshPacketList', () => {
       await open()
       const lines = list
         .findAll('.mesh-hearing')
-        .map((hearing) => hearing.findAll('p').map(({ element }) => visibleText(element)))
+        .map((hearing) =>
+          hearing.findAll('h4, .mesh-hearing-reading').map(({ element }) => visibleText(element)),
+        )
       expect(lines).toEqual([
         ['Shed', 'SNR 0 dB · RSSI -90 dBm · Heard directly'],
         ['Shed', 'SNR – · RSSI – · 1 hop'],
@@ -307,6 +310,68 @@ describe('MeshPacketList', () => {
       await button('Show all 6')!.trigger('click')
       expect(list.findAll('.mesh-hearing')).toHaveLength(6)
       expect(button('Show all 6')).toBeUndefined()
+    })
+
+    describe('folding', () => {
+      const detail = {
+        details: { signature_valid: true },
+        hearings: [
+          meshHearing({ observer: SHED, rawHex: '1141aabbff', route: travelled(HILLTOP, SHED) }),
+          meshHearing({ observer: HILLTOP, route: travelled(HILLTOP) }),
+        ],
+      }
+      type MountedList = Awaited<ReturnType<typeof mountList>>['list']
+      const toggles = (list: MountedList) => list.findAll('.mesh-detail-accordion-toggle')
+      const toggle = (list: MountedList, heading: string) =>
+        toggles(list).find(({ element }) => visibleText(element) === heading)!
+      const isOpen = (list: MountedList, heading: string) => {
+        const button = toggle(list, heading)
+        const body = list.get(`[id="${button.attributes('aria-controls')}"]`)
+        const isShown = (body.element as HTMLElement).style.display !== 'none'
+        // What a screen reader is told is what is on the screen.
+        expect(button.attributes('aria-expanded')).toBe(String(isShown))
+        return isShown
+      }
+
+      it('folds each block away under its heading, and in every packet opened after', async () => {
+        const { list, open } = await mountList(
+          [heard('a'), heard('b', { receivedAt: NOW - 1 })],
+          detail,
+        )
+        await open(0)
+        const blocks = ['Packet', 'Heard by 2', 'Decoded payload', 'Raw bytes, as first heard']
+        expect(blocks.map((block) => isOpen(list, block))).toEqual([true, true, true, true])
+        await toggle(list, 'Packet').trigger('click')
+        await toggle(list, 'Decoded payload').trigger('click')
+        expect(blocks.map((block) => isOpen(list, block))).toEqual([false, true, false, true])
+        await open(1)
+        expect(blocks.map((block) => isOpen(list, block))).toEqual([false, true, false, true])
+        await toggle(list, 'Packet').trigger('click')
+        expect(blocks.map((block) => isOpen(list, block))).toEqual([true, true, false, true])
+      })
+
+      it('shows the steps of the first hearing only, until others are opened', async () => {
+        const { list, open } = await mountList([heard('a')], detail)
+        await open()
+        expect([isOpen(list, 'Shed'), isOpen(list, 'Hilltop')]).toEqual([true, false])
+        await toggle(list, 'Hilltop').trigger('click')
+        await toggle(list, 'Shed').trigger('click')
+        expect([isOpen(list, 'Shed'), isOpen(list, 'Hilltop')]).toEqual([false, true])
+        // How well it was heard stays on show.
+        const reading = list.get('.mesh-hearing-reading').element
+        expect(reading.closest('.mesh-detail-accordion-body')).toBe(
+          list.get('.mesh-hearings').element.closest('.mesh-detail-accordion-body'),
+        )
+      })
+
+      it('has no accessibility violations, open or folded', async () => {
+        const { list, open } = await mountList([heard('a')], detail)
+        await open()
+        const axeRules = { rules: { region: { enabled: false } } }
+        expect(await axe(list.element, axeRules)).toHaveNoViolations()
+        for (const button of toggles(list)) await button.trigger('click')
+        expect(await axe(list.element, axeRules)).toHaveNoViolations()
+      })
     })
 
     it('asks the map to replay the packet', async () => {

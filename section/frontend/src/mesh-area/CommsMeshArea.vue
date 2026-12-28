@@ -1,5 +1,12 @@
 <template>
   <div ref="roomElement" class="comms-mesh-area-room comms-mesh-theme">
+    <CommsMeshAreaCorners
+      v-if="box && area.outlineBox.value"
+      :outline="area.outlineBox.value"
+      :room="visibleMap"
+      @resize="area.previewResize"
+      @resized="finishResize"
+    />
     <CommsMeshAreaWindow
       v-if="framedArea && box"
       ref="areaWindow"
@@ -32,13 +39,17 @@ import type { MeshMapLayersOptions } from '@sentinel/meshcore/composables/useMes
 import { useCommsStore } from '../stores/comms'
 import '../commsMeshTheme.css'
 import { MESH_KEY_ID } from '../constants/meshKey'
+import CommsMeshAreaCorners from './CommsMeshAreaCorners.vue'
 import CommsMeshAreaHint from './CommsMeshAreaHint.vue'
 import CommsMeshAreaMap from './CommsMeshAreaMap.vue'
 import CommsMeshAreaWindow from './CommsMeshAreaWindow.vue'
 import {
+  boxShapedAs,
   fitInRoom,
   hasRoomFor,
   openingBox,
+  placedIn,
+  placeIn,
   roomBeside,
   type FloatingBox,
   type FloatingRoom,
@@ -63,10 +74,17 @@ const framedArea = computed(() => props.area.framed.value)
 /** The part of the page the main map can be seen in. */
 const roomElement = ref<HTMLElement | null>(null)
 const { width, height } = useElementSize(roomElement)
+/** Where that is, measured afresh whenever its size changes: its left edge moves with the sidebar. */
+const visibleMap = computed<FloatingRoom>(() => {
+  /* v8 ignore start -- asked for only once the room has a size, when its element is there */
+  const { left = 0, top = 0 } = roomElement.value?.getBoundingClientRect() ?? {}
+  /* v8 ignore stop */
+  return { left, top, width: width.value, height: height.value }
+})
 /** The room for the window, or null while there is too little. */
 const room = computed<FloatingRoom | null>(() => {
-  if (!roomElement.value || !width.value || !height.value) return null
-  const { left, top } = roomElement.value.getBoundingClientRect()
+  if (!width.value || !height.value) return null
+  const { left, top } = visibleMap.value
   const inset: FloatingRoom = {
     left: left + EDGE_MARGIN_PX,
     top: top + EDGE_MARGIN_PX,
@@ -106,14 +124,19 @@ function boxToOpenIn(openingRoom: FloatingRoom): FloatingBox {
   return openingBox(framedArea.value && props.area.pageBoxOf(framedArea.value), openingRoom)
 }
 
-/** The window's place: as it was left, wherever that still fits. Null until it opens, or with no room for it. */
+/**
+ * The window's place: as it was left, wherever that still fits. On the left of the map it goes with
+ * the map's left edge, as the side panel opens and closes. Null until it opens, or with no room for it.
+ */
 const box = computed<FloatingBox | null>({
   get: () => {
     if (!room.value || !commsStore.meshArea.box) return null
-    const kept = fitInRoom(commsStore.meshArea.box, room.value)
+    const kept = placeIn(commsStore.meshArea.box, room.value)
     return fitInRoom(kept, roomFor(kept))
   },
-  set: (moved) => commsStore.setMeshArea(commsStore.meshArea.bounds, moved),
+  // Moved only while on show, which takes a room.
+  set: (moved) =>
+    commsStore.setMeshArea(commsStore.meshArea.bounds, moved && placedIn(moved, room.value!)),
 })
 
 const areaWindow = ref<InstanceType<typeof CommsMeshAreaWindow> | null>(null)
@@ -126,9 +149,20 @@ watch(
   },
   { immediate: true },
 )
+/** The area last resized on the main map, which keeps the keyboard there. */
+let resizedArea: typeof framedArea.value = null
+function finishResize(): void {
+  const outline = props.area.outlineBox.value
+  // Both are there while there is a corner to drag.
+  if (!outline || !box.value) return
+  const reshaped = boxShapedAs(outline, box.value, roomFor(box.value))
+  props.area.finishResize(placedIn(reshaped, room.value!))
+  resizedArea = framedArea.value
+}
+
 // The keyboard follows a newly drawn area into its window.
 watch(framedArea, async (drawn) => {
-  if (!drawn) return
+  if (!drawn || drawn === resizedArea) return
   await nextTick()
   areaWindow.value?.focus()
 })

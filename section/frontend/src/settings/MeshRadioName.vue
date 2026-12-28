@@ -1,21 +1,25 @@
 <template>
   <form :aria-label="`Name of ${shownName}`" class="mesh-radio-name" @submit.prevent="save">
-    <BaseTextField
-      v-model="nameText"
-      density="settings"
-      layout="inline"
-      label="Name"
-      placeholder="e.g. Base"
-      autocomplete="off"
-      spellcheck="false"
-      hint="Other people on the mesh see this name"
-      :disabled="!canEdit"
-      :error="nameError"
-    />
+    <MeshRadioValueRow>
+      <BaseTextField
+        v-model="nameText"
+        density="settings"
+        layout="inline"
+        label="Name"
+        placeholder="e.g. Base"
+        autocomplete="off"
+        spellcheck="false"
+        hint="Other people on the mesh see this name"
+        :disabled="!canEdit"
+        :error="nameError"
+      />
+      <template #actions>
+        <BaseButton type="submit" variant="ghost" :disabled="!canSave"
+          >SAVE NAME TO RADIO</BaseButton
+        >
+      </template>
+    </MeshRadioValueRow>
     <p v-if="changeError" class="mesh-radio-name-note" role="alert">{{ changeError }}</p>
-    <div>
-      <BaseButton type="submit" variant="ghost" :disabled="!canSave">SAVE NAME TO RADIO</BaseButton>
-    </div>
     <p class="mesh-radio-name-note" role="status">{{ outcome }}</p>
   </form>
 </template>
@@ -31,6 +35,7 @@ import BaseTextField from '@sentinel/ui/base/BaseTextField.vue'
 import type { MeshRadio } from '@sentinel/meshcore/api/meshTypes'
 import { useRadioChange } from '@sentinel/meshcore/composables/useRadioChange'
 import { commsMeshApi } from '../composables/commsMesh'
+import MeshRadioValueRow from './MeshRadioValueRow.vue'
 
 /** What the firmware has room for. */
 const MAX_NAME_BYTES = 31

@@ -18,7 +18,7 @@ defineProps<{
   flex: none;
   place-items: center;
   width: 44px;
-  height: 44px;
+  height: var(--mesh-panel-bar-height, 40px);
   padding: 0;
   border: 0;
   background: none;

@@ -10,7 +10,7 @@ import {
 const KEY_STEP_PX = 20
 
 /** How far each arrow key goes, across and down. */
-const ARROW_STEPS: Readonly<Record<string, readonly [number, number]>> = {
+export const ARROW_STEPS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowLeft: [-KEY_STEP_PX, 0],
   ArrowRight: [KEY_STEP_PX, 0],
   ArrowUp: [0, -KEY_STEP_PX],

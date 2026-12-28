@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  boxShapedAs,
   canFloat,
   fitInRoom,
   hasRoomFor,
   openingBox,
+  placedIn,
+  placeIn,
   resizedBox,
   roomBeside,
   type ResizedSides,
@@ -26,6 +29,80 @@ describe('the room the window needs', () => {
     [240, 159, false],
   ])('in a room of %i by %i px: %s', (width, height, fits) => {
     expect(hasRoomFor({ left: 0, top: 0, width, height })).toBe(fits)
+  })
+})
+
+describe('a place that is remembered', () => {
+  const box = { left: 62, top: 100, width: 300, height: 250 }
+  /** The room once the side panel has closed: its left edge moves, its right one doesn't. */
+  const WIDER_ROOM = { ...ROOM, left: 0, width: 1050 }
+
+  it('keeps its distance from the left edge, on the left of its room', () => {
+    const placed = placedIn(box, ROOM)
+    expect(placed).toEqual({ ...box, fromLeftEdge: 12 })
+    expect(placeIn(placed, ROOM)).toEqual(box)
+    expect(placeIn(placed, WIDER_ROOM)).toEqual({ ...box, left: 12 })
+  })
+
+  it('stays where it is on the page, on the right of its room', () => {
+    const onRight = { ...box, left: 700 }
+    expect(placedIn(onRight, ROOM)).toEqual(onRight)
+    expect(placeIn(placedIn(onRight, ROOM), WIDER_ROOM)).toEqual(onRight)
+  })
+
+  it.each([
+    ['in the middle', 400, 350],
+    ['just right of it', 401, undefined],
+  ])('counts as on the left up to the middle: %s', (_where, left, fromLeftEdge) => {
+    expect(placedIn({ ...box, left }, ROOM).fromLeftEdge).toBe(fromLeftEdge)
+  })
+
+  it('is brought back inside a room it no longer fits', () => {
+    const narrower = { ...ROOM, left: 500, width: 320 }
+    expect(placeIn({ ...box, fromLeftEdge: 200 }, narrower)).toMatchObject({ left: 520 })
+  })
+})
+
+describe('boxShapedAs', () => {
+  const frame = 16
+  const box = { left: 100, top: 100, width: 416, height: 216 }
+  const mapShape = ({ width, height }: { width: number; height: number }) =>
+    (width - frame) / (height - frame)
+
+  it('leaves one already of that shape as it is', () => {
+    expect(boxShapedAs({ width: 40, height: 20 }, box, ROOM)).toEqual(box)
+  })
+
+  it('takes the area’s shape, with as much of it on show, from the corner it is nearest', () => {
+    // 400 by 200 px of map becomes 283 by 283.
+    const square = { width: 299, height: 299 }
+    expect(boxShapedAs({ width: 50, height: 50 }, box, ROOM)).toEqual({
+      ...square,
+      left: 100,
+      top: 100,
+    })
+    const atBottomRight = { ...box, left: 600, top: 440 }
+    expect(boxShapedAs({ width: 50, height: 50 }, atBottomRight, ROOM)).toEqual({
+      ...square,
+      left: 1016 - 299,
+      top: 656 - 299,
+    })
+  })
+
+  it.each([
+    ['wide', { width: 300, height: 100 }, 3],
+    ['tall', { width: 100, height: 150 }, 2 / 3],
+  ])('keeps the shape of a %s one in a window as small as it may be', (_label, area, shape) => {
+    const small = { left: 100, top: 100, width: 240, height: 190 }
+    const reshaped = boxShapedAs(area, small, ROOM)
+    expect(reshaped.width).toBeGreaterThanOrEqual(240)
+    expect(reshaped.height).toBeGreaterThanOrEqual(190)
+    expect(mapShape(reshaped)).toBeCloseTo(shape, 1)
+  })
+
+  it('is no larger than its room', () => {
+    const reshaped = boxShapedAs({ width: 100, height: 100 }, ROOM, ROOM)
+    expect(reshaped).toMatchObject({ width: 600, height: 600 })
   })
 })
 

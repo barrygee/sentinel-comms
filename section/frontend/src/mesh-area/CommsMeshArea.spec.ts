@@ -7,6 +7,7 @@ import { fakeElementSize } from '@sentinel/meshcore/testing/elementSize'
 import { MESH_KEY_ID } from '../constants/meshKey'
 import { useCommsStore } from '../stores/comms'
 import CommsMeshArea from './CommsMeshArea.vue'
+import CommsMeshAreaCorners from './CommsMeshAreaCorners.vue'
 import CommsMeshAreaMap from './CommsMeshAreaMap.vue'
 import CommsMeshAreaWindow from './CommsMeshAreaWindow.vue'
 import { MAP_LAYERS_BUTTON_ID, MESH_AREA_BUTTON_ID } from './meshAreaButtonId'
@@ -26,6 +27,9 @@ function fakeArea(framed: typeof AREA | null) {
     framed: framedArea,
     isDrawing: ref(false),
     isOpen: computed(() => framedArea.value !== null),
+    outlineBox: shallowRef<MeshArea['outlineBox']['value']>(null),
+    previewResize: vi.fn(),
+    finishResize: vi.fn(),
     showView: vi.fn(),
     keepView: vi.fn(),
     close: vi.fn(() => {
@@ -149,6 +153,74 @@ describe('CommsMeshArea', () => {
     await flushPromises()
     expect(useCommsStore().meshArea).toMatchObject({ bounds: AREA, box: moved })
     expect(windowBox()).toEqual(moved)
+  })
+
+  it('goes with the map’s left edge as the side panel closes, when it is on the left', async () => {
+    await mountArea()
+    const placed = { left: 56, top: 90, width: 300, height: 250 }
+    areaWindow().vm.$emit('update:box', placed)
+    await flushPromises()
+    expect(windowBox()).toEqual(placed)
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue(
+      new DOMRect(0, 68, 1444, 800),
+    )
+    elementSize.resize({ width: 1444, height: 800 })
+    await flushPromises()
+    expect(windowBox()).toEqual({ ...placed, left: 12 })
+  })
+
+  describe('resizing the area on the main map', () => {
+    const OUTLINE = { left: 100, top: 100, width: 200, height: 200 }
+    const corners = () => wrapper.findComponent(CommsMeshAreaCorners)
+
+    it('has corners only on an outline that is on show', async () => {
+      const area = await mountArea()
+      expect(corners().exists()).toBe(false)
+      area.outlineBox.value = OUTLINE
+      await flushPromises()
+      expect(corners().props()).toMatchObject({
+        outline: OUTLINE,
+        room: { left: 44, top: 68, width: 1400, height: 800 },
+      })
+    })
+
+    it('gives the window the area’s new shape, and leaves the keyboard on the corner', async () => {
+      const area = await mountArea()
+      area.outlineBox.value = OUTLINE
+      await flushPromises()
+      const larger = { ...OUTLINE, width: 220 }
+      corners().vm.$emit('resize', larger)
+      expect(area.previewResize).toHaveBeenCalledWith(larger)
+      const corner = corners().get('button').element
+      corner.focus()
+      area.finishResize.mockImplementation(() => {
+        area.framed.value = OTHER_AREA
+      })
+      corners().vm.$emit('resized')
+      await flushPromises()
+      // 494 by 274 px of map becomes 368 square, still in the top right.
+      expect(area.finishResize).toHaveBeenCalledExactlyOnceWith({
+        left: 1432 - 384,
+        top: 80,
+        width: 384,
+        height: 384,
+      })
+      expect(document.activeElement).toBe(corner)
+      // One drawn afresh still takes the keyboard to its window.
+      area.framed.value = AREA
+      await flushPromises()
+      expect(document.activeElement).toBe(areaWindow().element)
+    })
+
+    it('leaves it be if the outline has gone by the time the corner is let go', async () => {
+      const area = await mountArea()
+      area.outlineBox.value = OUTLINE
+      await flushPromises()
+      const shownCorners = corners()
+      area.outlineBox.value = null
+      shownCorners.vm.$emit('resized')
+      expect(area.finishResize).not.toHaveBeenCalled()
+    })
   })
 
   describe('with the key open', () => {

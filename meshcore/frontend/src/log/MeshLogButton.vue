@@ -21,6 +21,10 @@ const look = useMeshFormLook()
 <style scoped>
 /* The app's filter chip (BaseChip): flat, with colour alone for its states. */
 .mesh-log-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   min-height: 32px;
   padding: 0 14px;
   border: 0;

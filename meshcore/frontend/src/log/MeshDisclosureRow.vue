@@ -96,6 +96,10 @@ const bodyId = useId()
 }
 
 .mesh-disclosure-row-body {
+  /* Quieter than the headings of a panel: these divide up a single row. */
+  --mesh-heading-size: 10px;
+  --mesh-heading-ink: var(--mesh-ink, #ffffff);
+
   padding: 8px var(--mesh-panel-gutter, 20px) 24px;
 }
 
