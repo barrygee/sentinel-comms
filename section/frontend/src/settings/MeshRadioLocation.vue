@@ -1,6 +1,6 @@
 <template>
   <form :aria-label="`Location of ${name}`" class="mesh-radio-location" @submit.prevent="save">
-    <div class="mesh-radio-location-coordinates">
+    <MeshRadioValueRow>
       <BaseTextField
         v-model="latitudeText"
         v-bind="COORDINATE_FIELD"
@@ -11,26 +11,25 @@
       />
       <BaseTextField
         v-model="longitudeText"
-        class="mesh-radio-location-longitude"
         v-bind="COORDINATE_FIELD"
         label="Longitude"
         placeholder="e.g. -1.6178"
         :disabled="!canEdit"
         :error="longitudeError"
       />
-    </div>
+      <template #actions>
+        <BaseButton type="submit" variant="ghost" :disabled="!canSave"
+          >SAVE LOCATION TO RADIO</BaseButton
+        >
+        <BaseButton v-if="radio.location" variant="ghost" :disabled="!canEdit" @click="remove">
+          CLEAR LOCATION
+        </BaseButton>
+      </template>
+    </MeshRadioValueRow>
     <p v-if="!radio.connected" class="mesh-radio-location-note">
       The radio keeps its location, so connect it to change this.
     </p>
     <p v-if="changeError" class="mesh-radio-location-note" role="alert">{{ changeError }}</p>
-    <div class="mesh-radio-location-actions">
-      <BaseButton type="submit" variant="ghost" :disabled="!canSave"
-        >SAVE LOCATION TO RADIO</BaseButton
-      >
-      <BaseButton v-if="radio.location" variant="ghost" :disabled="!canEdit" @click="remove">
-        CLEAR LOCATION
-      </BaseButton>
-    </div>
     <p class="mesh-radio-location-note" role="status">{{ outcome }}</p>
   </form>
 </template>
@@ -47,6 +46,7 @@ import type { MeshPosition, MeshRadio } from '@sentinel/meshcore/api/meshTypes'
 import { useRadioChange } from '@sentinel/meshcore/composables/useRadioChange'
 import { coordinateText, parseCoordinate } from '@sentinel/meshcore/radio/radioLocation'
 import { commsMeshApi } from '../composables/commsMesh'
+import MeshRadioValueRow from './MeshRadioValueRow.vue'
 
 const MAX_LATITUDE = 90
 const MAX_LONGITUDE = 180
@@ -136,38 +136,6 @@ const remove = (): Promise<void> => changeLocation(null)
   gap: 32px;
 }
 
-/* One position, so one line; the latitude's caption stays in the form's caption column. */
-.mesh-radio-location-coordinates {
-  --ba-form-field-align: baseline;
-
-  display: flex;
-  gap: 32px;
-  /* An error under one field must not move the other. */
-  align-items: flex-start;
-}
-
-/* What is left beside the captions is shared equally, so both values have the same width. */
-.mesh-radio-location-coordinates > * {
-  flex: 1 1 var(--ba-form-field-label-width, 110px);
-  min-width: 0;
-}
-
-.mesh-radio-location-longitude {
-  --ba-form-field-label-width: 84px;
-}
-
-/* Half a phone's width can't show a whole coordinate beside its caption. */
-@media (max-width: 600px) {
-  .mesh-radio-location-coordinates {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .mesh-radio-location-coordinates > * {
-    flex: none;
-  }
-}
-
 .mesh-radio-location-note {
   margin: 0;
   font-family: 'Barlow', 'Helvetica Neue', Arial, sans-serif;
@@ -177,11 +145,5 @@ const remove = (): Promise<void> => changeLocation(null)
 
 .mesh-radio-location-note:empty {
   display: none;
-}
-
-.mesh-radio-location-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
 }
 </style>
