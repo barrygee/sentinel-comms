@@ -1,50 +1,51 @@
 <template>
   <li class="mesh-hearing">
-    <p class="mesh-hearing-observer">
-      <MeshRouteStopName :stop="hearing.observer" />
-    </p>
-    <p class="mesh-hearing-reading">
-      SNR {{ readingLabel(hearing.snr, 'dB') }} · RSSI {{ readingLabel(hearing.rssi, 'dBm') }} ·
-      {{ hopsLabel(hearing) }}
-    </p>
-    <MeshRouteSteps class="mesh-hearing-steps" :route="hearing.route" />
+    <MeshDetailAccordion v-model:open="isOpen" :level="4">
+      <template #heading><MeshRouteStopName :stop="hearing.observer" /></template>
+      <template #summary>
+        <p class="mesh-hearing-reading">
+          SNR {{ readingLabel(hearing.snr, 'dB') }} · RSSI {{ readingLabel(hearing.rssi, 'dBm') }} ·
+          {{ hopsLabel(hearing) }}
+        </p>
+      </template>
+      <MeshRouteSteps class="mesh-hearing-steps" :route="hearing.route" />
+    </MeshDetailAccordion>
   </li>
 </template>
 
 <script setup lang="ts">
-/** One observer's hearing of a packet: how well, and each step it took. */
+/** One observer's hearing of a packet: how well, and, folding away, each step it took. */
+import { ref } from 'vue'
 import type { MeshHearing } from '../api/meshTypes'
+import MeshDetailAccordion from './MeshDetailAccordion.vue'
 import MeshRouteSteps from './MeshRouteSteps.vue'
 import MeshRouteStopName from './MeshRouteStopName.vue'
 import { hopsLabel, readingLabel } from './packetText'
 
-defineProps<{ hearing: MeshHearing }>()
+const props = defineProps<{
+  hearing: MeshHearing
+  /** Whether its steps are on show to begin with. */
+  opensFirst: boolean
+}>()
+
+const isOpen = ref(props.opensFirst)
 </script>
 
 <style scoped>
 .mesh-hearing {
-  display: grid;
-  gap: 10px;
   font-size: 13px;
   font-weight: 400;
   line-height: 20px;
 }
 
-.mesh-hearing p {
-  margin: 0;
-}
-
-.mesh-hearing-observer {
-  font-weight: 600;
-}
-
 .mesh-hearing-reading {
+  margin: 0;
   font-size: 10px;
   letter-spacing: 0.08em;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 
 .mesh-hearing-steps {
-  margin-top: 12px;
+  margin-top: 10px;
 }
 </style>

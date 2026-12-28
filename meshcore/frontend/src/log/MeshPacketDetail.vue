@@ -1,27 +1,29 @@
 <template>
   <div class="mesh-packet-detail">
-    <MeshDetailSection heading="Packet">
+    <MeshPacketBlock name="packet" heading="Packet">
       <MeshFactList :facts="packetFacts" />
       <div class="mesh-packet-detail-replay">
         <MeshLogButton :disabled="!canReplay" @click="emit('replay', detail)">
+          <ReplayIcon />
           Replay on map
         </MeshLogButton>
         <span v-if="!canReplay" class="mesh-packet-detail-note">
           Fewer than two places on its path are known.
         </span>
       </div>
-    </MeshDetailSection>
+    </MeshPacketBlock>
     <MeshHearings class="mesh-packet-detail-hearings" :detail="detail" />
     <div class="mesh-packet-detail-payload">
-      <MeshDetailSection v-if="decoded.length > 0" heading="Decoded payload">
+      <MeshPacketBlock v-if="decoded.length > 0" name="payload" heading="Decoded payload">
         <MeshFactList :facts="decoded" />
-      </MeshDetailSection>
-      <MeshDetailSection
+      </MeshPacketBlock>
+      <MeshPacketBlock
         v-if="rawBytes.length > 0"
+        name="bytes"
         :heading="wasHeard ? 'Raw bytes, as first heard' : 'Raw bytes, as transmitted'"
       >
         <MeshFactList :facts="rawBytes" />
-      </MeshDetailSection>
+      </MeshPacketBlock>
     </div>
   </div>
 </template>
@@ -29,12 +31,13 @@
 <script setup lang="ts">
 /** Everything known about one packet: who heard it, by which paths, what it says and its bytes. */
 import { computed } from 'vue'
+import ReplayIcon from '@sentinel/ui/icons/ReplayIcon.vue'
 import type { MeshPacketDetail } from '../api/meshTypes'
 import { routeLegs } from '../map/packetAnimation'
-import MeshDetailSection from './MeshDetailSection.vue'
 import MeshFactList, { type MeshFact } from './MeshFactList.vue'
 import MeshHearings from './MeshHearings.vue'
 import MeshLogButton from './MeshLogButton.vue'
+import MeshPacketBlock from './MeshPacketBlock.vue'
 import { packetBytes } from './packetBytes'
 import { payloadFields } from './packetDetails'
 import { isTransmission } from './packetFilter'
@@ -84,7 +87,7 @@ const rawBytes = computed<MeshFact[]>(() => {
 .mesh-packet-detail,
 .mesh-packet-detail-payload {
   display: grid;
-  gap: 32px;
+  gap: 20px;
 }
 
 .mesh-packet-detail {
@@ -92,14 +95,14 @@ const rawBytes = computed<MeshFact[]>(() => {
 }
 
 /*
- * Under the columns of the row it opens from (MeshPacketRow): the facts under its time, symbol
- * and kind, who heard it under its text. The last row takes up what is left of the longer side.
+ * Columns only as wide as what they hold, side by side from the left, and the same for every
+ * packet. The last row takes up what is left of the longer side.
  */
 @container mesh-panel (min-width: 760px) {
   .mesh-packet-detail {
-    grid-template: auto 1fr / 262px minmax(0, 1fr);
+    grid-template: auto 1fr / 240px minmax(0, 1fr);
     align-items: start;
-    gap: 32px 12px;
+    gap: 20px 40px;
   }
 
   .mesh-packet-detail-hearings {
@@ -107,26 +110,15 @@ const rawBytes = computed<MeshFact[]>(() => {
   }
 }
 
-/* And the payload under its path, so that a short path leaves no empty half. */
-@container mesh-panel (min-width: 1000px) {
+/* And the payload beside them, where there is room. */
+@container mesh-panel (min-width: 1100px) {
   .mesh-packet-detail {
-    grid-template: auto / 292px minmax(0, 1fr) minmax(0, 1fr) 210px;
-    /* The row's chevron and the gap before it. */
-    padding-right: 22px;
-  }
-
-  .mesh-packet-detail-hearings {
-    padding-right: 8px;
+    grid-template: auto / 240px 400px minmax(0, 1fr);
   }
 
   .mesh-packet-detail-payload {
-    grid-area: 1 / 3 / auto / -1;
+    grid-area: 1 / 3;
   }
-}
-
-/* A heading stands further from its rows than they do from each other. */
-.mesh-packet-detail :deep(.mesh-detail-section) {
-  gap: 16px;
 }
 
 .mesh-packet-detail-replay {

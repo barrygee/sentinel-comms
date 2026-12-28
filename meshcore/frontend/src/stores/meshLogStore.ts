@@ -33,6 +33,9 @@ export interface MeshOwnTrafficChoice {
   direction: MeshTrafficDirection
 }
 
+/** The blocks a packet's details are in. */
+export type MeshPacketBlockName = 'packet' | 'hearings' | 'payload' | 'bytes'
+
 const ANY_NODES: Record<MeshNodeFilter, string | null> = {
   node: null,
   sender: null,
@@ -54,6 +57,8 @@ export const useMeshLogStore = defineStore('meshLog', () => {
   /** The public key each node filter asks for, or null for any node. */
   const nodeFilters = ref({ ...ANY_NODES })
   const kinds = ref<MeshPacketKind[]>([])
+  /** The blocks of a packet's details that are folded away, whichever packet is open. */
+  const foldedBlocks = ref<MeshPacketBlockName[]>([])
   /** The operator's own traffic asked for: any of these, or everyone's when there are none. */
   const ownTraffic = ref<MeshOwnTrafficChoice[]>([])
   /** The node the log is for and its place on a packet's way, when only one node is asked for. */
@@ -247,6 +252,11 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     applyFilters()
   }
 
+  function foldBlock(name: MeshPacketBlockName, isFolded: boolean): void {
+    const others = foldedBlocks.value.filter((folded) => folded !== name)
+    foldedBlocks.value = isFolded ? [...others, name] : others
+  }
+
   /** Whether this traffic of the operator's own is asked for. */
   function wantsOwnTraffic(publicKey: string, direction: MeshTrafficDirection): boolean {
     return ownTraffic.value.some(
@@ -319,6 +329,8 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     failRead,
     filterByNode,
     placeChosenNode,
+    foldedBlocks,
+    foldBlock,
     wantsOwnTraffic,
     toggleOwnTraffic,
     toggleKind,
