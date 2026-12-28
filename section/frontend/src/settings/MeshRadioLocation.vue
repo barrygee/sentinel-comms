@@ -138,11 +138,18 @@ const remove = (): Promise<void> => changeLocation(null)
 
 /* One position, so one line; the latitude's caption stays in the form's caption column. */
 .mesh-radio-location-coordinates {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  --ba-form-field-align: baseline;
+
+  display: flex;
   gap: 32px;
   /* An error under one field must not move the other. */
-  align-items: start;
+  align-items: flex-start;
+}
+
+/* What is left beside the captions is shared equally, so both values have the same width. */
+.mesh-radio-location-coordinates > * {
+  flex: 1 1 var(--ba-form-field-label-width, 110px);
+  min-width: 0;
 }
 
 .mesh-radio-location-longitude {
@@ -152,7 +159,12 @@ const remove = (): Promise<void> => changeLocation(null)
 /* Half a phone's width can't show a whole coordinate beside its caption. */
 @media (max-width: 600px) {
   .mesh-radio-location-coordinates {
-    grid-template-columns: minmax(0, 1fr);
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mesh-radio-location-coordinates > * {
+    flex: none;
   }
 }
 
