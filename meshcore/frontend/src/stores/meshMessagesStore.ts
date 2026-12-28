@@ -19,8 +19,6 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
   const messages = ref<MeshMessage[]>([])
   const sending = ref<MeshSending | null>(null)
   const readState = ref<'reading' | 'read' | 'failed'>('reading')
-  /** The kind the chat is open on, or null while it is closed. */
-  const openKind = ref<MeshConversationKind | null>(null)
   /** The conversation that is open in each kind. */
   const openKeys = ref<Record<MeshConversationKind, string | null>>({
     channels: null,
@@ -96,7 +94,6 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
     messages,
     sending,
     readState,
-    openKind,
     openKeys,
     drafts,
     conversations,

@@ -29,10 +29,8 @@ const log = useMeshLogStore()
 <style scoped>
 .mesh-kind-filter {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  /* One line, which slides sideways on a phone. */
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .mesh-kind-filter-kind {
@@ -40,11 +38,5 @@ const log = useMeshLogStore()
   align-items: center;
   gap: 8px;
   white-space: nowrap;
-}
-
-@container mesh-panel (min-width: 760px) {
-  .mesh-kind-filter {
-    flex-wrap: wrap;
-  }
 }
 </style>

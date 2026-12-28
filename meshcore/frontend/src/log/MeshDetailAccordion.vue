@@ -46,15 +46,19 @@ const bodyId = useId()
   font: inherit;
 }
 
-/* As wide as its text, so the arrow stands beside it, and tall enough to press with ease. */
+/*
+ * As wide as the row, so its arrow is under the row's own. It reaches a little past the text on both
+ * sides, for the focus fill.
+ */
 .mesh-detail-accordion-toggle {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  max-width: 100%;
-  min-height: 28px;
-  margin-left: -6px;
-  padding: 0 6px;
+  width: calc(100% + 16px);
+  min-height: 32px;
+  margin-inline: -8px;
+  padding: 0 8px;
   border: 0;
   background: none;
   color: var(--mesh-ink, #ffffff);
@@ -103,7 +107,7 @@ h4 > .mesh-detail-accordion-toggle {
 }
 
 .mesh-detail-accordion-body {
-  padding-top: 6px;
+  padding: 6px 0 14px;
 }
 
 @media (pointer: coarse) {

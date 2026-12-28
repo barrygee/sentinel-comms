@@ -9,6 +9,7 @@ import {
   travelled,
 } from '../testing/meshFixtures'
 import { MESH_LOG_LIMIT, useMeshLogStore } from './meshLogStore'
+import { useMeshPaneStore } from './meshPaneStore'
 import { useMeshStore } from './meshStore'
 
 /**
@@ -213,17 +214,14 @@ describe('useMeshLogStore', () => {
 
     it('shows one node’s packets, whatever was asked for before', () => {
       const log = useMeshLogStore()
-      log.panelTab = 'nodes'
-      log.isPanelOpen = false
       log.toggleKind('trace')
       log.filterByNode('via', 'bob')
       log.showPacketsOf('node', 'alice')
       expect(log).toMatchObject({
-        panelTab: 'traffic',
-        isPanelOpen: true,
         kinds: [],
         nodeFilters: { node: 'alice', sender: null, via: null, receiver: null },
       })
+      expect(useMeshPaneStore().openPane).toBe('traffic')
     })
 
     it('is for one node only while nothing else is asked of the nodes', () => {

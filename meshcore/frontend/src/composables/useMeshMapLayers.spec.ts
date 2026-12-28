@@ -9,6 +9,7 @@ import { MeshLivePacketsLayer } from '../map/MeshLivePacketsLayer'
 import { MeshTrafficCanvas } from '../map/MeshTrafficCanvas'
 import { MESH_PALETTES, type MeshGround } from '../map/meshPalette'
 import { useMeshLogStore } from '../stores/meshLogStore'
+import { useMeshPaneStore } from '../stores/meshPaneStore'
 import { MESH_ACTIVE_WINDOW_MS, useMeshStore } from '../stores/meshStore'
 import { FakeMeshMap } from '../testing/fakeMeshMap'
 import {
@@ -157,12 +158,12 @@ describe('useMeshMapLayers', () => {
     it('has the log show its packets alone, and is labelled', async () => {
       const { map, store, onStyleLoaded } = runLayers()
       const log = useMeshLogStore()
-      log.panelTab = 'nodes'
       log.toggleKind('trace')
       store.setNodes(NODES)
       onStyleLoaded(map.asMap)
       click(map, 'a')
-      expect(log).toMatchObject({ panelTab: 'traffic', kinds: [], activeFilterCount: 1 })
+      expect(useMeshPaneStore().openPane).toBe('traffic')
+      expect(log).toMatchObject({ kinds: [], activeFilterCount: 1 })
       expect(log.nodeFilters.node).toBe('a')
       await nextTick()
       expect(map.filters.get(MESH_LAYER.hoveredNodeName)).toEqual([

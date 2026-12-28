@@ -6,7 +6,6 @@ import MeshInformation from './legend/MeshInformation.vue'
 import MeshWorkspace from './MeshWorkspace.vue'
 import MeshPanel from './panel/MeshPanel.vue'
 import { fakeElementSize } from './testing/elementSize'
-import { meshPacketPage } from './testing/meshFixtures'
 
 /**
  * What goes over the mesh's map, together. What matters: the key is there when the host asks and
@@ -23,7 +22,6 @@ beforeEach(async () => {
   layout = fakeElementSize(1_200, HEIGHT)
   workspace = mount(MeshWorkspace, {
     props: {
-      api: { listPackets: async () => meshPacketPage(), getPacket: vi.fn() },
       status: null,
       ground: 'mint',
       keyId: 'the-key',
@@ -42,7 +40,7 @@ afterEach(() => {
 describe('MeshWorkspace', () => {
   it('has the panel, for the map on screen, at the height the host is asked for', () => {
     const panel = workspace.getComponent(MeshPanel)
-    expect(panel.props()).toMatchObject({ status: null, ground: 'mint', height: null })
+    expect(panel.props()).toEqual({ ground: 'mint', height: null })
     panel.vm.$emit('update:height', 280)
     expect(workspace.emitted('update:panelHeight')).toEqual([[280]])
   })

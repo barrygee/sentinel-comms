@@ -12,7 +12,7 @@
 </template>
 
 <script setup lang="ts">
-/** Folds the panel down to its tabs, or opens it again. */
+/** Folds the panel down to its bar, or opens it again. */
 import ChevronIcon from '@sentinel/ui/icons/ChevronIcon.vue'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import MeshPanelButton from './MeshPanelButton.vue'

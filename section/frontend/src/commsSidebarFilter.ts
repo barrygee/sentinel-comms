@@ -1,4 +1,4 @@
-import { useMeshMessagesStore } from '@sentinel/meshcore/stores/meshMessagesStore'
+import { useMeshPaneStore } from '@sentinel/meshcore/stores/meshPaneStore'
 import { useCommsStore, type CommsLayer } from './stores/comms'
 import type {
   SidebarFilterSubTab,
@@ -13,11 +13,11 @@ import {
   aprsCategoryOfTab,
 } from './utils/aprsCategory'
 import {
-  MESH_CHAT_KINDS,
-  MESH_CHAT_LABELS,
-  MESH_CHAT_TAB_PREFIX,
-  meshChatKindOfTab,
-} from './utils/meshChatTab'
+  MESH_PANES,
+  MESH_PANE_LABELS,
+  MESH_PANE_TAB_PREFIX,
+  meshPaneOfTab,
+} from './utils/meshPaneTab'
 
 /**
  * Comms's FILTER rail sub-tabs (F2 — moved out of MapSidebar): MESH (the
@@ -28,8 +28,8 @@ import {
  * One layer at a time (each is hundreds of markers), saved as
  * `comms.defaultLayers` at once.
  *
- * MESH is a parent too: CHANNELS and DIRECT beneath it open the chat in the pane,
- * and choosing the open one again, or MESH itself, shuts it.
+ * MESH is a parent too: TRAFFIC, CHANNELS and DIRECT beneath it open their lists in
+ * the pane, and choosing the open one again, or MESH itself, shuts it.
  *
  * Clicking APRS again while it is the layer on show folds the types away
  * (and once more opens them), as a group header would; the chosen type stays.
@@ -52,26 +52,26 @@ export const commsSidebarFilter: SidebarFilterSubTabs = {
           nested: true,
         }))
       : []
-    const meshChatTabs: SidebarFilterSubTab[] =
+    const meshPaneTabs: SidebarFilterSubTab[] =
       commsStore.activeLayer === 'mesh'
-        ? MESH_CHAT_KINDS.map((kind) => ({
-            id: `${MESH_CHAT_TAB_PREFIX}${kind}`,
-            label: MESH_CHAT_LABELS[kind],
+        ? MESH_PANES.map((pane) => ({
+            id: `${MESH_PANE_TAB_PREFIX}${pane}`,
+            label: MESH_PANE_LABELS[pane],
             nested: true,
           }))
         : []
     return [
       { id: 'mesh', label: 'MESH' },
-      ...meshChatTabs,
+      ...meshPaneTabs,
       { id: APRS_PARENT_TAB_ID, label: 'APRS' },
       ...aprsTypeTabs,
       { id: 'repeaters', label: 'REPEATERS' },
     ]
   },
-  // MESH has its key and lists over the map, so only its chat goes beside it.
+  // MESH on its own is the whole map: only its traffic and chat go beside it.
   hasPane: () => {
     const commsStore = useCommsStore()
-    return commsStore.activeLayer !== 'mesh' || useMeshMessagesStore().openKind !== null
+    return commsStore.activeLayer !== 'mesh' || useMeshPaneStore().openPane !== null
   },
   isActive(id) {
     const commsStore = useCommsStore()
@@ -79,21 +79,21 @@ export const commsSidebarFilter: SidebarFilterSubTabs = {
     if (category !== null) {
       return commsStore.activeLayer === 'aprs' && commsStore.aprsCategory === category
     }
-    const chatKind = meshChatKindOfTab(id)
-    if (chatKind !== null) return useMeshMessagesStore().openKind === chatKind
+    const meshPane = meshPaneOfTab(id)
+    if (meshPane !== null) return useMeshPaneStore().openPane === meshPane
     // MESH, APRS (the parent) and REPEATERS are lit while their layer is drawn.
     return commsStore.activeLayer === id
   },
   select(id) {
     const commsStore = useCommsStore()
-    const messagesStore = useMeshMessagesStore()
-    const chatKind = meshChatKindOfTab(id)
-    if (chatKind !== null) {
-      messagesStore.openKind = messagesStore.openKind === chatKind ? null : chatKind
+    const paneStore = useMeshPaneStore()
+    const meshPane = meshPaneOfTab(id)
+    if (meshPane !== null) {
+      paneStore.togglePane(meshPane)
       return
     }
     // MESH on its own is the whole map.
-    if (id === 'mesh') messagesStore.openKind = null
+    if (id === 'mesh') paneStore.openPane = null
     const category = aprsCategoryOfTab(id)
     if (id === APRS_PARENT_TAB_ID) {
       if (commsStore.activeLayer === 'aprs') {

@@ -18,7 +18,7 @@
               : 'Reading the packet…'
           }}
         </p>
-        <MeshPacketDetail v-else :detail="detail" @replay="replay" />
+        <MeshPacketDetail v-else :detail="detail" @replay="replayAsked" />
       </MeshPacketRow>
     </ul>
     <MeshLogButton
@@ -68,6 +68,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** The operator wants the packets from before those listed. */
   olderWanted: []
+  /** The operator asked to see a packet's way on the map again. */
+  replay: []
 }>()
 
 const mesh = useMeshStore()
@@ -92,6 +94,11 @@ watch(
   },
 )
 
+function replayAsked(packet: PacketFacts): void {
+  replay(packet)
+  emit('replay')
+}
+
 function toggle(hash: string): void {
   openHash.value = openHash.value === hash ? null : hash
 }
@@ -113,7 +120,8 @@ function showOlder(): void {
 .mesh-packet-list-rows {
   justify-self: stretch;
   margin: 0;
-  padding: 0;
+  /* With the first row's own, as much as there is between two rows. */
+  padding: 13px 0 0;
   list-style: none;
 }
 

@@ -24,6 +24,7 @@
         v-model:is-key-shown="meshKeyShown"
         :status="meshStatus"
       />
+      <CommsMeshTraffic v-if="meshShown" :status="meshStatus" />
       <CommsMeshChat v-if="meshShown" />
       <CommsMeshArea
         v-if="hasMeshArea"
@@ -98,6 +99,7 @@ import { commsMapCoveredEdges, isSidebarOverMap } from './composables/commsMapCo
 import MapLibreMap from '@sentinel/map-kit/MapLibreMap.vue'
 import CommsSideMenu from './CommsSideMenu.vue'
 import CommsMeshChat from './CommsMeshChat.vue'
+import CommsMeshTraffic from './CommsMeshTraffic.vue'
 import CommsMeshWorkspace from './CommsMeshWorkspace.vue'
 import CommsMeshArea from './mesh-area/CommsMeshArea.vue'
 import { canFloat } from './mesh-area/floatingBox'
