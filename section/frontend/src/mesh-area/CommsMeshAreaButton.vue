@@ -1,13 +1,9 @@
 <template>
-  <BaseIconButton
+  <MapRailLayerButton
     :id="MESH_AREA_BUTTON_ID"
-    class="sm-btn"
-    style="--ba-rail-transition: color 0.15s ease"
-    :class="{ active: isDrawing || isOpen }"
-    :active="isDrawing || isOpen"
-    tooltip-side="left"
     tooltip="ZOOM IN ON AREA"
     accessible-name="Zoom in on area"
+    :active="isDrawing || isOpen"
     :aria-pressed="isDrawing"
   >
     <svg
@@ -24,12 +20,12 @@
       <circle cx="14.5" cy="14.5" r="5" />
       <path d="M18.2 18.2 L22 22" />
     </svg>
-  </BaseIconButton>
+  </MapRailLayerButton>
 </template>
 
 <script setup lang="ts">
-/** The map rail's button to draw an area for a zoomed-in map. The click falls through to it. */
-import BaseIconButton from '@sentinel/ui/base/BaseIconButton.vue'
+/** The button, in the map rail's MAP LAYERS, to draw an area for a zoomed-in map. The click falls through to it. */
+import MapRailLayerButton from '@sentinel/map-kit/controls/map-rail/MapRailLayerButton.vue'
 import { MESH_AREA_BUTTON_ID } from './meshAreaButtonId'
 
 defineProps<{

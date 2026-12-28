@@ -40,18 +40,19 @@ export class MeshAreaLayer extends MeshMapLayer {
   }
 
   protected buildLayers(palette: MeshPalette): LayerSpecification[] {
+    // As the Air map draws its air-to-air refuelling areas (AaraControl).
     return [
       {
         id: MESH_LAYER.areaFill,
         type: 'fill',
         source: MESH_LAYER.areaOutline,
-        paint: { 'fill-color': palette.area, 'fill-opacity': 0.06 },
+        paint: { 'fill-color': '#000000', 'fill-opacity': 0.22 },
       },
       {
         id: MESH_LAYER.areaOutline,
         type: 'line',
         source: MESH_LAYER.areaOutline,
-        paint: { 'line-color': palette.area, 'line-width': 2, 'line-dasharray': [2, 1.5] },
+        paint: { 'line-color': palette.area, 'line-opacity': 0.75, 'line-width': 1 },
       },
     ]
   }

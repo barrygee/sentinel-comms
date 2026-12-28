@@ -2,26 +2,26 @@
   <!-- The data layers (APRS, repeaters) are chosen as lists from the left sidebar's
        FILTER sub-tabs and switched on/off in Settings › COMMS › Map Layers, and place
        names are a Settings switch too, so this rail holds only map navigation and
-       annotation (range rings, the coordinate grid, the mesh map's key). Buttons drive the map via handlers passed from CommsView. -->
+       annotation (range rings, the coordinate grid, the mesh map's key and zoomed-in area). Buttons drive the map via handlers passed from CommsView. -->
   <MapSideRail
     container-id="comms-side-menu"
     accessible-name="Comms map controls"
-    layers-button-id="comms-layers-btn"
+    :layers-button-id="MAP_LAYERS_BUTTON_ID"
     layers-panel-id="comms-layers-panel"
     :location-active="locationActive"
     @zoom-in="zoomIn"
     @zoom-out="zoomOut"
     @go-to-location="goToLocation"
   >
-    <CommsMeshAreaButton
-      v-if="hasMeshArea"
-      :is-drawing="meshAreaDrawing"
-      :is-open="meshAreaOpen"
-      @click="toggleMeshAreaDrawing"
-    />
     <template #layers>
       <!-- First, so that a phone's mesh panel, which covers the rail's foot, leaves it in reach. -->
       <CommsMeshKeyButton v-if="hasMeshKey" :is-shown="meshKeyShown" @click="toggleMeshKey" />
+      <CommsMeshAreaButton
+        v-if="hasMeshArea"
+        :is-drawing="meshAreaDrawing"
+        :is-open="meshAreaOpen"
+        @click="toggleMeshAreaDrawing"
+      />
       <MapRailRangeRingsButton :active="rangeRingsActive" @click="toggleRangeRings" />
       <MapRailGridMenu
         button-id="comms-grid-btn"
@@ -40,6 +40,7 @@ import MapRailRangeRingsButton from '@sentinel/map-kit/controls/map-rail/MapRail
 import MapSideRail from '@sentinel/map-kit/controls/map-rail/MapSideRail.vue'
 import CommsMeshKeyButton from './CommsMeshKeyButton.vue'
 import CommsMeshAreaButton from './mesh-area/CommsMeshAreaButton.vue'
+import { MAP_LAYERS_BUTTON_ID } from './mesh-area/meshAreaButtonId'
 import type { GridSystemId } from '@sentinel/map-kit/utils/grids/gridSystem'
 
 defineProps<{

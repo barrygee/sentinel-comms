@@ -4,23 +4,21 @@ import { createPinia, setActivePinia } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { axe } from 'jest-axe'
 import { fakeElementSize } from '@sentinel/meshcore/testing/elementSize'
-import { shownSidebarPane } from '@sentinel/shell-api/composables/shownSidebarPane'
+import { MESH_KEY_ID } from '../constants/meshKey'
 import { useCommsStore } from '../stores/comms'
 import CommsMeshArea from './CommsMeshArea.vue'
 import CommsMeshAreaMap from './CommsMeshAreaMap.vue'
 import CommsMeshAreaWindow from './CommsMeshAreaWindow.vue'
-import { MESH_AREA_BUTTON_ID } from './meshAreaButtonId'
+import { MAP_LAYERS_BUTTON_ID, MESH_AREA_BUTTON_ID } from './meshAreaButtonId'
 import type { MeshArea } from './useMeshArea'
 
-/** Where the zoomed-in map's window goes: over the page, or pinned in the sidebar's FILTER pane. */
+/** Where the zoomed-in map's window goes: within what can be seen of the main map, beside its key. */
 
 const AREA = { west: 1, south: 55, east: 2, north: 56 }
 const OTHER_AREA = { west: 5, south: 55, east: 6, north: 56 }
 
 let wrapper: VueWrapper
-let pane: HTMLElement
 let elementSize: ReturnType<typeof fakeElementSize>
-const showPane = vi.fn()
 
 function fakeArea(framed: typeof AREA | null) {
   const framedArea = shallowRef(framed)
@@ -44,10 +42,13 @@ function fakeArea(framed: typeof AREA | null) {
   }
 }
 
-async function mountArea(framed: typeof AREA | null = AREA) {
-  const area = fakeArea(framed)
+async function mountArea(framed: typeof AREA | null = AREA, area = fakeArea(framed)) {
   wrapper = mount(CommsMeshArea, {
-    props: { area: area as unknown as MeshArea, meshDrawing: { ground: ref('dark') } as never },
+    props: {
+      area: area as unknown as MeshArea,
+      isKeyShown: false,
+      meshDrawing: { ground: ref('dark') } as never,
+    },
     global: { stubs: { CommsMeshAreaMap: true } },
     attachTo: document.body,
   })
@@ -55,41 +56,37 @@ async function mountArea(framed: typeof AREA | null = AREA) {
   return area
 }
 const areaWindow = () => wrapper.findComponent(CommsMeshAreaWindow)
-/** Whether the window is there and, if so, whether in the pane. */
-const whereItIs = () => {
-  if (!areaWindow().exists()) return 'nowhere'
-  return pane.contains(areaWindow().element) ? 'pinned' : 'floating'
-}
-async function showInSidebar(shownPane: typeof shownSidebarPane.value) {
-  shownSidebarPane.value = shownPane
+const windowBox = () => areaWindow().props('box')
+
+/** The map's key, at the top right of the room (1444 px across and 868 down). */
+async function showKey(rect = new DOMRect(1100, 80, 332, 420)): Promise<void> {
+  const key = document.createElement('div')
+  key.id = MESH_KEY_ID
+  key.getBoundingClientRect = () => rect
+  document.body.append(key)
+  await wrapper.setProps({ isKeyShown: true })
   await flushPromises()
 }
 
 beforeEach(() => {
   setActivePinia(createPinia())
   localStorage.clear()
-  showPane.mockReset()
-  vi.stubGlobal('innerWidth', 1280)
-  vi.stubGlobal('innerHeight', 720)
-  elementSize = fakeElementSize(1000, 600)
-  pane = document.createElement('div')
-  pane.id = 'msb-pane-search'
-  document.body.append(pane)
-  shownSidebarPane.value = null
-  document.addEventListener('sentinel:show-filter-pane', showPane)
+  elementSize = fakeElementSize(1400, 800)
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(44, 68, 1400, 800),
+  )
 })
 afterEach(() => {
   wrapper.unmount()
-  document.removeEventListener('sentinel:show-filter-pane', showPane)
-  shownSidebarPane.value = null
   document.body.innerHTML = ''
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
 describe('CommsMeshArea', () => {
   it('has no window with no area, only how to draw one while drawing', async () => {
     const area = await mountArea(null)
-    expect(whereItIs()).toBe('nowhere')
+    expect(areaWindow().exists()).toBe(false)
     expect(wrapper.text()).toBe('')
     area.isDrawing.value = true
     await flushPromises()
@@ -98,15 +95,11 @@ describe('CommsMeshArea', () => {
 
   it('opens the window beside an area that is drawn, and gives it the keyboard', async () => {
     const area = await mountArea(null)
-    vi.spyOn(wrapper.element, 'getBoundingClientRect').mockReturnValue(
-      new DOMRect(44, 68, 1000, 600),
-    )
     area.framed.value = AREA
     await flushPromises()
-    expect(whereItIs()).toBe('floating')
-    // On the right, as the area is on the left; both measured from the room's own corner.
-    const box = { left: 44 + 488, top: 68 + 12, width: 500, height: 256 }
-    expect(areaWindow().props('box')).toEqual(box)
+    // On the right, as the area is on the left, and clear of the edges of the map.
+    const box = { left: 1444 - 12 - 510, top: 68 + 12, width: 510, height: 290 }
+    expect(windowBox()).toEqual(box)
     expect(useCommsStore().meshArea.box).toEqual(box)
     expect(document.activeElement).toBe(areaWindow().element)
   })
@@ -114,34 +107,91 @@ describe('CommsMeshArea', () => {
   it('opens all the same when the main map can’t say where the area is', async () => {
     const area = fakeArea(AREA)
     area.pageBoxOf.mockReturnValue(null)
-    wrapper = mount(CommsMeshArea, {
-      props: { area: area as unknown as MeshArea, meshDrawing: {} as never },
-      global: { stubs: { CommsMeshAreaMap: true } },
-    })
-    await flushPromises()
-    expect(areaWindow().props('box')).toMatchObject({ left: 488, top: 12, width: 500 })
+    await mountArea(AREA, area)
+    expect(windowBox()).toMatchObject({ left: 922, top: 80 })
   })
 
-  it('waits for the room to have a size', async () => {
-    elementSize.resize({ width: 0, height: 0 })
+  it.each([
+    ['not measured', { width: 0, height: 0 }],
+    ['with no height', { width: 1400, height: 0 }],
+    ['too low for its buttons', { width: 1400, height: 183 }],
+  ])('has no window while the map is %s', async (_state, size) => {
+    elementSize.resize(size)
     await mountArea()
-    expect(whereItIs()).toBe('nowhere')
+    expect(areaWindow().exists()).toBe(false)
     expect(useCommsStore().meshArea.box).toBeNull()
-    elementSize.resize({ width: 1000, height: 600 })
+    elementSize.resize({ width: 1400, height: 184 })
     await flushPromises()
-    expect(whereItIs()).toBe('floating')
+    expect(areaWindow().exists()).toBe(true)
   })
 
-  it('opens where it was left, as far as the page now goes, and stays where it is moved', async () => {
+  it('stays within the map, and goes back to where it was left when there is room', async () => {
     const store = useCommsStore()
-    store.setMeshArea(AREA, { left: 1200, top: 50, width: 300, height: 250 })
+    const left = { left: 1100, top: 500, width: 300, height: 250 }
+    store.setMeshArea(AREA, left)
     await mountArea()
-    expect(areaWindow().props('box')).toEqual({ left: 980, top: 50, width: 300, height: 250 })
-    const moved = { left: 0, top: 0, width: 300, height: 250 }
+    expect(windowBox()).toEqual(left)
+    // The Traffic panel is pulled up.
+    elementSize.resize({ width: 1400, height: 400 })
+    await flushPromises()
+    expect(windowBox()).toEqual({ ...left, top: 68 + 400 - 12 - 250 })
+    expect(store.meshArea.box).toEqual(left)
+    elementSize.resize({ width: 1400, height: 800 })
+    await flushPromises()
+    expect(windowBox()).toEqual(left)
+  })
+
+  it('stays where it is moved', async () => {
+    useCommsStore().setMeshArea(AREA, null)
+    await mountArea()
+    const moved = { left: 60, top: 90, width: 300, height: 250 }
     areaWindow().vm.$emit('update:box', moved)
     await flushPromises()
-    expect(store.meshArea).toMatchObject({ bounds: AREA, box: moved })
-    expect(areaWindow().props('box')).toEqual(moved)
+    expect(useCommsStore().meshArea).toMatchObject({ bounds: AREA, box: moved })
+    expect(windowBox()).toEqual(moved)
+  })
+
+  describe('with the key open', () => {
+    it('moves aside for it, and back when it is closed', async () => {
+      await mountArea()
+      const opened = windowBox()
+      await showKey()
+      // 16 px from the key.
+      expect(windowBox()).toEqual({ ...opened, left: 1100 - 16 - 510 })
+      expect(areaWindow().props('room')).toMatchObject({ left: 56, width: 1100 - 16 - 56 })
+      await wrapper.setProps({ isKeyShown: false })
+      await flushPromises()
+      expect(windowBox()).toEqual(opened)
+    })
+
+    it('stays where it is if the key is not in its way', async () => {
+      const below = { left: 1100, top: 520, width: 300, height: 250 }
+      useCommsStore().setMeshArea(AREA, below)
+      await mountArea()
+      await showKey()
+      expect(windowBox()).toEqual(below)
+      expect(areaWindow().props('room')).toMatchObject({ width: 1376 })
+    })
+
+    it('stays where it is if the key can’t be found', async () => {
+      await mountArea()
+      const opened = windowBox()
+      await wrapper.setProps({ isKeyShown: true })
+      await flushPromises()
+      expect(windowBox()).toEqual(opened)
+    })
+  })
+
+  it('has its outline shown and hidden on the main map', async () => {
+    const store = useCommsStore()
+    await mountArea()
+    expect(areaWindow().props('isOutlineShown')).toBe(false)
+    areaWindow().vm.$emit('toggleOutline')
+    await flushPromises()
+    expect(store.meshArea.isOutlineShown).toBe(true)
+    expect(areaWindow().props('isOutlineShown')).toBe(true)
+    areaWindow().vm.$emit('toggleOutline')
+    expect(store.meshArea.isOutlineShown).toBe(false)
   })
 
   it('passes on what its map shows, and fades while another area is drawn', async () => {
@@ -158,84 +208,29 @@ describe('CommsMeshArea', () => {
     expect(areaWindow().props('isFaded')).toBe(true)
   })
 
-  it('gives the keyboard back to the rail’s button when closed', async () => {
-    const railButton = document.createElement('button')
-    railButton.id = MESH_AREA_BUTTON_ID
-    document.body.append(railButton)
+  it.each([
+    ['its button', false, MESH_AREA_BUTTON_ID],
+    ['MAP LAYERS, when that is folded over its button', true, MAP_LAYERS_BUTTON_ID],
+  ])('gives the keyboard back to %s when closed', async (_which, isFolded, focusedId) => {
+    for (const id of [MAP_LAYERS_BUTTON_ID, MESH_AREA_BUTTON_ID]) {
+      const railButton = document.createElement('button')
+      railButton.id = id
+      // As out of sight, a button can't be focused.
+      railButton.disabled = isFolded && id === MESH_AREA_BUTTON_ID
+      document.body.append(railButton)
+    }
     const area = await mountArea()
     areaWindow().vm.$emit('close')
     await flushPromises()
     expect(area.close).toHaveBeenCalledOnce()
-    expect(whereItIs()).toBe('nowhere')
-    expect(document.activeElement).toBe(railButton)
+    expect(areaWindow().exists()).toBe(false)
+    expect(document.activeElement?.id).toBe(focusedId)
   })
 
-  describe('pinned', () => {
-    it('stays where it was until the sidebar’s pane is open for it', async () => {
-      const store = useCommsStore()
-      await mountArea()
-      expect(store.meshAreaNeedsPane).toBe(false)
-      areaWindow().vm.$emit('togglePin')
-      await flushPromises()
-      expect(showPane).toHaveBeenCalledOnce()
-      expect(store.meshAreaNeedsPane).toBe(true)
-      expect(whereItIs()).toBe('floating')
-      expect(store.meshArea.isPinned).toBe(false)
-      await showInSidebar('search')
-      expect(whereItIs()).toBe('pinned')
-      expect(store.meshArea.isPinned).toBe(true)
-      expect(store.meshAreaNeedsPane).toBe(true)
-    })
-
-    it('is not pinned by the pane being opened for something else', async () => {
-      await mountArea()
-      await showInSidebar('search')
-      expect(whereItIs()).toBe('floating')
-      expect(useCommsStore().meshArea.isPinned).toBe(false)
-    })
-
-    it('goes with its pane and comes back with it, then floats again when unpinned', async () => {
-      const store = useCommsStore()
-      store.setMeshAreaPinned(true)
-      shownSidebarPane.value = 'search'
-      await mountArea()
-      expect(whereItIs()).toBe('pinned')
-      await showInSidebar('alerts')
-      expect(whereItIs()).toBe('nowhere')
-      await showInSidebar('search')
-      expect(whereItIs()).toBe('pinned')
-      areaWindow().vm.$emit('togglePin')
-      await flushPromises()
-      expect(whereItIs()).toBe('floating')
-      expect(store.meshAreaNeedsPane).toBe(false)
-    })
-
-    it('opens its pane for a newly drawn area', async () => {
-      useCommsStore().setMeshAreaPinned(true)
-      const area = await mountArea()
-      expect(showPane).not.toHaveBeenCalled()
-      area.framed.value = OTHER_AREA
-      await flushPromises()
-      expect(showPane).toHaveBeenCalledOnce()
-    })
-
-    it('floats on a page with no room for the sidebar beside the map', async () => {
-      vi.stubGlobal('innerWidth', 768)
-      useCommsStore().setMeshAreaPinned(true)
-      shownSidebarPane.value = 'search'
-      await mountArea()
-      expect(whereItIs()).toBe('floating')
-      expect(areaWindow().props('canPin')).toBe(false)
-    })
-
-    it('needs its pane no more once the mesh is off the map', async () => {
-      const store = useCommsStore()
-      store.setMeshAreaPinned(true)
-      await mountArea()
-      expect(store.meshAreaNeedsPane).toBe(true)
-      wrapper.unmount()
-      expect(store.meshAreaNeedsPane).toBe(false)
-    })
+  it('closes with neither button there', async () => {
+    const area = await mountArea()
+    areaWindow().vm.$emit('close')
+    expect(area.close).toHaveBeenCalledOnce()
   })
 
   it('has no accessibility violations', async () => {

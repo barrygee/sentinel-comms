@@ -12,14 +12,20 @@ function drawnLayer() {
 }
 
 describe('MeshAreaLayer', () => {
-  it('outlines an area over its tint, from the one source, in the theme’s colour', () => {
+  it('draws an area as Air does its air-to-air ones: thin and black, over a black tint', () => {
     const { map } = drawnLayer()
     expect([...map.layers.keys()]).toEqual([MESH_LAYER.areaFill, MESH_LAYER.areaOutline])
     expect([...map.sources.keys()]).toEqual([MESH_LAYER.areaOutline])
     expect([...map.layers.values()].map(({ paint }) => paint)).toMatchObject([
-      { 'fill-color': MESH_PALETTES.dark.area },
-      { 'line-color': MESH_PALETTES.dark.area },
+      { 'fill-color': '#000000', 'fill-opacity': 0.22 },
+      { 'line-color': '#000000', 'line-opacity': 0.75, 'line-width': 1 },
     ])
+  })
+
+  it('lights the line on the night map, which is black itself', () => {
+    const map = new FakeMeshMap()
+    new MeshAreaLayer(map.asMap).draw(MESH_PALETTES.night)
+    expect(map.layers.get(MESH_LAYER.areaOutline)?.paint).toMatchObject({ 'line-color': '#ffffff' })
   })
 
   it('draws an area’s four corners, then none', () => {
