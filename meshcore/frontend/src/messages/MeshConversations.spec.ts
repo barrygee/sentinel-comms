@@ -7,10 +7,11 @@ import { MeshApiError, type MeshApi } from '../api/meshApi'
 import type { MeshMessage, MeshSending } from '../api/meshTypes'
 import { useMeshMessages } from '../composables/useMeshMessages'
 import { useMeshMessagesStore, type MeshConversationKind } from '../stores/meshMessagesStore'
+import { useMeshStore } from '../stores/meshStore'
 import { dateAndTime, hoursAndMinutes, logTime } from '../log/packetText'
 import { deferred } from '../testing/deferred'
 import { fakeElementSize } from '../testing/elementSize'
-import { ALICE_KEY, HEARD_AT, meshMessage, meshSending } from '../testing/meshFixtures'
+import { ALICE_KEY, HEARD_AT, meshMessage, meshNode, meshSending } from '../testing/meshFixtures'
 import { clickOption, openOptions, optionLabel } from '../testing/selectMenus'
 import MeshConversations from './MeshConversations.vue'
 
@@ -198,6 +199,115 @@ describe('the list', () => {
     await press('Show more')
     expect(rows()).toHaveLength(150)
     expect(wrapper.text()).not.toContain('Show more')
+  })
+})
+
+describe('writing to someone new', () => {
+  const DAN_KEY = 'dd'.repeat(32)
+  const newMessageTo = () => wrapper.find('[role="combobox"][aria-label="New message to"]')
+
+  it('opens a conversation with whoever is chosen, and sends to them', async () => {
+    useMeshStore().setNodes([meshNode(DAN_KEY, { name: 'Dan', role: 'companion' })])
+    await show('direct')
+    // Twice, as they may be chosen again before anything is sent.
+    for (const _choice of ['first', 'second']) {
+      await newMessageTo().trigger('click')
+      await clickOption('Dan')
+      expect(wrapper.get('h2').text()).toBe('Dan')
+      expect(document.activeElement).toBe(wrapper.get('h2').element)
+      await press('All contacts')
+    }
+    expect(rows()).toEqual(['AliceNo messages yet', 'DanNo messages yet'])
+    await press('Dan')
+    await field('Message').setValue('hello')
+    await submit()
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ contactKey: DAN_KEY }, 'hello')
+  })
+
+  it('answers someone who wrote without being one of the radio’s contacts', async () => {
+    messages = [1, 2].map((id) =>
+      meshMessage(id, {
+        channelName: null,
+        peerPublicKey: id === 1 ? DAN_KEY : 'ee'.repeat(32),
+        senderName: id === 1 ? 'Dan' : 'Hilltop',
+      }),
+    )
+    useMeshStore().setNodes([
+      meshNode(DAN_KEY, { name: 'Dan', role: 'companion' }),
+      meshNode('ee'.repeat(32), { name: 'Hilltop', role: 'repeater' }),
+    ])
+    await show('direct')
+    await press('Dan')
+    expect(hasField('Message')).toBe(true)
+    await press('All contacts')
+    // A repeater is no one to write to.
+    await press('Hilltop')
+    expect(hasField('Message')).toBe(false)
+  })
+
+  it('is offered for direct messages only, and only with a radio to send by', async () => {
+    await show('channels')
+    expect(newMessageTo().exists()).toBe(false)
+    await wrapper.setProps({ kind: 'direct' })
+    expect(newMessageTo().exists()).toBe(true)
+    useMeshMessagesStore().sending = meshSending({ radio: null })
+    await nextTick()
+    expect(newMessageTo().exists()).toBe(false)
+  })
+})
+
+describe('replying on a channel', () => {
+  const replyNames = () =>
+    wrapper.findAll('.mesh-message-reply').map((reply) => reply.attributes('aria-label'))
+
+  it('starts an answer to whoever wrote it, keeping what is written', async () => {
+    await openAndWrite('#test', 'on my way')
+    await press('Reply to Bob')
+    expect(field('Message').element.value).toBe('@[Bob] on my way')
+    expect(document.activeElement).toBe(field('Message').element)
+  })
+
+  it('starts one with nothing written yet', async () => {
+    await show()
+    await open('#test')
+    await press('Reply to Bob')
+    expect(field('Message').element.value).toBe('@[Bob] ')
+  })
+
+  it('keeps the answer for once this browser has signed in', async () => {
+    sending = meshSending({ signedIn: false })
+    await show()
+    await open('#test')
+    await press('Reply to Bob')
+    expect(hasField('Message')).toBe(false)
+    useMeshMessagesStore().setSignedIn(true)
+    await nextTick()
+    expect(field('Message').element.value).toBe('@[Bob] ')
+  })
+
+  it('is offered only for what someone with a name wrote', async () => {
+    messages = [
+      meshMessage(3, { direction: 'out', senderName: 'Base' }),
+      meshMessage(2, { senderName: null }),
+      meshMessage(1),
+    ]
+    await show()
+    await open('#test')
+    expect(replyNames()).toEqual(['Reply to Bob'])
+  })
+
+  it('is not offered on a channel the radio doesn’t have, or in a direct message', async () => {
+    messages = [
+      meshMessage(2, { channelName: null, peerPublicKey: ALICE_KEY, senderName: 'Alice' }),
+      meshMessage(1, { channelName: '#gone' }),
+    ]
+    await show()
+    await open('#gone')
+    expect(wrapper.findAll('.mesh-message')).toHaveLength(1)
+    expect(replyNames()).toEqual([])
+    await open('Alice')
+    expect(wrapper.findAll('.mesh-message')).toHaveLength(1)
+    expect(replyNames()).toEqual([])
   })
 })
 
@@ -558,7 +668,7 @@ describe('writing', () => {
     await show()
     await open('Bob')
     expect(wrapper.get('.mesh-composer-obstacle').text()).toContain(
-      'isn’t in the companion radio’s',
+      'hasn’t been heard announcing itself',
     )
     useMeshMessagesStore().sending = null
     await nextTick()

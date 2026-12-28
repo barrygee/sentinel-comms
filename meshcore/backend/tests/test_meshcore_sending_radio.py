@@ -123,7 +123,7 @@ def sent_commands(radio: PretendRadio) -> list[bytes]:
     return [
         command
         for command in radio.commands
-        if command[0] in (frames.SEND_DIRECT, frames.SEND_CHANNEL, frames.RESET_PATH)
+        if command[0] in (frames.SEND_DIRECT, frames.SEND_CHANNEL, frames.RESET_PATH, frames.ADD_CONTACT)
     ]
 
 
@@ -320,6 +320,53 @@ def scopes_and_messages(radio: PretendRadio) -> list[bytes]:
     return [
         command if command[0] == frames.SET_SCOPE else command[:1] for command in radio.commands if command[0] in kept
     ]
+
+
+class TestWritingToSomeoneNew:
+    """A radio can write only to its contacts, so whoever isn't one yet is added first."""
+
+    ERIN = RadioContact("ee" * 32, "Erin")
+
+    async def test_adds_them_once_before_the_first_message(self, radio, source):
+        radio.answers[frames.ADD_CONTACT] = lambda _command: [frames.OK]
+        await source.send(message(1, self.ERIN))
+        await source.send(message(2, self.ERIN))
+        added, *sent = sent_commands(radio)
+        assert [command[0] for command in sent] == [frames.SEND_DIRECT] * 2
+        # Their key, that they are a person with a companion radio, no flags, and no route known.
+        assert added[:36] == bytes([frames.ADD_CONTACT]) + b"\xee" * 32 + bytes([1, 0, 255])
+        assert b"Erin\0" in added
+        assert self.ERIN in source.ready_radio().contacts
+
+    async def test_one_without_a_name_is_added_too(self, radio, source):
+        radio.answers[frames.ADD_CONTACT] = lambda _command: [frames.OK]
+        await source.send(message(1, RadioContact("ee" * 32, None)))
+        assert [command[0] for command in sent_commands(radio)] == [frames.ADD_CONTACT, frames.SEND_DIRECT]
+
+    @pytest.mark.parametrize("answer", [[frames.ERROR], []])
+    async def test_nothing_is_sent_when_they_can_not_be_added(self, radio, source, answer):
+        radio.answers[frames.ADD_CONTACT] = lambda _command: answer
+        with pytest.raises(RadioRefusedError, match="contacts, so the message wasn’t sent"):
+            await source.send(message(1, self.ERIN))
+        assert [command[0] for command in sent_commands(radio)] == [frames.ADD_CONTACT]
+        assert self.ERIN not in source.ready_radio().contacts
+
+
+class TestAnnouncing:
+    async def test_goes_out_once_through_every_repeater(self, radio, source):
+        radio.answers[frames.SEND_ADVERT] = lambda _command: [frames.OK]
+        await source.announce()
+        # The 1 asks for a flood: without it, only those in direct reach would hear.
+        assert [command for command in radio.commands if command[0] == frames.SEND_ADVERT] == [b"\x07\x01"]
+
+    @pytest.mark.parametrize(
+        ("answer", "failure", "reason"),
+        [([frames.ERROR], RadioRefusedError, "refused to announce"), ([], OutcomeUnknownError, "may or may not")],
+    )
+    async def test_says_why_it_did_not(self, radio, source, answer, failure, reason):
+        radio.answers[frames.SEND_ADVERT] = lambda _command: answer
+        with pytest.raises(failure, match=reason):
+            await source.announce()
 
 
 class TestScope:

@@ -9,6 +9,7 @@
         @update:model-value="log.filterByNode(filter, $event)"
       />
     </div>
+    <MeshOwnTrafficFilter v-if="mesh.ownRadios.length > 0" />
     <MeshKindFilter />
     <MeshLogButton v-if="log.activeFilterCount > 0" @click="log.clearFilters">
       Clear filters
@@ -19,9 +20,11 @@
 <script setup lang="ts">
 /** The filters. They narrow the log and the map's live packets. */
 import { useMeshLogStore, type MeshNodeFilter } from '../stores/meshLogStore'
+import { useMeshStore } from '../stores/meshStore'
 import MeshKindFilter from './MeshKindFilter.vue'
 import MeshLogButton from './MeshLogButton.vue'
 import MeshNodePicker from './MeshNodePicker.vue'
+import MeshOwnTrafficFilter from './MeshOwnTrafficFilter.vue'
 
 const NODE_FILTER_LABELS: Record<MeshNodeFilter, string> = {
   node: 'Node',
@@ -30,6 +33,7 @@ const NODE_FILTER_LABELS: Record<MeshNodeFilter, string> = {
   receiver: 'Receiver',
 }
 
+const mesh = useMeshStore()
 const log = useMeshLogStore()
 </script>
 

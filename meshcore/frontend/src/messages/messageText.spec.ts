@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { messageParts } from './messageText'
+import { messageParts, replyingTo } from './messageText'
 
 /** Mentions in a message. What matters: they read as names, and no other text is lost or changed. */
 
 const plain = (text: string) => ({ text, isMention: false })
 const mention = (text: string) => ({ text, isMention: true })
+
+describe('replyingTo', () => {
+  it.each([
+    ['an empty draft', '', '@[Alice] '],
+    ['what is already written', 'see you there', '@[Alice] see you there'],
+    ['a draft to someone else, in place of them', '@[Bob]  hi', '@[Alice] hi'],
+    ['a mention further in, which it keeps', 'ask @[Bob]', '@[Alice] ask @[Bob]'],
+  ])('opens with a mention of them, before %s', (_label, draft, expected) => {
+    expect(replyingTo('Alice', draft)).toBe(expected)
+  })
+})
 
 describe('messageParts', () => {
   it.each([

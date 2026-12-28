@@ -116,6 +116,7 @@ class MeshcoreContainer:
             self._channel_label,
             self.operator_settings.notify,
             self._show_transmission,
+            self._directory.get,
         )
         self._listening = True
         self._prune_task: asyncio.Task[None] | None = None

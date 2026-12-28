@@ -7,6 +7,11 @@ export interface MessagePart {
 /** How MeshCore's apps write a mention: `@[Alice]`. */
 const MENTION = /@\[([^\]\n]+)\]/g
 
+/** A draft answering someone: it opens with a mention of them, in place of any it opened with. */
+export function replyingTo(name: string, draft: string): string {
+  return `@[${name}] ${draft.replace(/^@\[[^\]\n]+\]\s*/, '')}`
+}
+
 /** A message's text in parts, so that a mention can read `@Alice` and stand out. */
 export function messageParts(text: string): MessagePart[] {
   const parts: MessagePart[] = []

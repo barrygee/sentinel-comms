@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Protocol
 
 from sentinel_meshcore.packet.channels import ChannelKey, split_sender
+from sentinel_meshcore.packet.kinds import NodeRole
 from sentinel_meshcore.packet.text import clean_text
 from sentinel_meshcore.sending.airtime import HOUR_S, RadioSettings, hourly_allowance_s, message_airtime_s
 from sentinel_meshcore.sending.login import SendingLogin
@@ -33,11 +34,14 @@ from sentinel_meshcore.store.mesh_reader import MeshReader
 from sentinel_meshcore.store.mesh_store import MeshStore, ReadableMessage
 from sentinel_meshcore.store.radio_changes import DEFAULT_SCOPE, LOCATION, RadioChanges
 from sentinel_meshcore.store.tables import MeshMessage, MeshRadio
+from sentinel_meshcore.topology.directory import KnownNode
 
 logger = logging.getLogger(__name__)
 
 # What fits in one packet with room to spare: the firmware cuts a longer one short, or refuses it.
 MAX_MESSAGE_BYTES = 150
+# Every repeater in reach passes an announcement on, so they are kept this far apart.
+ANNOUNCEMENT_INTERVAL_S = 600
 # The firmware keeps a name in 32 bytes, the last of them a NUL.
 MAX_RADIO_NAME_BYTES = 31
 _NO_RADIO = "The companion radio isn’t connected."
@@ -60,6 +64,9 @@ class SendingRadio(Protocol):
 
     async def set_default_scope(self, scope: str) -> None:
         """Have the radio fall back on this scope, or with "" on none; raises a SendingError when it doesn't."""
+
+    async def announce(self) -> None:
+        """Have the radio tell everyone in reach who it is; raises a SendingError when it doesn't."""
 
 
 def _name_prefix_bytes(radio: ReadyRadio) -> int:
@@ -97,6 +104,7 @@ class MessageSender:
         channel_label: Callable[[ChannelKey], str],
         choices_changed: Callable[[], Awaitable[None]],
         transmitted: Callable[[ReadyRadio, OutgoingMessage], Awaitable[None]],
+        find_node: Callable[[str], KnownNode | None],
     ) -> None:
         self.login = login
         self._scopes = scopes
@@ -108,6 +116,9 @@ class MessageSender:
         self._channel_label = channel_label
         self._choices_changed = choices_changed
         self._transmitted = transmitted
+        self._find_node = find_node
+        # When the radio was last announced from here, for this hour's airtime (Unix ms).
+        self._announced_at_ms: list[int] = []
         # One at a time, so that two sent together can't both fit in the last of the hour's airtime.
         self._sending = asyncio.Lock()
 
@@ -215,6 +226,30 @@ class MessageSender:
         await self._radio_changes.drop(radio.public_key, DEFAULT_SCOPE)
         await connection.set_default_scope(name)
 
+    async def announce(self, token: str) -> None:
+        """Have the radio tell everyone in reach who it is. Only those who have heard that can write to it.
+
+        Raises:
+            SendingError: when it isn't announced, or may not have been; its text says why.
+        """
+        await self.login.require(token)
+        async with self._sending:
+            connection = self._current_radio()
+            radio = connection.ready_radio() if connection is not None else None
+            if connection is None or radio is None:
+                raise SendingRefusedError(_NO_RADIO)
+            now_ms = int(time.time() * 1000)
+            wait_s = math.ceil(max(self._announced_at_ms, default=0) / 1000 + ANNOUNCEMENT_INTERVAL_S - now_ms / 1000)
+            if wait_s > 0:
+                raise SendingLimitedError(f"The radio was just announced. {_try_again_in(wait_s)}", wait_s)
+            await self._check_airtime(radio, MAX_MESSAGE_BYTES)
+            try:
+                await connection.announce()
+            except OutcomeUnknownError:
+                self._announced_at_ms.append(now_ms)
+                raise
+            self._announced_at_ms.append(now_ms)
+
     async def send(
         self,
         token: str,
@@ -239,7 +274,8 @@ class MessageSender:
                 raise SendingRefusedError(_NO_RADIO)
             target = self._find_target(radio, channel_index, channel_name, contact_key)
             text = self._checked_text(radio, target, text)
-            await self._check_airtime(radio, target, text)
+            name_bytes = _name_prefix_bytes(radio) if isinstance(target, ChannelTarget) else 0
+            await self._check_airtime(radio, len(text.encode()) + name_bytes)
             scope = (
                 (await self._scopes.scopes_of([self._labelled(target)]))[0] if isinstance(target, ChannelTarget) else ""
             )
@@ -268,10 +304,15 @@ class MessageSender:
         """Whom the message is for."""
         if contact_key is not None:
             contact = next((contact for contact in radio.contacts if contact.public_key == contact_key), None)
-            if contact is None:
-                raise SendingRefusedError("That contact isn’t on the companion radio.")
-            return contact
+            return contact or self._find_person(radio, contact_key)
         return self._find_channel(radio, channel_index, channel_name)
+
+    def _find_person(self, radio: ReadyRadio, public_key: str) -> RadioContact:
+        """Someone who has announced themselves but isn't in the radio's contacts yet. The radio adds them to send."""
+        node = self._find_node(public_key)
+        if node is None or node.role != NodeRole.COMPANION.name.lower() or public_key == radio.public_key:
+            raise SendingRefusedError("That node isn’t someone the companion radio can write to.")
+        return RadioContact(public_key, node.name)
 
     def _find_channel(self, radio: ReadyRadio, channel_index: int | None, channel_name: str | None) -> ChannelTarget:
         """The channel in that place, which must still have the name the operator saw there."""
@@ -290,12 +331,16 @@ class MessageSender:
             raise SendingRefusedError(f"The message is too long: it can be {limit} bytes.")
         return cleaned
 
-    async def _check_airtime(self, radio: ReadyRadio, target: ChannelTarget | RadioContact, text: str) -> None:
-        """Refuse a message that would take this hour's messages over what the band allows."""
+    async def _check_airtime(self, radio: ReadyRadio, text_bytes: int) -> None:
+        """Refuse a message, or an announcement, that would take this hour's over what the band allows."""
         now_ms = int(time.time() * 1000)
         sent = await self._reader.sent_since(now_ms - HOUR_S * 1000)
-        used = [(message.recorded_at_ms, _airtime_of(message, radio.settings)) for message in sent]
-        text_bytes = len(text.encode()) + (_name_prefix_bytes(radio) if isinstance(target, ChannelTarget) else 0)
+        self._announced_at_ms = [at_ms for at_ms in self._announced_at_ms if at_ms > now_ms - HOUR_S * 1000]
+        # An announcement is about as long as the longest message.
+        used = sorted(
+            [(message.recorded_at_ms, _airtime_of(message, radio.settings)) for message in sent]
+            + [(at_ms, message_airtime_s(MAX_MESSAGE_BYTES, radio.settings)) for at_ms in self._announced_at_ms]
+        )
         over_s = (
             sum(airtime_s for _, airtime_s in used)
             + message_airtime_s(text_bytes, radio.settings)
@@ -311,11 +356,7 @@ class MessageSender:
                 wait_ms = sent_at_ms + HOUR_S * 1000 - now_ms
                 break
         wait_s = max(1, math.ceil(wait_ms / 1000))
-        minutes = math.ceil(wait_s / 60)
-        raise SendingLimitedError(
-            f"This hour’s transmitting time is used up. Try again in {minutes} minute{'' if minutes == 1 else 's'}.",
-            wait_s,
-        )
+        raise SendingLimitedError(f"This hour’s transmitting time is used up. {_try_again_in(wait_s)}", wait_s)
 
     def _readable(
         self, radio: ReadyRadio, target: ChannelTarget | RadioContact, text: str, timestamp: int
@@ -326,6 +367,11 @@ class MessageSender:
             return ReadableMessage(text, timestamp, sender_name=name or None, peer_public_key=target.public_key)
         sender_name, channel_text = split_sender(f"{name}: {text}")
         return ReadableMessage(channel_text, timestamp, sender_name, channel_name=self.channel_label(target))
+
+
+def _try_again_in(wait_s: int) -> str:
+    minutes = math.ceil(wait_s / 60)
+    return f"Try again in {minutes} minute{'' if minutes == 1 else 's'}."
 
 
 def _airtime_of(message: MeshMessage, settings: RadioSettings) -> float:

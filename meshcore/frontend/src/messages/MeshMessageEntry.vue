@@ -20,6 +20,16 @@
           :title="dateAndTime(message.recordedAt)"
           >{{ hoursAndMinutes(message.recordedAt) }}</time
         ><template v-if="delivery"> · {{ delivery }}</template>
+        <button
+          v-if="canReply"
+          type="button"
+          class="mesh-message-reply"
+          :aria-label="`Reply to ${author}`"
+          title="Reply"
+          @click="emit('reply')"
+        >
+          <ReplyIcon />
+        </button>
       </span>
     </span>
   </li>
@@ -28,6 +38,7 @@
 <script setup lang="ts">
 /** One message: who wrote it, when, and what became of it if it was sent from here. */
 import { computed } from 'vue'
+import ReplyIcon from '@sentinel/ui/icons/ReplyIcon.vue'
 import type { MeshMessage } from '../api/meshTypes'
 import { dateAndTime, hoursAndMinutes } from '../log/packetText'
 import { deliveryLabel } from './conversations'
@@ -37,7 +48,10 @@ const props = defineProps<{
   message: MeshMessage
   /** Whether it follows another by its author, who then isn't shown again. */
   isContinued: boolean
+  /** Whether its author can be answered. */
+  canReply: boolean
 }>()
+const emit = defineEmits<{ reply: [] }>()
 
 const author = computed(() =>
   props.message.direction === 'out' ? 'You' : (props.message.senderName ?? 'Unknown sender'),
@@ -118,6 +132,31 @@ const delivery = computed(() => deliveryLabel(props.message))
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+}
+
+/* Taller than the line it is on, which it leaves as it is. */
+.mesh-message-reply {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  margin: -6px -8px -6px 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.mesh-message-reply:hover {
+  color: var(--mesh-accent-ink, #ffffff);
+}
+
+.mesh-message-reply:focus-visible {
+  outline: none !important;
+  background: var(--mesh-focus-bg, #ffffff);
+  color: var(--mesh-focus-ink, #000000);
 }
 
 /* Fainter ink is too hard to read on the tint, above all in red. */

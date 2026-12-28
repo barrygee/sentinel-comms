@@ -153,6 +153,9 @@ const { known: meshRadios } = useMeshRadios(commsMeshApi, meshFeedWanted, OWN_RA
 const ownMeshKeys = computed(
   () => new Set(meshRadios.value?.radios.map(({ publicKey }) => publicKey)),
 )
+watchEffect(() => {
+  meshStore.ownRadios = meshRadios.value?.radios ?? []
+})
 const meshGround = computed(() => meshGroundFor(themeStore.mapTheme))
 // How the mesh is drawn, on this map and on the closer one of an area of it.
 const meshDrawing = {

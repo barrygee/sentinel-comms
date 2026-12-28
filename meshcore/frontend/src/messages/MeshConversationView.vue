@@ -43,14 +43,24 @@
           >
             <MeshMessageDivider v-if="newDay" :label="newDay" />
             <MeshMessageDivider v-if="isFirstNew" label="New" is-new />
-            <MeshMessageEntry :message="message" :is-continued="isContinued" />
+            <MeshMessageEntry
+              :message="message"
+              :is-continued="isContinued"
+              :can-reply="canReplyTo(message)"
+              @reply="replyTo(message)"
+            />
           </template>
         </ol>
       </div>
       <MeshLatestButton v-if="!isAtEnd" class="mesh-conversation-latest" @click="goToLatest" />
     </div>
     <div class="mesh-conversation-composer">
-      <MeshMessageComposer :api="api" :conversation="conversation" @changed="emit('changed')" />
+      <MeshMessageComposer
+        ref="composer"
+        :api="api"
+        :conversation="conversation"
+        @changed="emit('changed')"
+      />
     </div>
   </section>
 </template>
@@ -61,12 +71,14 @@ import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useDocumentEvent } from '@sentinel/ui/composables/useDocumentEvent'
 import ChevronIcon from '@sentinel/ui/icons/ChevronIcon.vue'
 import type { MeshApi } from '../api/meshApi'
+import type { MeshMessage } from '../api/meshTypes'
 import { useElementSize } from '../composables/useElementSize'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 import { useMeshStore } from '../stores/meshStore'
 import type { MeshConversation } from './conversations'
 import MeshChannelScope from './MeshChannelScope.vue'
 import { placeMessages } from './messageRuns'
+import { replyingTo } from './messageText'
 import MeshLatestButton from './MeshLatestButton.vue'
 import MeshMessageComposer from './MeshMessageComposer.vue'
 import MeshMessageDivider from './MeshMessageDivider.vue'
@@ -117,6 +129,21 @@ const channel = computed(() => {
     ({ index, name }) => index === target.channelIndex && name === target.channelName,
   )
 })
+const composer = ref<InstanceType<typeof MeshMessageComposer> | null>(null)
+
+/** On a channel there is someone to pick out, which needs their name. */
+function canReplyTo({ direction, senderName }: MeshMessage): boolean {
+  const { isChannel, target } = props.conversation
+  return isChannel && target !== null && direction === 'in' && senderName !== null
+}
+
+/** Start an answer, keeping what is already written. Before signing in to send, it waits. */
+function replyTo({ senderName }: MeshMessage): void {
+  const { key } = props.conversation
+  store.drafts[key] = replyingTo(senderName!, store.drafts[key] ?? '')
+  composer.value?.focus()
+}
+
 const messagesRef = ref<HTMLElement | null>(null)
 
 /** Whether the newest message is on screen. Someone reading further up is left where they are. */

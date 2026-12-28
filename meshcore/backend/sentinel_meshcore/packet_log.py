@@ -62,6 +62,15 @@ def _is_received_by(route: ResolvedRoute, key: str) -> bool:
     return route.destination is not None and route.destination.could_be(key)
 
 
+def _is_inbound_to(route: ResolvedRoute, key: str, name: str | None, channel_name: str | None) -> bool:
+    """Whether a packet came in to the operator's radio ``key``: addressed to it, or a channel message it heard."""
+    if _is_sent_by(route, key, name):
+        return False
+    if route.destination is not None and route.destination.could_be(key):
+        return True
+    return channel_name is not None and route.observer.public_key == key
+
+
 def _meets(route: ResolvedRoute, criteria: PacketCriteria) -> bool:
     """Whether a route agrees with the criteria that short names left open.
 
@@ -110,12 +119,27 @@ class PacketLog:
         found = await self._reader.packet(packet_hash)
         return self.describe(found.packet, list(found.observations)) if found is not None else None
 
+    def _is_own_traffic(self, logged: LoggedPacket, criteria: PacketCriteria) -> bool:
+        """Whether a packet is what the operator asked for of their own radios' traffic, if they did."""
+        if not criteria.outbound_from_keys and not criteria.inbound_to_keys:
+            return True
+        route = logged.hearings[0].route
+        return any(_is_sent_by(route, key, self._name_of(key)) for key in criteria.outbound_from_keys) or any(
+            _is_inbound_to(route, key, self._name_of(key), logged.packet.channel_name)
+            for key in criteria.inbound_to_keys
+        )
+
     async def search(self, criteria: PacketCriteria, limit: int) -> PacketSearchResult:
         """The latest ``limit`` packets meeting ``criteria``, each with the first hearing that does."""
         # Channel messages name their sender in words, not by key.
         if criteria.sender_name is None:
             criteria = replace(criteria, sender_name=self._name_of(criteria.sender_key))
-        criteria = replace(criteria, node_name=self._name_of(criteria.node_key))
+        own_names = [self._name_of(key) for key in criteria.outbound_from_keys]
+        criteria = replace(
+            criteria,
+            node_name=self._name_of(criteria.node_key),
+            outbound_from_names=tuple(name for name in own_names if name is not None),
+        )
         matches: list[LoggedPacket] = []
         scanned = 0
         async with contextlib.aclosing(self._reader.packets(criteria, _PAGE_SIZE)) as pages:
@@ -145,7 +169,7 @@ class PacketLog:
             if criteria.observer_key not in (None, observation.observer_key):
                 continue
             logged = self.describe(stored.packet, [observation])
-            if _meets(logged.hearings[0].route, criteria):
+            if _meets(logged.hearings[0].route, criteria) and self._is_own_traffic(logged, criteria):
                 return logged
         return None
 

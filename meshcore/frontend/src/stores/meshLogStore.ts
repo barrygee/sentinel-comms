@@ -14,6 +14,7 @@ import {
   transmissionMeets,
   type MeshNodePart,
   type MeshPacketCriteria,
+  type MeshTrafficDirection,
 } from '../log/packetFilter'
 import { meshPacketTypesOf, type MeshPacketKind } from '../map/meshSymbols'
 import { useMeshStore } from './meshStore'
@@ -25,6 +26,12 @@ export type MeshNodeFilter = 'node' | 'sender' | 'via' | 'receiver'
 
 /** The panel's tabs. */
 export type MeshPanelTab = 'traffic' | 'nodes'
+
+/** One way of the traffic of one of the operator's radios, by its public key. */
+export interface MeshOwnTrafficChoice {
+  publicKey: string
+  direction: MeshTrafficDirection
+}
 
 const ANY_NODES: Record<MeshNodeFilter, string | null> = {
   node: null,
@@ -47,6 +54,8 @@ export const useMeshLogStore = defineStore('meshLog', () => {
   /** The public key each node filter asks for, or null for any node. */
   const nodeFilters = ref({ ...ANY_NODES })
   const kinds = ref<MeshPacketKind[]>([])
+  /** The operator's own traffic asked for: any of these, or everyone's when there are none. */
+  const ownTraffic = ref<MeshOwnTrafficChoice[]>([])
   /** The node the log is for and its place on a packet's way, when only one node is asked for. */
   const chosenNode = computed(() => {
     const [chosen, another] = (
@@ -68,8 +77,7 @@ export const useMeshLogStore = defineStore('meshLog', () => {
   // Hearings that arrive while the log is being read, which the answer may be too old to hold.
   let heardDuringRead: MeshPacket[] | null = null
   /** The node with this key, or enough of one to match by key when it isn't known (yet). */
-  function wantedNode(publicKey: string | null): MeshNode | null {
-    if (publicKey === null) return null
+  function nodeOf(publicKey: string): MeshNode {
     return (
       mesh.nodes.get(publicKey) ?? {
         publicKey,
@@ -83,17 +91,25 @@ export const useMeshLogStore = defineStore('meshLog', () => {
       }
     )
   }
+  function wantedNode(publicKey: string | null): MeshNode | null {
+    return publicKey === null ? null : nodeOf(publicKey)
+  }
 
   const criteria = computed<MeshPacketCriteria>(() => ({
     node: wantedNode(nodeFilters.value.node),
     sender: wantedNode(nodeFilters.value.sender),
     via: wantedNode(nodeFilters.value.via),
     receiver: wantedNode(nodeFilters.value.receiver),
+    ownTraffic: ownTraffic.value.map(({ publicKey, direction }) => ({
+      radio: nodeOf(publicKey),
+      direction,
+    })),
     kinds: kinds.value,
   }))
   const activeFilterCount = computed(
     () =>
       Object.values(nodeFilters.value).filter((publicKey) => publicKey !== null).length +
+      (ownTraffic.value.length > 0 ? 1 : 0) +
       (kinds.value.length > 0 ? 1 : 0),
   )
 
@@ -121,6 +137,12 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     return node && nodePart(packet, node)
   }
 
+  /** The radios whose own traffic is asked for this way, or undefined for none. */
+  function ownRadios(direction: MeshTrafficDirection): string[] | undefined {
+    const chosen = ownTraffic.value.filter((choice) => choice.direction === direction)
+    return chosen.length > 0 ? chosen.map(({ publicKey }) => publicKey) : undefined
+  }
+
   /** The API filters for what the log wants now. */
   function apiFilters(): MeshPacketFilters {
     const { node, sender, via, receiver } = nodeFilters.value
@@ -129,6 +151,8 @@ export const useMeshLogStore = defineStore('meshLog', () => {
       sender: sender ?? undefined,
       via: via ?? undefined,
       receiver: receiver ?? undefined,
+      outboundFrom: ownRadios('out'),
+      inboundTo: ownRadios('in'),
       types: kinds.value.length > 0 ? meshPacketTypesOf(kinds.value) : undefined,
       since: mesh.shownSince ?? undefined,
       limit: MESH_LOG_LIMIT,
@@ -223,6 +247,23 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     applyFilters()
   }
 
+  /** Whether this traffic of the operator's own is asked for. */
+  function wantsOwnTraffic(publicKey: string, direction: MeshTrafficDirection): boolean {
+    return ownTraffic.value.some(
+      (choice) => choice.publicKey === publicKey && choice.direction === direction,
+    )
+  }
+
+  /** Ask for one way of the traffic of one of the operator's radios as well, or no longer. */
+  function toggleOwnTraffic(publicKey: string, direction: MeshTrafficDirection): void {
+    ownTraffic.value = wantsOwnTraffic(publicKey, direction)
+      ? ownTraffic.value.filter(
+          (choice) => choice.publicKey !== publicKey || choice.direction !== direction,
+        )
+      : [...ownTraffic.value, { publicKey, direction }]
+    applyFilters()
+  }
+
   function toggleKind(kind: MeshPacketKind): void {
     kinds.value = kinds.value.includes(kind)
       ? kinds.value.filter((chosen) => chosen !== kind)
@@ -238,6 +279,7 @@ export const useMeshLogStore = defineStore('meshLog', () => {
 
   function clearFilters(): void {
     nodeFilters.value = { ...ANY_NODES }
+    ownTraffic.value = []
     clearKinds()
   }
 
@@ -260,6 +302,7 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     nodeFilters,
     chosenNode,
     kinds,
+    ownTraffic,
     olderFrom,
     olderState,
     readState,
@@ -276,6 +319,8 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     failRead,
     filterByNode,
     placeChosenNode,
+    wantsOwnTraffic,
+    toggleOwnTraffic,
     toggleKind,
     clearKinds,
     clearFilters,

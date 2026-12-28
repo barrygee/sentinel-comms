@@ -1373,6 +1373,8 @@ describe('CommsView — MESH', () => {
       publicKeys = ['aa', 'bb']
       await vi.advanceTimersByTimeAsync(60_000)
       expect(ownKeys()).toEqual(['aa', 'bb'])
+      // The traffic filter and the direct messages are told them too.
+      expect(useMeshStore().ownRadios.map(({ publicKey }) => publicKey)).toEqual(['aa', 'bb'])
       wrapper.unmount()
       vi.useRealTimers()
     })

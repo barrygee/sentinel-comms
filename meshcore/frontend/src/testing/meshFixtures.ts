@@ -6,6 +6,7 @@ import type {
   MeshPacket,
   MeshPacketDetail,
   MeshPacketPage,
+  MeshRadio,
   MeshRoute,
   MeshRouteStop,
   MeshSending,
@@ -139,6 +140,20 @@ export function meshSource(fields: Partial<MeshSourceStatus> = {}): MeshSourceSt
     nextAttemptAt: null,
     passwordSet: false,
     condition: null,
+    ...fields,
+  }
+}
+
+/** A radio of the operator's own, connected now. */
+export function meshRadio(publicKey: string, fields: Partial<MeshRadio> = {}): MeshRadio {
+  return {
+    publicKey,
+    name: `Radio ${publicKey}`,
+    transport: 'ble',
+    connected: true,
+    location: null,
+    sharesLocation: false,
+    lastConnectedAt: HEARD_AT,
     ...fields,
   }
 }

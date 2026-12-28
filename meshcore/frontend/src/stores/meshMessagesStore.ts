@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import type { MeshMessage, MeshSending } from '../api/meshTypes'
 import { meshConversations, type MeshConversation } from '../messages/conversations'
 import { loadReadMarkers, saveReadMarkers, unreadMessages } from '../messages/readMarkers'
+import { searchNodes } from '../nodes/nodeSearch'
 import { useMeshStore } from './meshStore'
 
 /** The two kinds of conversation, each with a list of its own. */
@@ -28,12 +29,23 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
   /** What is written but not sent, by conversation. */
   const drafts = ref<Record<string, string>>({})
   const readMarkers = ref(loadReadMarkers())
+  /** Those a conversation was started with here, by public key. */
+  const startedWith = ref<string[]>([])
+  /** Everyone who has announced themselves and can be written to, the latest heard first. */
+  const people = computed(() => {
+    const ownKeys = new Set(mesh.ownRadios.map(({ publicKey }) => publicKey))
+    return searchNodes(mesh.nodes.values(), '').filter(
+      ({ publicKey, role }) => role === 'companion' && !ownKeys.has(publicKey),
+    )
+  })
+  const personKeys = computed(() => new Set(people.value.map(({ publicKey }) => publicKey)))
 
   const conversations = computed(() =>
     meshConversations(
       messages.value,
       sending.value?.radio ?? null,
       (publicKey) => mesh.nodes.get(publicKey)?.name ?? null,
+      { isPerson: (publicKey) => personKeys.value.has(publicKey), started: startedWith.value },
     ),
   )
   const conversationsByKind = computed<Record<MeshConversationKind, MeshConversation[]>>(() => ({
@@ -47,6 +59,12 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
   /** The first message in it that is yet to be read, or null when all of it was. */
   function firstUnreadIn(conversation: MeshConversation): MeshMessage | null {
     return unreadMessages(conversation, readMarkers.value)[0] ?? null
+  }
+
+  /** Have a conversation with someone, there or not yet, and return its key. */
+  function startWith(publicKey: string): string {
+    if (!startedWith.value.includes(publicKey)) startedWith.value.push(publicKey)
+    return `node:${publicKey}`
   }
 
   /** Take in what a read found. */
@@ -83,6 +101,8 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
     drafts,
     conversations,
     conversationsByKind,
+    people,
+    startWith,
     unreadIn,
     firstUnreadIn,
     receive,

@@ -27,6 +27,7 @@ beforeEach(async () => {
     signInToSend: vi.fn(),
     setChannelScope: vi.fn(),
     addScope: vi.fn(),
+    announceRadio: vi.fn(),
   }
   chat = mount(MeshChat, { props: { api, kind: 'channels' }, attachTo: document.body })
   await flushPromises()

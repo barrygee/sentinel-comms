@@ -11,6 +11,7 @@
       ref="textField"
       v-model="draft"
       multiline
+      density="settings"
       rows="1"
       class="mesh-composer-text"
       aria-label="Message"
@@ -57,6 +58,7 @@ const noteId = useId()
 const sendError = ref('')
 const isSending = ref(false)
 const textField = ref<{ focus: () => void } | null>(null)
+defineExpose({ focus: (): void => textField.value?.focus() })
 
 const draft = computed({
   get: () => store.drafts[props.conversation.key] ?? '',
@@ -75,7 +77,7 @@ const obstacle = computed(() => {
   if (props.conversation.target !== null) return ''
   return props.conversation.isChannel
     ? 'This channel isn’t set up on the companion radio, so you can’t reply.'
-    : 'This node isn’t in the companion radio’s contacts, so you can’t reply.'
+    : 'This node hasn’t been heard announcing itself, so you can’t reply.'
 })
 const byteLimit = computed(() => {
   const radio = store.sending?.radio
@@ -141,14 +143,33 @@ function showFailure(error: unknown): void {
   gap: 6px 8px;
 }
 
-/* A line to begin with, growing as it is written in. Its text is set as the messages above it are. */
+/*
+ * Written on a line, like the fields in Settings. One line tall to begin with, growing as it is
+ * written in. Its text is set as the messages above it are.
+ */
+.mesh-composer-text {
+  --settings-text-small: 13px;
+}
+
 .mesh-composer .mesh-composer-text :deep(textarea) {
   min-height: 40px;
   max-height: 96px;
+  padding: 10px 0;
+  resize: none;
   font-size: 13px;
   letter-spacing: normal;
   line-height: 1.5;
   field-sizing: content;
+}
+
+/* The line thickens in the accent colour instead. */
+.mesh-composer .mesh-composer-text :deep(textarea:focus-visible) {
+  outline: none !important;
+}
+
+.mesh-composer .mesh-composer-text :deep(textarea::placeholder) {
+  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+  letter-spacing: normal;
 }
 
 .mesh-composer-note,

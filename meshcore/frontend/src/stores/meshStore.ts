@@ -6,6 +6,7 @@ import type {
   MeshPacket,
   MeshPacketDetail,
   MeshPacketPage,
+  MeshRadio,
   MeshTransmission,
 } from '../api/meshTypes'
 import type { MeshStreamState } from '../api/meshLiveStream'
@@ -36,6 +37,8 @@ export const useMeshStore = defineStore('mesh', () => {
   /** Every known node by public key. Replaced, never mutated, so watchers see each change. */
   const nodes = shallowRef<ReadonlyMap<string, MeshNode>>(new Map())
   const links = shallowRef<readonly MeshLink[]>([])
+  /** The operator's own radios, connected now or before. The host keeps them up to date. */
+  const ownRadios = shallowRef<readonly MeshRadio[]>([])
   /** The live stream's state, or null while nothing is listening. */
   const streamState = ref<MeshStreamState | null>(null)
   /** The time the time-based counts are worked out for; {@link tick} moves it on. */
@@ -180,6 +183,7 @@ export const useMeshStore = defineStore('mesh', () => {
   return {
     nodes,
     links,
+    ownRadios,
     streamState,
     now,
     latestPacketAt,
