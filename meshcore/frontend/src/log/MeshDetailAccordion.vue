@@ -70,7 +70,7 @@ const bodyId = useId()
 h3 > .mesh-detail-accordion-toggle {
   font-size: var(--mesh-heading-size, 13px);
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: var(--mesh-heading-spacing, 0.1em);
   text-transform: uppercase;
 }
 

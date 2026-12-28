@@ -24,7 +24,7 @@ const headingId = useId()
   margin: 0;
   font-size: var(--mesh-heading-size, 13px);
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: var(--mesh-heading-spacing, 0.1em);
   text-transform: uppercase;
   color: var(--mesh-heading-ink, var(--mesh-accent-ink, #ffffff));
 }
