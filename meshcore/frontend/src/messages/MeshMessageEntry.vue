@@ -51,11 +51,11 @@ const delivery = computed(() => deliveryLabel(props.message))
   position: relative;
   display: grid;
   align-self: flex-start;
-  gap: 3px;
+  gap: 1px;
   box-sizing: border-box;
   max-width: min(88%, 620px);
-  margin-top: 14px;
-  padding: 9px 14px 10px;
+  margin-top: 8px;
+  padding: 5px 10px 6px;
   /* Just enough to tell one message from the next. */
   background: color-mix(in srgb, var(--mesh-ink, #ffffff) 1.5%, transparent);
 }
@@ -66,7 +66,7 @@ const delivery = computed(() => deliveryLabel(props.message))
 }
 
 .mesh-message--continued {
-  margin-top: 3px;
+  margin-top: 2px;
 }
 
 .mesh-message-author {
@@ -93,7 +93,7 @@ const delivery = computed(() => deliveryLabel(props.message))
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 14px;
+  gap: 0 12px;
 }
 
 /* Line breaks as sent; doubled spaces as one, as the conversation list shows them. */
@@ -101,7 +101,7 @@ const delivery = computed(() => deliveryLabel(props.message))
   min-width: 0;
   font-size: 13px;
   font-weight: 400;
-  line-height: 1.5;
+  line-height: 1.35;
   overflow-wrap: anywhere;
   white-space: pre-line;
 }

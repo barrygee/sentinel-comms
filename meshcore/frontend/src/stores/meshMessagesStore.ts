@@ -48,12 +48,6 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
   function firstUnreadIn(conversation: MeshConversation): MeshMessage | null {
     return unreadMessages(conversation, readMarkers.value)[0] ?? null
   }
-  /** The messages not read yet, by kind. */
-  const unreadCounts = computed<Record<MeshConversationKind, number>>(() => {
-    const total = (kind: MeshConversationKind) =>
-      conversationsByKind.value[kind].reduce((sum, item) => sum + unreadIn(item), 0)
-    return { channels: total('channels'), direct: total('direct') }
-  })
 
   /** Take in what a read found. */
   function receive(readMessages: MeshMessage[], readSending: MeshSending): void {
@@ -89,7 +83,6 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
     drafts,
     conversations,
     conversationsByKind,
-    unreadCounts,
     unreadIn,
     firstUnreadIn,
     receive,

@@ -52,14 +52,12 @@ export const commsSidebarFilter: SidebarFilterSubTabs = {
           nested: true,
         }))
       : []
-    const messagesStore = useMeshMessagesStore()
     const meshChatTabs: SidebarFilterSubTab[] =
       commsStore.activeLayer === 'mesh'
         ? MESH_CHAT_KINDS.map((kind) => ({
             id: `${MESH_CHAT_TAB_PREFIX}${kind}`,
             label: MESH_CHAT_LABELS[kind],
             nested: true,
-            unread: messagesStore.unreadCounts[kind],
           }))
         : []
     return [

@@ -3,6 +3,7 @@
     :scope="channel.scope"
     :scopes="scopes"
     none-label="The radio’s own setting"
+    none-short-label="Default"
     :caption="uncaptioned ? '' : 'Scope'"
     :accessible-name="`Scope of ${channel.name}`"
     :save="(scope) => api.setChannelScope(channel.index, channel.name, scope)"

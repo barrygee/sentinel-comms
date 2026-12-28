@@ -23,7 +23,7 @@
 <script setup lang="ts">
 /**
  * The channels or the direct messages, as large as its host makes it. The host has the buttons
- * that choose between them. Its search is no landmark: the panel under the map has the page's.
+ * that choose between them, and the ground it is on. Its search is no landmark: the panel under the map has the page's.
  */
 import { computed, ref } from 'vue'
 import BaseSearchField from '@sentinel/ui/base/BaseSearchField.vue'
@@ -79,10 +79,6 @@ const isListShown = computed(
   min-width: 0;
   /* What is in it asks how much room there is under this name, as it does in the panel. */
   container: mesh-panel / inline-size;
-  /* A host's panel colour may let a little of the map through, which text can't do with. */
-  background:
-    linear-gradient(var(--mesh-panel-bg, #1b1d20), var(--mesh-panel-bg, #1b1d20)),
-    var(--mesh-header-bg, #141517);
   color: var(--mesh-ink, #ffffff);
 }
 

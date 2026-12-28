@@ -161,33 +161,36 @@ watch(useElementSize(messagesRef).height, showLatest)
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--mesh-row-highlight, rgb(255 255 255 / 4%));
 }
 
+/* The strip the list's search is in, which it takes the place of. */
 .mesh-conversation-header {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 8px var(--mesh-panel-gutter, 20px);
+  gap: 0 6px;
+  min-height: 40px;
+  padding: 0 var(--mesh-panel-gutter, 20px);
+  background: var(--mesh-field-bg, rgb(0 0 0 / 32%));
 }
 
 .mesh-conversation-back {
   display: grid;
   flex: none;
   place-items: center;
-  width: 40px;
+  width: 28px;
   height: 40px;
+  /* The arrow itself starts where the messages do. */
+  margin-left: -9px;
   padding: 0;
   border: 0;
-  background: var(--mesh-control-bg, rgb(255 255 255 / 6%));
-  color: var(--mesh-ink, #ffffff);
+  background: none;
+  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
   cursor: pointer;
 }
 
 .mesh-conversation-back:hover {
-  background: var(--mesh-control-hover-bg, rgb(255 255 255 / 12%));
   color: var(--mesh-accent-ink, #ffffff);
 }
 
@@ -202,6 +205,7 @@ watch(useElementSize(messagesRef).height, showLatest)
 }
 
 .mesh-conversation-name {
+  flex: 1 1 0;
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -218,30 +222,60 @@ watch(useElementSize(messagesRef).height, showLatest)
 }
 
 .mesh-conversation-scope {
-  flex: 0 1 200px;
-  margin-left: auto;
+  flex: 0 1 auto;
+  max-width: 60%;
   justify-content: flex-end;
 }
 
-/* Beside its caption, not under it. */
+.mesh-conversation-scope :deep(.mesh-scope-menu-caption) {
+  font-weight: 500;
+  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+}
+
+/* Just the scope's name and its arrow, beside the caption and as wide as they are. */
 .mesh-conversation-scope :deep(.mesh-scope-menu-choice) {
-  flex-basis: 90px;
+  flex: 0 1 auto;
+  width: auto;
+  margin-right: -8px;
+  background: none;
+}
+
+.mesh-conversation-scope :deep(.mesh-scope-menu-choice .base-select-menu-selected) {
+  gap: 0;
+  padding: 0 8px;
+}
+
+.mesh-conversation-scope :deep(.mesh-scope-menu-choice:hover .base-select-menu-text) {
+  color: var(--mesh-accent-ink, #ffffff);
+}
+
+.mesh-conversation-scope :deep(.mesh-scope-menu-choice:focus-visible) {
+  outline: none !important;
+  background: var(--mesh-focus-bg, #ffffff);
+}
+
+.mesh-conversation-scope :deep(.mesh-scope-menu-choice:focus-visible .base-select-menu-text) {
+  color: var(--mesh-focus-ink, #000000);
+}
+
+.mesh-conversation-scope :deep(.mesh-scope-menu-choice:focus-visible .base-select-menu-arrow) {
+  background-color: var(--mesh-focus-ink, #000000);
+}
+
+/* The form to add a scope, or what went wrong, takes a line of its own. */
+.mesh-conversation-scope:has(.mesh-scope-menu-new, .mesh-scope-menu-error) {
+  flex-basis: 100%;
+  max-width: none;
+}
+
+.mesh-conversation-scope :deep(:is(.mesh-scope-menu-new, .mesh-scope-menu-error)) {
+  margin-bottom: 12px;
 }
 
 /* On a phone the conversation's name needs the room of the caption, which is only for the eye. */
 @container mesh-panel (max-width: 370px) {
-  .mesh-conversation-scope.mesh-conversation-scope {
-    flex: 0 1 100px;
-  }
-
   .mesh-conversation-scope :deep(.mesh-scope-menu-caption) {
     display: none;
-  }
-}
-
-@container mesh-panel (min-width: 760px) {
-  .mesh-conversation-scope {
-    flex-basis: 260px;
   }
 }
 

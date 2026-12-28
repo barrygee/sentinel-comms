@@ -131,6 +131,12 @@ async function openAndWrite(conversation: string, text: string): Promise<void> {
   await field('Message').setValue(text)
 }
 
+/** How many messages in #test are unread. */
+function unreadInTest(): number {
+  const store = useMeshMessagesStore()
+  return store.unreadIn(store.conversations.find(({ label }) => label === '#test')!)
+}
+
 describe('the list', () => {
   it('shows each conversation’s latest message, and who wrote it where that isn’t plain', async () => {
     const alice = { channelName: null, peerPublicKey: ALICE_KEY, senderName: 'Alice' }
@@ -298,7 +304,7 @@ describe('a conversation', () => {
       await openWithTwoNew()
       expect(newLine().text()).toBe('New')
       expect(newLine().element.nextElementSibling!.textContent).toContain('message 2')
-      expect(useMeshMessagesStore().unreadCounts.channels).toBe(0)
+      expect(unreadInTest()).toBe(0)
       useMeshMessagesStore().messages = [meshMessage(4), ...messages]
       await nextTick()
       expect(newLine().element.nextElementSibling!.textContent).toContain('message 2')
@@ -392,14 +398,14 @@ describe('a conversation', () => {
     await press('#test')
     store.messages = [meshMessage(2), meshMessage(1)]
     await nextTick()
-    expect(store.unreadCounts.channels).toBe(0)
+    expect(unreadInTest()).toBe(0)
     hidden.mockReturnValue(true)
     store.messages = [meshMessage(3), ...store.messages]
     await nextTick()
-    expect(store.unreadCounts.channels).toBe(1)
+    expect(unreadInTest()).toBe(1)
     hidden.mockReturnValue(false)
     document.dispatchEvent(new Event('visibilitychange'))
-    expect(store.unreadCounts.channels).toBe(0)
+    expect(unreadInTest()).toBe(0)
   })
 })
 
@@ -418,7 +424,7 @@ describe('a channel’s scope', () => {
     await show()
     await press('#test')
     expect(choice().attributes('aria-label')).toBe('Scope of #test')
-    expect(choice().text()).toBe('The radio’s own setting')
+    expect(choice().text()).toBe('Default')
     await choice().trigger('click')
     expect(openOptions().map(optionLabel)).toEqual([
       'The radio’s own setting',
@@ -452,7 +458,7 @@ describe('a channel’s scope', () => {
     await press('#test')
     await choose('northeast')
     expect(wrapper.get('[role="alert"]').text()).toBe('The scope could not be saved.')
-    expect(choice().text()).toBe('The radio’s own setting')
+    expect(choice().text()).toBe('Default')
   })
 
   describe('added from the menu', () => {
@@ -507,7 +513,7 @@ describe('a channel’s scope', () => {
       expect(hasField('New scope')).toBe(false)
       expect(alertText()).toBe('')
       expect(document.activeElement).toBe(choice().element)
-      expect(choice().text()).toBe('The radio’s own setting')
+      expect(choice().text()).toBe('Default')
     })
 
     it('gives way to one chosen from the list instead', async () => {

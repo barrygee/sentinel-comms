@@ -15,7 +15,7 @@
       class="mesh-scope-menu-choice"
       :model-value="scope"
       :options="options"
-      :selected-label="scope || noneLabel"
+      :selected-label="scope || noneShortLabel"
       as-written
       large
       :disabled="isSaving"
@@ -59,6 +59,8 @@ const props = defineProps<{
   scopes: string[]
   /** What choosing none is called. */
   noneLabel: string
+  /** What it is called on the closed menu in a conversation, which has less room. */
+  noneShortLabel: string
   /** Shown before the menu, where nothing beside it says what it is. */
   caption?: string
   accessibleName: string

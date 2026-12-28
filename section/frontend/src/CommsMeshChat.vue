@@ -12,8 +12,8 @@
 <script setup lang="ts">
 /**
  * The mesh's channels or direct messages in the sidebar's FILTER pane, whichever of its sub-tabs
- * under MESH is chosen (`commsSidebarFilter`). It reads the messages with neither chosen too, as
- * the sub-tabs say how many are unread.
+ * under MESH is chosen (`commsSidebarFilter`). It reads the messages with neither chosen too, so
+ * they are there when one is.
  */
 import { computed } from 'vue'
 import { useMeshMessages } from '@sentinel/meshcore/composables/useMeshMessages'
