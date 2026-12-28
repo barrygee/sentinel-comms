@@ -81,6 +81,7 @@ async def radio():
         frames.SEND_DIRECT: lambda _command: [frames.taken_frame()],
         frames.RESET_PATH: lambda _command: [frames.OK],
         frames.SET_SCOPE: lambda _command: [frames.OK],
+        frames.SET_NAME: lambda _command: [frames.OK],
         frames.SET_LOCATION: lambda _command: [frames.OK],
     }
     yield radio
@@ -368,6 +369,27 @@ class TestScope:
         with pytest.raises(RadioRefusedError, match="wasn’t sent"):
             await source.send(message(target=CHANNEL, scope=scope))
         assert sent_commands(radio) == []
+
+
+class TestName:
+    async def test_is_given_to_the_radio_and_shown_at_once(self, radio, source, listener):
+        await source.set_name("Loft ☂")
+        assert radio.commands[-1] == b"\x08" + "Loft ☂".encode()
+        assert source.ready_radio().name == listener.radio.name == "Loft ☂"
+        assert (listener.nodes[-1].public_key, listener.nodes[-1].name) == (frames.OWN_KEY, "Loft ☂")
+        assert sent_commands(radio) == []
+
+    @pytest.mark.parametrize(
+        ("answer", "failure", "reason"),
+        [([frames.ERROR], RadioRefusedError, "refused the name"), ([], OutcomeUnknownError, "may or may not")],
+    )
+    async def test_stays_as_it_was_when_the_radio_does_not_agree(
+        self, radio, source, listener, answer, failure, reason
+    ):
+        radio.answers[frames.SET_NAME] = lambda _command: answer
+        with pytest.raises(failure, match=reason):
+            await source.set_name("Loft")
+        assert source.ready_radio().name == listener.radio.name == "Base"
 
 
 class TestLocation:

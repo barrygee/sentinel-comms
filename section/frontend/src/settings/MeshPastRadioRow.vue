@@ -10,7 +10,7 @@
     @remove="forget"
   >
     <div class="sdr-devices-accordion mesh-form">
-      <MeshRadioLocationSection :radio="radio" :known="known" @changed="emit('changed')" />
+      <MeshRadioOwnSettings :radio="radio" :known="known" @changed="emit('changed')" />
     </div>
   </MeshSourceRow>
   <p v-if="changeError" class="mesh-past-radio-error" role="alert">{{ changeError }}</p>
@@ -22,7 +22,7 @@ import { computed, ref } from 'vue'
 import type { MeshRadio, MeshRadios } from '@sentinel/meshcore/api/meshTypes'
 import { useRadioChange } from '@sentinel/meshcore/composables/useRadioChange'
 import { commsMeshApi } from '../composables/commsMesh'
-import MeshRadioLocationSection from './MeshRadioLocationSection.vue'
+import MeshRadioOwnSettings from './MeshRadioOwnSettings.vue'
 import MeshSourceRow from './MeshSourceRow.vue'
 import '@sentinel/shell-api/settings/styles/deviceList.css'
 import './meshForm.css'

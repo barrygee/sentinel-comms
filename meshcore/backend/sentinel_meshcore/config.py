@@ -243,6 +243,13 @@ class ChannelKeyConfig(_StrictModel):
 SourceConfig = BrokerConfig | CompanionConfig
 
 
+def same_connection(first: SourceConfig | None, second: SourceConfig | None) -> bool:
+    """Whether two configurations connect alike. A radio's Bluetooth name is only shown: it is found by its address."""
+    if isinstance(first, CompanionConfig) and isinstance(second, CompanionConfig):
+        first = first.model_copy(update={"ble_name": second.ble_name})
+    return first == second
+
+
 class MeshcoreConfig(_StrictModel):
     """Everything the MeshCore live map needs from its host."""
 

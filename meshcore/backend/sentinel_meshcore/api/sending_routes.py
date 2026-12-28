@@ -88,6 +88,13 @@ class DefaultScopeRequest(_Request):
     scope: str = Field(max_length=64)
 
 
+class RadioNameRequest(_Request):
+    """What a radio is to be called."""
+
+    public_key: str = Field(alias="publicKey", pattern=r"^[0-9a-f]{64}$")
+    name: str = Field(min_length=1, max_length=64)
+
+
 class RadioLocationRequest(_Request):
     """Where a radio is, in degrees. Both null removes its location."""
 
@@ -159,7 +166,7 @@ class KnownRadioResponse(BaseModel):
     public_key: str = Field(serialization_alias="publicKey")
     name: str
     transport: str = Field(description="How it is, or was last, connected: ble, serial or tcp")
-    connected: bool = Field(description="Its location can be changed only while it is connected")
+    connected: bool = Field(description="Its name and location can be changed only while it is connected")
     location: RadioLocationResponse | None = Field(description="Null when it had none")
     shares_location: bool = Field(
         serialization_alias="sharesLocation", description="Whether the radio includes its location in its adverts"
@@ -345,6 +352,18 @@ def create_sending_router(sender: MessageSender) -> APIRouter:
         """Take a radio off the list. 409 is one that is connected. The radio itself is not touched."""
         try:
             await sender.forget_radio(token, public_key)
+        except SendingError as exc:
+            _refuse(exc)
+
+    @router.put("/sending/name", status_code=204)
+    async def set_radio_name(body: RadioNameRequest, token: SendingToken = "") -> None:
+        """Set a connected radio's own name, which it keeps. Nothing is transmitted.
+
+        409 is a radio that isn't connected, or an unfit name. The other errors are those of sending a
+        message, with the reason.
+        """
+        try:
+            await sender.set_name(token, body.public_key, body.name)
         except SendingError as exc:
             _refuse(exc)
 

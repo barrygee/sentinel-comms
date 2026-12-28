@@ -63,6 +63,7 @@ CONTACTS_REFRESH_S = 60.0
 CONDITION_REFRESH_S = 300.0
 
 _NO_ANSWER = "The companion radio didn’t answer, so the message may or may not have been sent."
+_NAME_UNANSWERED = "The companion radio didn’t answer, so its name may or may not have changed."
 _LOCATION_UNANSWERED = "The companion radio didn’t answer, so its location may or may not have changed."
 _DEFAULT_SCOPE_UNANSWERED = "The companion radio didn’t answer, so its default scope may or may not have changed."
 # In place of a scope's key: go back to the radio's own setting.
@@ -219,6 +220,15 @@ class CompanionSource(ReconnectingSource):
         """
         await self._ask_radio(lambda radio: self._transmit(radio, message), _NO_ANSWER)
 
+    async def set_name(self, name: str) -> None:
+        """Have the radio keep this as its name. Nothing is transmitted.
+
+        Raises:
+            RadioRefusedError: when it wasn't changed.
+            OutcomeUnknownError: when the radio didn't say.
+        """
+        await self._ask_radio(lambda radio: self._change_name(radio, name), _NAME_UNANSWERED)
+
     async def set_location(self, latitude: float, longitude: float) -> None:
         """Have the radio keep this as its location; 0,0 is how it keeps none. Nothing is transmitted.
 
@@ -298,6 +308,16 @@ class CompanionSource(ReconnectingSource):
             raise RadioRefusedError("The companion radio’s firmware can’t set a scope, so the message wasn’t sent.")
         # Firmware without scopes refuses this too, and has none to go back from.
         self._scope = ""
+
+    async def _change_name(self, radio: MeshCore, name: str) -> None:
+        answer = await radio.commands.set_name(name)
+        if answer.is_error():
+            if "error_code" in answer.payload:
+                raise RadioRefusedError("The companion radio refused the name.")
+            raise OutcomeUnknownError(_NAME_UNANSWERED)
+        radio.self_info.update(name=name)
+        await self._listener.learn_nodes([self._own_node(radio)])
+        await self._listener.learn_radio(self._describe_radio(radio))
 
     async def _change_location(self, radio: MeshCore, latitude: float, longitude: float) -> None:
         answer = await radio.commands.set_coords(latitude, longitude)
