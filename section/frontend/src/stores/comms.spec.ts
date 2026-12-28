@@ -436,6 +436,34 @@ describe('comms store', () => {
       expect(useCommsStore().meshPanelHeight).toBe(0)
     })
 
+    describe('the zoomed area of the mesh', () => {
+      const bounds = { west: -3, south: 51, east: -1, north: 52 }
+      const box = { left: 0, top: 10, width: 300, height: 250 }
+      const nothing = { bounds: null, box: null, isPinned: false }
+      const reloaded = () => {
+        setActivePinia(createPinia())
+        return useCommsStore().meshArea
+      }
+
+      it('is kept in this browser, with where its window is and whether it is pinned', async () => {
+        expect(useCommsStore().meshArea).toEqual(nothing)
+        useCommsStore().setMeshAreaPinned(true)
+        useCommsStore().setMeshArea(bounds, box)
+        await nextTick()
+        expect(reloaded()).toEqual({ bounds, box, isPinned: true })
+      })
+
+      it.each([
+        ['no area', { bounds: null, box: null, isPinned: 'yes' }, nothing],
+        ['an edge missing', { bounds: { west: 1, south: 2, east: 3 }, box }, { ...nothing, box }],
+        ['a side in words', { bounds, box: { ...box, left: '0' } }, { ...nothing, bounds }],
+        ['text for both', { bounds: 'UK', box: 'left' }, nothing],
+      ])('ignores what was saved wrong: %s', (_wrong, saved, kept) => {
+        localStorage.setItem('sentinel_comms_meshArea', JSON.stringify(saved))
+        expect(useCommsStore().meshArea).toEqual(kept)
+      })
+    })
+
     it('adopts the saved mesh label fields: known ones, true or false, over the current ones', async () => {
       const saved = { role: true, name: false, key: 'yes', colour: true }
       vi.stubGlobal(

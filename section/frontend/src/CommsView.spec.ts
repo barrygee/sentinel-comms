@@ -36,6 +36,7 @@ const ctxMenuSpies = vi.hoisted(() => ({
   remove: vi.fn(),
   show: vi.fn(),
 }))
+const mapMenu = vi.hoisted(() => ({ extraItems: (): MapContextMenuItem[] => [] }))
 // The world outline has its own spec; here it is a spy, so the tests see when
 // this map asks for it, and which map it would draw on.
 const worldOutline = vi.hoisted(() => ({
@@ -51,7 +52,10 @@ vi.mock('@sentinel/map-kit/composables/useWorldOutline', () => ({
   },
 }))
 vi.mock('@sentinel/map-kit/composables/useMapContextMenu', () => ({
-  useMapContextMenu: () => ctxMenuSpies,
+  useMapContextMenu: (extraItems: () => MapContextMenuItem[]) => {
+    mapMenu.extraItems = extraItems
+    return ctxMenuSpies
+  },
 }))
 
 // User location: a controllable ref + `start` spy.
@@ -147,6 +151,14 @@ vi.mock('@sentinel/meshcore/composables/useMeshMapLayers', () => ({
   useMeshMapLayers: (options: unknown) => {
     meshLayerSpies.use(options)
     return { onStyleLoaded: meshLayerSpies.onStyleLoaded, detach: meshLayerSpies.detach }
+  },
+}))
+// The area outline has its own layers, which the fake map can't hold.
+vi.mock('@sentinel/meshcore/map/MeshAreaLayer', () => ({
+  MeshAreaLayer: class {
+    draw = vi.fn()
+    setVisible = vi.fn()
+    setArea = vi.fn()
   },
 }))
 const openMeshLiveStream = vi.hoisted(() => vi.fn())
@@ -325,6 +337,10 @@ const CommsSideMenuStub = defineComponent({
     'selectedGrid',
     'userPosition',
     'locationActive',
+    'hasMeshArea',
+    'meshAreaDrawing',
+    'meshAreaOpen',
+    'toggleMeshAreaDrawing',
   ],
   setup(props) {
     sideMenuProps = props as unknown as Record<string, unknown>
@@ -340,6 +356,8 @@ import { useThemeStore } from '@sentinel/shell-api/stores/theme'
 import { MESH_LAYER_IDS } from '@sentinel/meshcore/map/meshLayerIds'
 import { useOfflineMapsStore } from '@sentinel/shell-api/stores/offlineMaps'
 import { useMeshStore } from '@sentinel/meshcore/stores/meshStore'
+import CommsMeshArea from './mesh-area/CommsMeshArea.vue'
+import type { MapContextMenuItem } from '@sentinel/map-kit/composables/useMapContextMenu'
 import CommsMeshWorkspace from './CommsMeshWorkspace.vue'
 import { commsMapCoveredEdges } from './composables/commsMapCover'
 import { useCommsStore } from './stores/comms'
@@ -410,6 +428,7 @@ function mountView() {
         CommsSideMenu: CommsSideMenuStub,
         CommsFilter: CommsFilterStub,
         CommsMeshWorkspace: true,
+        CommsMeshArea: true,
       },
     },
   })
@@ -429,6 +448,19 @@ function setMapTiles(available: boolean | null): void {
 }
 
 enableAutoUnmount(afterEach)
+
+// jsdom has no layout, so nothing in the view ever changes size. Stubbed for
+// each test, since some of them drop every stub when they finish.
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn()
+      unobserve = vi.fn()
+      disconnect = vi.fn()
+    },
+  )
+})
 
 // Which radio decodes APRS comes from the `radio` capability (F10) — a fake here.
 let fakeRadio: ReturnType<typeof provideFakeRadio>
@@ -1459,6 +1491,59 @@ describe('CommsView — MESH', () => {
       await nextTick()
       expect(onHide).toHaveBeenCalledTimes(times)
       document.removeEventListener('sentinel:hide-sidebar', onHide)
+    })
+  })
+
+  describe('the zoomed area', () => {
+    const mapForDrawing = () => {
+      const gesture = () => ({ isEnabled: () => true, enable: vi.fn(), disable: vi.fn() })
+      const canvas = document.createElement('canvas')
+      return {
+        ...makeFakeMap(),
+        getCanvas: () => canvas,
+        dragPan: gesture(),
+        boxZoom: gesture(),
+        dragRotate: gesture(),
+        touchZoomRotate: gesture(),
+      }
+    }
+    const showMesh = async (screenWidth: number) => {
+      vi.stubGlobal('innerWidth', screenWidth)
+      fetchMock.mockImplementation(async () =>
+        Response.json({ configured: true, configError: null, sources: [] }),
+      )
+      const wrapper = mountView()
+      shared.emit!('map-created', mapForDrawing())
+      useCommsStore().selectLayer('mesh')
+      await flushPromises()
+      return wrapper
+    }
+
+    it('is drawn from the rail or the map’s own menu, on MESH alone', async () => {
+      const wrapper = await showMesh(1280)
+      expect(wrapper.findComponent(CommsMeshArea).exists()).toBe(true)
+      expect(sideMenuProps).toMatchObject({ hasMeshArea: true, meshAreaDrawing: false })
+      const [zoomItem] = mapMenu.extraItems()
+      expect(zoomItem!.label).toBe('ZOOM IN ON AREA')
+      zoomItem!.onSelect()
+      await nextTick()
+      expect(sideMenuProps!.meshAreaDrawing).toBe(true)
+      ;(sideMenuProps!.toggleMeshAreaDrawing as () => void)()
+      await nextTick()
+      expect(sideMenuProps!.meshAreaDrawing).toBe(false)
+
+      useCommsStore().selectLayer('repeaters')
+      await nextTick()
+      expect(mapMenu.extraItems()).toEqual([])
+      expect(sideMenuProps!.hasMeshArea).toBe(false)
+      expect(wrapper.findComponent(CommsMeshArea).exists()).toBe(false)
+    })
+
+    it('is not there on a phone', async () => {
+      const wrapper = await showMesh(375)
+      expect(sideMenuProps).toMatchObject({ hasMeshKey: true, hasMeshArea: false })
+      expect(mapMenu.extraItems()).toEqual([])
+      expect(wrapper.findComponent(CommsMeshArea).exists()).toBe(false)
     })
   })
 
