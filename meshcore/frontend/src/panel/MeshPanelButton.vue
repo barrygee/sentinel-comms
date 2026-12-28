@@ -5,7 +5,7 @@
 </template>
 
 <script setup lang="ts">
-/** An icon button in the panel's header. `aria-expanded` and `click` fall through to it. */
+/** An icon button after a list's search. `aria-expanded` and `click` fall through to it. */
 defineProps<{
   /** What it does, for screen readers and as a tooltip. */
   label: string
@@ -18,7 +18,7 @@ defineProps<{
   flex: none;
   place-items: center;
   width: 44px;
-  height: var(--mesh-panel-bar-height, 40px);
+  height: 40px;
   padding: 0;
   border: 0;
   background: none;

@@ -49,8 +49,8 @@ describe('MeshNodeList', () => {
   it('lists every node by name, with its role and when it was last active', () => {
     const { headers, names } = mountList()
     expect(names()).toEqual(['Alice', 'Hilltop'])
-    expect(headers()[0]!.text()).toContain('Companionactive 2 min ago')
-    expect(headers()[1]!.text()).toContain('Repeateractive just now54.10000, -2.00000')
+    expect(headers()[0]!.text()).toBe('AliceCompanion · active 2 min ago')
+    expect(headers()[1]!.text()).toBe('HilltopRepeater · active just now')
   })
 
   it('shows each node’s dot in the colour it has on the map', async () => {
@@ -126,7 +126,7 @@ describe('MeshNodeList', () => {
   })
 
   it('shows a node on the map when its place is known', async () => {
-    const { headers, button, mesh } = mountList()
+    const { list, headers, button, mesh } = mountList()
     const onRequest = vi.fn()
     mesh.onMapRequest(onRequest)
     await headers()[0]!.trigger('click')
@@ -134,6 +134,8 @@ describe('MeshNodeList', () => {
     await headers()[1]!.trigger('click')
     await button('Show on map')!.trigger('click')
     expect(onRequest).toHaveBeenCalledExactlyOnceWith({ kind: 'locate', position: [-2, 54.1] })
+    // So that a host whose list covers the map can put it away.
+    expect(list.emitted('locate')).toHaveLength(1)
   })
 
   it('lists a hundred nodes, and more on request', async () => {

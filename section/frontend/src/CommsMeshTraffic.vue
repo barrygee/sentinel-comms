@@ -1,7 +1,7 @@
 <template>
   <Teleport v-if="isShown && isPaneReady" :to="sidebarPaneSelector('search')">
     <MeshTrafficPane
-      class="comms-mesh-traffic comms-mesh-theme"
+      class="comms-mesh-pane comms-mesh-theme"
       :api="commsMeshApi"
       :status="status"
       :ground="ground"
@@ -23,32 +23,27 @@ import type { MeshStatus } from '@sentinel/meshcore/api/meshTypes'
 import { useMeshPacketLog } from '@sentinel/meshcore/composables/useMeshPacketLog'
 import MeshTrafficPane from '@sentinel/meshcore/log/MeshTrafficPane.vue'
 import { useMeshLogStore } from '@sentinel/meshcore/stores/meshLogStore'
-import { useMeshPaneStore } from '@sentinel/meshcore/stores/meshPaneStore'
-import { shownSidebarPane } from '@sentinel/shell-api/composables/shownSidebarPane'
 import { useSidebarPaneTarget } from '@sentinel/shell-api/composables/useSidebarPaneTarget'
 import { sidebarPaneSelector } from '@sentinel/shell-api/constants/sidebarPanes'
 import { useThemeStore } from '@sentinel/shell-api/stores/theme'
+import { uncoverMap } from './composables/commsMapCover'
 import { commsMeshApi, meshGroundFor } from './composables/commsMesh'
+import { useCommsMeshPane } from './composables/useCommsMeshPane'
 import './commsMeshTheme.css'
 
 /** Asks the shell to open the sidebar on FILTER. */
 const TRAFFIC_OPEN_EVENT = 'comms-open-mesh-traffic'
-/** Up to this width the sidebar covers the map. */
-const COVERS_MAP_QUERY = '(max-width: 768px)'
 
 const props = defineProps<{
   /** The MeshCore sources' status, or null before the first read. */
   status: MeshStatus | null
 }>()
 
-const paneStore = useMeshPaneStore()
 const logStore = useMeshLogStore()
 const themeStore = useThemeStore()
 const { ready: isPaneReady } = useSidebarPaneTarget('search')
 const ground = computed(() => meshGroundFor(themeStore.mapTheme))
-const isShown = computed(
-  () => shownSidebarPane.value === 'search' && paneStore.openPane === 'traffic',
-)
+const isShown = useCommsMeshPane('traffic')
 
 const { read: readPackets, readOlder } = useMeshPacketLog(
   commsMeshApi,
@@ -62,28 +57,4 @@ watch(
     if (chosenNode && !isShown.value) document.dispatchEvent(new CustomEvent(TRAFFIC_OPEN_EVENT))
   },
 )
-
-/** A replay is on the map, so on a phone the pane makes way for it. */
-function uncoverMap(): void {
-  if (window.matchMedia(COVERS_MAP_QUERY).matches) {
-    document.dispatchEvent(new CustomEvent('sentinel:hide-sidebar'))
-  }
-}
 </script>
-
-<style scoped>
-.comms-mesh-traffic {
-  /* Its text starts where the other sections' does (BaseFilterPanel). */
-  --mesh-panel-gutter: 24px;
-
-  flex: 1;
-  min-height: 0;
-}
-
-/* Clear of the sidebar's own close button, which it has from this width down. */
-@media (max-width: 768px) {
-  .comms-mesh-traffic :deep(.mesh-traffic-pane-header) {
-    padding-right: 52px;
-  }
-}
-</style>

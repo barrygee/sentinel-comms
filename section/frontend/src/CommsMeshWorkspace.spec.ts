@@ -1,30 +1,24 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { axe } from 'jest-axe'
 import MeshWorkspace from '@sentinel/meshcore/MeshWorkspace.vue'
-import { fakeElementSize } from '@sentinel/meshcore/testing/elementSize'
 import { useThemeStore } from '@sentinel/shell-api/stores/theme'
 import CommsMeshWorkspace from './CommsMeshWorkspace.vue'
 import { MESH_KEY_BUTTON_ID, MESH_KEY_ID } from './constants/meshKey'
-import { useCommsStore } from './stores/comms'
 
 /**
- * What goes over the mesh's map, as COMMS hosts it. What matters: it follows the map's theme,
- * keeps the height the operator chose, moves the map's credit out from under it, and never leaves
- * the keyboard nowhere when the key is put away.
+ * What goes over the mesh's map, as COMMS hosts it. What matters: it follows the map's theme, and
+ * never leaves the keyboard nowhere when the key is put away.
  */
 
 let wrapper: VueWrapper
 let keyButton: HTMLButtonElement
-let layout: ReturnType<typeof fakeElementSize>
 const workspace = () => wrapper.getComponent(MeshWorkspace)
 const key = () => document.getElementById(MESH_KEY_ID)
-const footCover = () => document.documentElement.style.getPropertyValue('--map-foot-cover')
 
 beforeEach(async () => {
   setActivePinia(createPinia())
-  layout = fakeElementSize(1_200, 320)
   keyButton = document.createElement('button')
   keyButton.id = MESH_KEY_BUTTON_ID
   document.body.append(keyButton)
@@ -41,7 +35,6 @@ beforeEach(async () => {
 afterEach(() => {
   wrapper.unmount()
   keyButton.remove()
-  vi.unstubAllGlobals()
 })
 
 describe('CommsMeshWorkspace', () => {
@@ -53,28 +46,6 @@ describe('CommsMeshWorkspace', () => {
     themeStore.setMapTheme('night')
     await flushPromises()
     expect(workspace().props('ground')).toBe('night')
-  })
-
-  it('suits its height to the screen until one is chosen, which is kept', async () => {
-    const commsStore = useCommsStore()
-    expect(workspace().props('panelHeight')).toBeNull()
-    workspace().vm.$emit('update:panelHeight', 420)
-    await flushPromises()
-    expect(commsStore.meshPanelHeight).toBe(420)
-    expect(workspace().props('panelHeight')).toBe(420)
-    workspace().vm.$emit('update:panelHeight', null)
-    await flushPromises()
-    expect(commsStore.meshPanelHeight).toBe(0)
-    expect(workspace().props('panelHeight')).toBeNull()
-  })
-
-  it('says how much of the map it covers, for as long as it is there', async () => {
-    expect(footCover()).toBe('320px')
-    layout.resize({ height: 36 })
-    await flushPromises()
-    expect(footCover()).toBe('36px')
-    wrapper.unmount()
-    expect(footCover()).toBe('')
   })
 
   it('gives the keyboard back to the key’s button when Escape puts the key away', async () => {
@@ -89,12 +60,14 @@ describe('CommsMeshWorkspace', () => {
 
   it('leaves the keyboard alone when the key goes without it', async () => {
     await wrapper.setProps({ isKeyShown: true })
-    const foldButton = wrapper.get<HTMLElement>('[aria-label="Open panel"]').element
-    foldButton.focus()
+    const elsewhere = document.createElement('button')
+    document.body.append(elsewhere)
+    elsewhere.focus()
     await wrapper.setProps({ isKeyShown: false })
     await flushPromises()
     expect(key()).toBeNull()
-    expect(document.activeElement).toBe(foldButton)
+    expect(document.activeElement).toBe(elsewhere)
+    elsewhere.remove()
   })
 
   it('has no accessibility violations, with the key or without', async () => {

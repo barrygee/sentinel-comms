@@ -58,7 +58,7 @@ describe('CommsMeshChat', () => {
     await flushPromises()
     expect(chat().props('kind')).toBe('direct')
     expect(pane.contains(chat().element)).toBe(true)
-    for (const otherPane of ['traffic', null] as const) {
+    for (const otherPane of ['traffic', 'nodes', null] as const) {
       useMeshPaneStore().openPane = otherPane
       await flushPromises()
       expect(chat().exists()).toBe(false)

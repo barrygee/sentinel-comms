@@ -1,7 +1,7 @@
 <template>
   <Teleport v-if="shownKind && isPaneReady" :to="sidebarPaneSelector('search')">
     <MeshChat
-      class="comms-mesh-chat comms-mesh-theme"
+      class="comms-mesh-pane comms-mesh-theme"
       :api="commsMeshApi"
       :kind="shownKind"
       @changed="readMessages"
@@ -18,42 +18,24 @@
 import { computed } from 'vue'
 import { useMeshMessages } from '@sentinel/meshcore/composables/useMeshMessages'
 import MeshChat from '@sentinel/meshcore/messages/MeshChat.vue'
-import { useMeshPaneStore } from '@sentinel/meshcore/stores/meshPaneStore'
-import { shownSidebarPane } from '@sentinel/shell-api/composables/shownSidebarPane'
+import type { MeshConversationKind } from '@sentinel/meshcore/stores/meshMessagesStore'
 import { useSidebarPaneTarget } from '@sentinel/shell-api/composables/useSidebarPaneTarget'
 import { sidebarPaneSelector } from '@sentinel/shell-api/constants/sidebarPanes'
 import { commsMeshApi } from './composables/commsMesh'
+import { useCommsMeshPane } from './composables/useCommsMeshPane'
 import './commsMeshTheme.css'
 
-const paneStore = useMeshPaneStore()
+const areChannelsShown = useCommsMeshPane('channels')
+const isDirectShown = useCommsMeshPane('direct')
 const { ready: isPaneReady } = useSidebarPaneTarget('search')
 
 /** What is chosen, while the pane is on screen: what the chat shows counts as read. */
-const shownKind = computed(() =>
-  shownSidebarPane.value === 'search' && paneStore.openPane !== 'traffic'
-    ? paneStore.openPane
-    : null,
-)
+const shownKind = computed<MeshConversationKind | null>(() => {
+  if (areChannelsShown.value) return 'channels'
+  return isDirectShown.value ? 'direct' : null
+})
 const { read: readMessages } = useMeshMessages(
   commsMeshApi,
   computed(() => shownKind.value !== null),
 )
 </script>
-
-<style scoped>
-.comms-mesh-chat {
-  /* Its text starts where the other sections' does (BaseFilterPanel). */
-  --mesh-panel-gutter: 24px;
-
-  flex: 1;
-  min-height: 0;
-}
-
-/* Clear of the sidebar's own close button, which it has from this width down. */
-@media (max-width: 768px) {
-  .comms-mesh-chat
-    :deep(:is(.mesh-chat-search, .mesh-conversation:first-child .mesh-conversation-header)) {
-    padding-right: 52px;
-  }
-}
-</style>

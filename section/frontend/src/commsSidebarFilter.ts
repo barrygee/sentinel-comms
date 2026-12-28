@@ -28,8 +28,8 @@ import {
  * One layer at a time (each is hundreds of markers), saved as
  * `comms.defaultLayers` at once.
  *
- * MESH is a parent too: TRAFFIC, CHANNELS and DIRECT beneath it open their lists in
- * the pane, and choosing the open one again, or MESH itself, shuts it.
+ * MESH is a parent too: TRAFFIC, CHANNELS, DIRECT and NODES beneath it open their
+ * lists in the pane, and choosing the open one again, or MESH itself, shuts it.
  *
  * Clicking APRS again while it is the layer on show folds the types away
  * (and once more opens them), as a group header would; the chosen type stays.
@@ -68,7 +68,7 @@ export const commsSidebarFilter: SidebarFilterSubTabs = {
       { id: 'repeaters', label: 'REPEATERS' },
     ]
   },
-  // MESH on its own is the whole map: only its traffic and chat go beside it.
+  // MESH on its own is the whole map: only its lists go beside it.
   hasPane: () => {
     const commsStore = useCommsStore()
     return commsStore.activeLayer !== 'mesh' || useMeshPaneStore().openPane !== null

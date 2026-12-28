@@ -11,7 +11,7 @@
         :ground="ground"
         @toggle="openKey = openKey === node.publicKey ? null : node.publicKey"
         @filter="log.showPacketsOf($event, node.publicKey)"
-        @locate="mesh.requestOnMap({ kind: 'locate', position: $event })"
+        @locate="showOnMap"
       />
     </ul>
     <MeshLogButton
@@ -30,6 +30,7 @@ import { computed, ref } from 'vue'
 import MeshLogButton from '../log/MeshLogButton.vue'
 import { nodeLabel } from '../log/packetText'
 import type { MeshGround } from '../map/meshPalette'
+import type { MeshPosition } from '../map/meshPositions'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import { useMeshStore } from '../stores/meshStore'
 import MeshNodeRow from './MeshNodeRow.vue'
@@ -41,6 +42,10 @@ const props = defineProps<{
   searchText: string
   /** The basemap on screen. */
   ground: MeshGround
+}>()
+const emit = defineEmits<{
+  /** The operator asked to see a node's place on the map. */
+  locate: []
 }>()
 const mesh = useMeshStore()
 const log = useMeshLogStore()
@@ -58,6 +63,11 @@ const emptyMessage = computed(() => {
   if (listed.value.length > 0) return ''
   return mesh.nodeCount === 0 ? 'No nodes heard yet.' : 'No node matches.'
 })
+
+function showOnMap(position: MeshPosition): void {
+  mesh.requestOnMap({ kind: 'locate', position })
+  emit('locate')
+}
 </script>
 
 <style scoped>
@@ -78,7 +88,7 @@ const emptyMessage = computed(() => {
 
 .mesh-node-list-rows {
   margin: 0;
-  padding: 0;
+  padding: 13px 0 0;
   list-style: none;
 }
 
