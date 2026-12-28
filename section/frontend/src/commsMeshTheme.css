@@ -27,3 +27,24 @@
   ) {
   color: var(--ink);
 }
+
+/* One of the mesh's lists, filling the sidebar's pane. */
+.comms-mesh-pane {
+  /* Its text starts where the other sections' does (BaseFilterPanel). */
+  --mesh-panel-gutter: 24px;
+
+  flex: 1;
+  min-height: 0;
+}
+
+/* Clear of the sidebar's own close button, which it has from this width down. */
+@media (max-width: 768px) {
+  .comms-mesh-pane
+    :is(
+      .mesh-list-pane-header,
+      .mesh-chat-search,
+      .mesh-conversation:first-child .mesh-conversation-header
+    ) {
+    padding-right: 52px;
+  }
+}

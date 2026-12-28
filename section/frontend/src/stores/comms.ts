@@ -490,16 +490,6 @@ export const useCommsStore = defineStore('comms', () => {
     setMeshLabelFields(fields)
   }
 
-  /** The height the operator dragged the mesh's panel to (px), or 0 while it suits itself to the screen. */
-  const meshPanelHeight = usePersistedRef<number>(
-    'sentinel_comms_meshPanelHeight',
-    0,
-    (saved): saved is number => typeof saved === 'number' && saved >= 0,
-  )
-  function setMeshPanelHeight(height: number): void {
-    meshPanelHeight.value = height
-  }
-
   /**
    * The area of the mesh's map shown closer up, and where its window is on the page: each null
    * when there is none, or none chosen yet. Its outline on the main map is off until asked for.
@@ -682,8 +672,6 @@ export const useCommsStore = defineStore('comms', () => {
     setMeshUncertainHopsShown,
     meshLabelFields,
     setMeshLabelFields,
-    meshPanelHeight,
-    setMeshPanelHeight,
     meshArea,
     setMeshArea,
     setMeshAreaOutlineShown,

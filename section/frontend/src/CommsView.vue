@@ -26,6 +26,7 @@
       />
       <CommsMeshTraffic v-if="meshShown" :status="meshStatus" />
       <CommsMeshChat v-if="meshShown" />
+      <CommsMeshNodes v-if="meshShown" />
       <CommsMeshArea
         v-if="hasMeshArea"
         :area="meshArea"
@@ -95,11 +96,12 @@ import { useMeshMapLayers } from '@sentinel/meshcore/composables/useMeshMapLayer
 import { MESH_LAYER_IDS } from '@sentinel/meshcore/map/meshLayerIds'
 import { commsMeshApi, meshGroundFor } from './composables/commsMesh'
 import { useSentinelLocationMarks } from './composables/useSentinelLocationMarks'
-import { commsMapCoveredEdges, isSidebarOverMap } from './composables/commsMapCover'
+import { commsMapCoveredEdges, uncoverMap } from './composables/commsMapCover'
 import MapLibreMap from '@sentinel/map-kit/MapLibreMap.vue'
 import CommsSideMenu from './CommsSideMenu.vue'
 import CommsMeshChat from './CommsMeshChat.vue'
 import CommsMeshTraffic from './CommsMeshTraffic.vue'
+import CommsMeshNodes from './CommsMeshNodes.vue'
 import CommsMeshWorkspace from './CommsMeshWorkspace.vue'
 import CommsMeshArea from './mesh-area/CommsMeshArea.vue'
 import { canFloat } from './mesh-area/floatingBox'
@@ -178,9 +180,7 @@ const hasMeshArea = computed(() => hasMeshWorkspace.value && canFloat(screenSize
 const meshArea = useMeshArea({ isShown: hasMeshArea, ground: meshGround })
 // On a phone the rail MESH is chosen from is over the map it brings up.
 watch(meshShown, (isShown) => {
-  if (isShown && isSidebarOverMap()) {
-    document.dispatchEvent(new CustomEvent('sentinel:hide-sidebar'))
-  }
+  if (isShown) uncoverMap()
 })
 
 // User location drives the "go to my location" button and the on-map location

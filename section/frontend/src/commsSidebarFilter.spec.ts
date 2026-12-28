@@ -60,17 +60,26 @@ describe('commsSidebarFilter', () => {
   })
 
   describe('MESH', () => {
-    const MESH_RAIL = ['mesh', 'mesh:traffic', 'mesh:channels', 'mesh:direct', 'aprs', 'repeaters']
+    const MESH_RAIL = [
+      'mesh',
+      'mesh:traffic',
+      'mesh:channels',
+      'mesh:direct',
+      'mesh:nodes',
+      'aprs',
+      'repeaters',
+    ]
     const litIds = () => railIds().filter((id) => commsSidebarFilter.isActive(id))
 
     it('has its panes nested beneath it while it is the layer, with none of them open', () => {
       commsSidebarFilter.select('mesh')
       expect(useCommsStore().activeLayer).toBe('mesh')
-      expect(commsSidebarFilter.tabs().slice(0, 4)).toEqual([
+      expect(commsSidebarFilter.tabs().slice(0, 5)).toEqual([
         { id: 'mesh', label: 'MESH' },
         { id: 'mesh:traffic', label: 'TRAFFIC', nested: true },
         { id: 'mesh:channels', label: 'CHANNELS', nested: true },
         { id: 'mesh:direct', label: 'DIRECT', nested: true },
+        { id: 'mesh:nodes', label: 'NODES', nested: true },
       ])
       expect(railIds()).toEqual(MESH_RAIL)
       expect(litIds()).toEqual(['mesh'])

@@ -423,19 +423,6 @@ describe('comms store', () => {
       expect(store.meshNodesShownMinutes).toBe(expected)
     })
 
-    it('keeps the height chosen for the mesh’s panel, in this browser', async () => {
-      expect(useCommsStore().meshPanelHeight).toBe(0)
-      useCommsStore().setMeshPanelHeight(280)
-      await nextTick()
-      setActivePinia(createPinia())
-      expect(useCommsStore().meshPanelHeight).toBe(280)
-    })
-
-    it.each(['"tall"', '-5'])('ignores a saved height of %s', (saved) => {
-      localStorage.setItem('sentinel_comms_meshPanelHeight', saved)
-      expect(useCommsStore().meshPanelHeight).toBe(0)
-    })
-
     describe('the zoomed area of the mesh', () => {
       const bounds = { west: -3, south: 51, east: -1, north: 52 }
       const box = { left: 0, top: 10, width: 300, height: 250 }

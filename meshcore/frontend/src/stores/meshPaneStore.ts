@@ -2,8 +2,8 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { MeshConversationKind } from './meshMessagesStore'
 
-/** What the pane beside the map can show: the traffic, or one kind of conversation. */
-export type MeshPane = 'traffic' | MeshConversationKind
+/** What the pane beside the map can show: the traffic, one kind of conversation, or the nodes. */
+export type MeshPane = 'traffic' | MeshConversationKind | 'nodes'
 
 /** Which of the mesh's lists the host shows in its pane beside the map. */
 export const useMeshPaneStore = defineStore('mesh-pane', () => {

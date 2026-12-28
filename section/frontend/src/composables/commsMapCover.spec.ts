@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  MAP_FOOT_COVER,
   commsMapCoveredEdges,
   isSidebarBesideMap,
   isSidebarOverMap,
+  uncoverMap,
 } from './commsMapCover'
 
 /**
  * What covers the COMMS map. What matters: what is shown on the map is framed
- * clear of the sidebar beside it and the mesh's panel along its foot.
+ * clear of the sidebar beside it, and a sidebar over it can be put away.
  */
 
 function setWidth(width: 'phone' | 'desktop'): void {
@@ -21,7 +21,6 @@ describe('commsMapCover', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     document.body.removeAttribute('data-sidebar-open')
-    document.documentElement.removeAttribute('style')
   })
 
   it('knows the sidebar is over the map on a phone, and beside it on a desktop', () => {
@@ -42,9 +41,15 @@ describe('commsMapCover', () => {
     expect(isSidebarBesideMap()).toBe(left > 0)
   })
 
-  it('counts the mesh’s panel, at the height it has now', () => {
-    setWidth('desktop')
-    document.documentElement.style.setProperty(MAP_FOOT_COVER, '300px')
-    expect(commsMapCoveredEdges()).toEqual({ top: 60, right: 44, bottom: 360, left: 0 })
+  it.each([
+    ['puts the sidebar away where it covers the map', 'phone', 1],
+    ['leaves the sidebar where it is beside the map', 'desktop', 0],
+  ] as const)('%s', (_label, width, expectedRequests) => {
+    setWidth(width)
+    const hideRequested = vi.fn()
+    document.addEventListener('sentinel:hide-sidebar', hideRequested)
+    uncoverMap()
+    document.removeEventListener('sentinel:hide-sidebar', hideRequested)
+    expect(hideRequested).toHaveBeenCalledTimes(expectedRequests)
   })
 })

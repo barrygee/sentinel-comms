@@ -49,8 +49,6 @@ export const useMeshLogStore = defineStore('meshLog', () => {
   const mesh = useMeshStore()
   const pane = useMeshPaneStore()
 
-  /** Whether the panel of nodes under the map is unfolded. */
-  const isPanelOpen = ref(false)
   /** The public key each node filter asks for, or null for any node. */
   const nodeFilters = ref({ ...ANY_NODES })
   const kinds = ref<MeshPacketKind[]>([])
@@ -301,7 +299,6 @@ export const useMeshLogStore = defineStore('meshLog', () => {
   }
 
   return {
-    isPanelOpen,
     nodeFilters,
     chosenNode,
     kinds,

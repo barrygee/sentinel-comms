@@ -13,6 +13,7 @@ const CATEGORIES = [
   'mesh:traffic',
   'mesh:channels',
   'mesh:direct',
+  'mesh:nodes',
   'aprs',
   'aprs:all',
   'aprs:station',

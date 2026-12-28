@@ -1,12 +1,13 @@
 import type { MeshPane } from '@sentinel/meshcore/stores/meshPaneStore'
 
 /** The sub-tabs under MESH, in the order the rail shows them. */
-export const MESH_PANES: readonly MeshPane[] = ['traffic', 'channels', 'direct']
+export const MESH_PANES: readonly MeshPane[] = ['traffic', 'channels', 'direct', 'nodes']
 
 export const MESH_PANE_LABELS: Record<MeshPane, string> = {
   traffic: 'TRAFFIC',
   channels: 'CHANNELS',
   direct: 'DIRECT',
+  nodes: 'NODES',
 }
 
 /** Before a pane's name in the id of its rail button: `mesh:traffic`. */

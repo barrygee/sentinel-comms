@@ -157,8 +157,7 @@ describe('MeshTrafficPane', () => {
     const { pane, message, packetRows } = mountPane()
     const search = pane.get('input[type="search"]')
     expect(search.attributes('aria-label')).toBe('Search traffic')
-    // The page's search landmark is the nodes' one.
-    expect(pane.find('[role="search"]').exists()).toBe(false)
+    expect(pane.get('[role="search"]').element.contains(search.element)).toBe(true)
     expect(packetRows()).toHaveLength(2)
     await search.setValue('zebra')
     expect(message()).toBe('No packet matches the search.')

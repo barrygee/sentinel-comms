@@ -133,13 +133,15 @@ function uncertaintyOf({ namedAs, candidates }: MeshRouteStop): string {
 
 /* Its part stands out more than the node's name, as a fact's label does. */
 .mesh-route-step-part {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 9px;
+  font-weight: 700;
   line-height: 20px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
 .mesh-route-step-name {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   line-height: 20px;
 }

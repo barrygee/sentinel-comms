@@ -137,12 +137,10 @@ describe('CommsMeshTraffic', () => {
     ['puts the sidebar away for a replay where it covers the map', true, 1],
     ['stays for a replay beside the map', false, 0],
   ])('%s', async (_label, coversMap, expectedRequests) => {
-    const matchMedia = vi.fn(() => ({ matches: coversMap }))
     await mountTraffic()
     await openPane()
-    vi.stubGlobal('matchMedia', matchMedia)
+    vi.stubGlobal('matchMedia', () => ({ matches: !coversMap }))
     pane().vm.$emit('replay')
-    expect(matchMedia).toHaveBeenCalledWith('(max-width: 768px)')
     expect(hideRequested).toHaveBeenCalledTimes(expectedRequests)
   })
 })

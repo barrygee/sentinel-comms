@@ -7,6 +7,7 @@ describe('meshPaneOfTab', () => {
       'traffic',
       'channels',
       'direct',
+      'nodes',
     ])
   })
 

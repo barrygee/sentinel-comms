@@ -1,17 +1,13 @@
 <template>
   <MeshDisclosureRow class="mesh-node-row" :open="open" @toggle="emit('toggle')">
     <template #summary>
-      <span class="mesh-node-row-summary">
+      <span class="mesh-node-row-title">
         <MeshSymbolIcon :symbol="symbol" :colour="MESH_PALETTES[ground].nodes[node.role]" />
         <span class="mesh-node-row-name">{{ nodeLabel(node) }}</span>
-        <span class="mesh-node-row-fact">{{ symbol.label }}</span>
-        <span class="mesh-node-row-fact mesh-node-row-activity"
-          >active {{ ageLabel(now - node.lastActiveAt) }}</span
-        >
-        <span class="mesh-node-row-fact mesh-node-row-place">{{
-          position ? positionLabel(position) : ''
-        }}</span>
       </span>
+      <span class="mesh-node-row-activity"
+        >{{ symbol.label }} · active {{ ageLabel(now - node.lastActiveAt) }}</span
+      >
     </template>
     <div class="mesh-node-row-detail">
       <MeshFactList :facts="facts" />
@@ -73,63 +69,37 @@ const facts = computed<MeshFact[]>(() => [
 </script>
 
 <style scoped>
+/* The type and spacing of a row in the FILTER panes of the host's other sections. */
 .mesh-node-row {
-  --mesh-row-padding: 6px;
+  --mesh-row-gap: 3px;
 
-  contain-intrinsic-size: auto 52px;
+  contain-intrinsic-size: auto 61px;
 }
 
-.mesh-node-row-summary {
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) auto;
+.mesh-node-row-title {
+  display: flex;
   align-items: center;
-  gap: 2px 10px;
+  gap: 9px;
+  min-width: 0;
 }
 
+/* A set height, as an emoji in a name would make its row taller. */
 .mesh-node-row-name {
+  height: 18px;
   overflow: hidden;
   font-size: 13px;
   font-weight: 600;
+  line-height: 18px;
   letter-spacing: 0.1em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.mesh-node-row-fact {
+.mesh-node-row-activity {
   font-size: 10px;
   letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
-}
-
-.mesh-node-row-activity {
-  grid-column: 2 / -1;
-}
-
-/* The details have it. */
-.mesh-node-row-place {
-  display: none;
-}
-
-@container mesh-panel (min-width: 760px) {
-  .mesh-node-row {
-    --mesh-row-min-height: 34px;
-    --mesh-row-padding: 4px;
-
-    contain-intrinsic-size: auto 34px;
-  }
-
-  .mesh-node-row-summary {
-    grid-template-columns: 12px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);
-  }
-
-  .mesh-node-row-activity {
-    grid-column: auto;
-  }
-
-  .mesh-node-row-place {
-    display: inline;
-  }
 }
 
 .mesh-node-row-detail {

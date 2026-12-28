@@ -96,8 +96,12 @@ const bodyId = useId()
 }
 
 .mesh-disclosure-row-body {
-  /* Quieter than the headings of a panel: these divide up a single row. */
-  --mesh-heading-size: 10px;
+  /*
+   * The type of an opened row in the host's other sections (BaseDataGrid, BaseDataCell). Quieter
+   * than the headings of a panel: these divide up a single row.
+   */
+  --mesh-heading-size: 9px;
+  --mesh-heading-spacing: 0.18em;
   --mesh-heading-ink: var(--mesh-ink, #ffffff);
 
   padding: 8px var(--mesh-panel-gutter, 20px) 24px;

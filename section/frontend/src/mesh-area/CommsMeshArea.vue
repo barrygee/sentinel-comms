@@ -185,7 +185,7 @@ function close(): void {
   z-index: 1000;
   top: var(--nav-height);
   right: 44px;
-  bottom: calc(var(--footer-height) + var(--map-foot-cover, 0px));
+  bottom: var(--footer-height);
   left: 44px;
   pointer-events: none;
 }
