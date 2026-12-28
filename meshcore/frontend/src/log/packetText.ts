@@ -27,11 +27,9 @@ export function stopLabel({ name, publicKey, namedAs }: MeshRouteStop): string {
   return /^[0-9a-f]+$/.test(namedAs) ? namedAs.slice(0, SHORT_KEY_DIGITS) : namedAs
 }
 
-/** Who a packet came from and what it says, as far as either can be read: `Alice: Anyone about?`. */
-export function packetSummary({ message, sender }: Pick<MeshPacket, 'message' | 'sender'>): string {
-  const origin = message?.senderName ?? (sender && stopLabel(sender))
-  if (!message) return origin ?? 'Unknown sender'
-  return origin ? `${origin}: ${message.text}` : message.text
+/** Who a packet came from, as far as that can be read. */
+export function packetSender({ message, sender }: Pick<MeshPacket, 'message' | 'sender'>): string {
+  return message?.senderName || (sender && stopLabel(sender)) || 'Unknown sender'
 }
 
 /** `1 hop`, `2 hops`. */

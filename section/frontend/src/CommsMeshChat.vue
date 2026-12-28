@@ -18,19 +18,21 @@
 import { computed } from 'vue'
 import { useMeshMessages } from '@sentinel/meshcore/composables/useMeshMessages'
 import MeshChat from '@sentinel/meshcore/messages/MeshChat.vue'
-import { useMeshMessagesStore } from '@sentinel/meshcore/stores/meshMessagesStore'
+import { useMeshPaneStore } from '@sentinel/meshcore/stores/meshPaneStore'
 import { shownSidebarPane } from '@sentinel/shell-api/composables/shownSidebarPane'
 import { useSidebarPaneTarget } from '@sentinel/shell-api/composables/useSidebarPaneTarget'
 import { sidebarPaneSelector } from '@sentinel/shell-api/constants/sidebarPanes'
 import { commsMeshApi } from './composables/commsMesh'
 import './commsMeshTheme.css'
 
-const messagesStore = useMeshMessagesStore()
+const paneStore = useMeshPaneStore()
 const { ready: isPaneReady } = useSidebarPaneTarget('search')
 
 /** What is chosen, while the pane is on screen: what the chat shows counts as read. */
 const shownKind = computed(() =>
-  shownSidebarPane.value === 'search' ? messagesStore.openKind : null,
+  shownSidebarPane.value === 'search' && paneStore.openPane !== 'traffic'
+    ? paneStore.openPane
+    : null,
 )
 const { read: readMessages } = useMeshMessages(
   commsMeshApi,

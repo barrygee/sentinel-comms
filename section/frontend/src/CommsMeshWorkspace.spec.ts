@@ -25,10 +25,6 @@ const footCover = () => document.documentElement.style.getPropertyValue('--map-f
 beforeEach(async () => {
   setActivePinia(createPinia())
   layout = fakeElementSize(1_200, 320)
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => Response.json({ packets: [], hasMore: false, nextUntil: null })),
-  )
   keyButton = document.createElement('button')
   keyButton.id = MESH_KEY_BUTTON_ID
   document.body.append(keyButton)
@@ -93,12 +89,12 @@ describe('CommsMeshWorkspace', () => {
 
   it('leaves the keyboard alone when the key goes without it', async () => {
     await wrapper.setProps({ isKeyShown: true })
-    const tab = wrapper.get<HTMLElement>('[role="tab"]').element
-    tab.focus()
+    const foldButton = wrapper.get<HTMLElement>('[aria-label="Open panel"]').element
+    foldButton.focus()
     await wrapper.setProps({ isKeyShown: false })
     await flushPromises()
     expect(key()).toBeNull()
-    expect(document.activeElement).toBe(tab)
+    expect(document.activeElement).toBe(foldButton)
   })
 
   it('has no accessibility violations, with the key or without', async () => {

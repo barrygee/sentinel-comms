@@ -17,15 +17,13 @@ import {
   type MeshTrafficDirection,
 } from '../log/packetFilter'
 import { meshPacketTypesOf, type MeshPacketKind } from '../map/meshSymbols'
+import { useMeshPaneStore } from './meshPaneStore'
 import { useMeshStore } from './meshStore'
 
 /** The most packets read at once (the API's own limit), and the room the log has for live ones. */
 export const MESH_LOG_LIMIT = 500
 /** The node filters, by where on a packet's way the node is: anywhere, for `node`. */
 export type MeshNodeFilter = 'node' | 'sender' | 'via' | 'receiver'
-
-/** The panel's tabs. */
-export type MeshPanelTab = 'traffic' | 'nodes'
 
 /** One way of the traffic of one of the operator's radios, by its public key. */
 export interface MeshOwnTrafficChoice {
@@ -49,16 +47,18 @@ const ANY_NODES: Record<MeshNodeFilter, string | null> = {
  */
 export const useMeshLogStore = defineStore('meshLog', () => {
   const mesh = useMeshStore()
+  const pane = useMeshPaneStore()
 
-  /** The panel's tab on show. */
-  const panelTab = ref<MeshPanelTab>('traffic')
-  /** Whether the panel is unfolded. */
-  const isPanelOpen = ref(true)
+  /** Whether the panel of nodes under the map is unfolded. */
+  const isPanelOpen = ref(false)
   /** The public key each node filter asks for, or null for any node. */
   const nodeFilters = ref({ ...ANY_NODES })
   const kinds = ref<MeshPacketKind[]>([])
-  /** The blocks of a packet's details that are folded away, whichever packet is open. */
-  const foldedBlocks = ref<MeshPacketBlockName[]>([])
+  /**
+   * The blocks of a packet's details that are folded away, whichever packet is open. The long ones
+   * start so, which keeps every heading in reach.
+   */
+  const foldedBlocks = ref<MeshPacketBlockName[]>(['hearings', 'bytes'])
   /** The operator's own traffic asked for: any of these, or everyone's when there are none. */
   const ownTraffic = ref<MeshOwnTrafficChoice[]>([])
   /** The node the log is for and its place on a packet's way, when only one node is asked for. */
@@ -293,21 +293,14 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     clearKinds()
   }
 
-  /** Show a tab, unfolding the panel for it. */
-  function showTab(tab: MeshPanelTab): void {
-    panelTab.value = tab
-    isPanelOpen.value = true
-  }
-
   /** List the packets with this node in this place, whatever else was asked for before. */
   function showPacketsOf(filter: MeshNodeFilter, publicKey: string): void {
     clearFilters()
     filterByNode(filter, publicKey)
-    showTab('traffic')
+    pane.openPane = 'traffic'
   }
 
   return {
-    panelTab,
     isPanelOpen,
     nodeFilters,
     chosenNode,
@@ -336,7 +329,6 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     toggleKind,
     clearKinds,
     clearFilters,
-    showTab,
     showPacketsOf,
   }
 })

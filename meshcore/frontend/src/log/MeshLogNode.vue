@@ -46,20 +46,16 @@ function nameOf(publicKey: string): string {
   flex: none;
 }
 
-/* One line, which slides sideways on a phone. */
 .mesh-log-node--shown {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 8px var(--mesh-panel-gutter, 20px);
-  overflow-x: auto;
-  scrollbar-width: none;
+  display: grid;
+  gap: 8px;
+  padding: 12px var(--mesh-panel-gutter, 20px);
   background: var(--mesh-row-highlight, rgb(255 255 255 / 4%));
 }
 
 .mesh-log-node-name {
-  flex: none;
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.1em;
@@ -67,7 +63,7 @@ function nameOf(publicKey: string): string {
 
 .mesh-log-node-parts {
   display: flex;
-  flex: none;
+  flex-wrap: wrap;
   gap: 6px;
 }
 </style>

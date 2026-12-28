@@ -12,8 +12,6 @@
       ref="panel"
       v-model:height="panelHeight"
       class="mesh-workspace-panel"
-      :api="api"
-      :status="status"
       :ground="ground"
     />
   </div>
@@ -21,13 +19,12 @@
 
 <script setup lang="ts">
 /**
- * All that goes over the mesh's map: the panel of traffic and nodes along the bottom, and the key
+ * All that goes over the mesh's map: the panel of nodes along the bottom, and the key
  * to its symbols at the top right while the host's button for it is on. The key stays while the map
  * is used, as it is read against the map. It fills the host's element around it, and lets clicks
  * between them through to the map.
  */
 import { computed, ref, watch } from 'vue'
-import type { MeshApi } from './api/meshApi'
 import type { MeshStatus } from './api/meshTypes'
 import { useElementSize } from './composables/useElementSize'
 import MeshInformation from './legend/MeshInformation.vue'
@@ -35,7 +32,6 @@ import type { MeshGround } from './map/meshPalette'
 import MeshPanel from './panel/MeshPanel.vue'
 
 defineProps<{
-  api: Pick<MeshApi, 'listPackets' | 'getPacket'>
   /** The sources' status, or null before the first read. */
   status: MeshStatus | null
   /** The basemap on screen. */

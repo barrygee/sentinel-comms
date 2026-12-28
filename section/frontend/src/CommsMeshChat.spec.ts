@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import MeshChat from '@sentinel/meshcore/messages/MeshChat.vue'
 import { useMeshMessagesStore } from '@sentinel/meshcore/stores/meshMessagesStore'
+import { useMeshPaneStore } from '@sentinel/meshcore/stores/meshPaneStore'
 import { fakeElementSize } from '@sentinel/meshcore/testing/elementSize'
 import { meshMessage, meshSending } from '@sentinel/meshcore/testing/meshFixtures'
 import { shownSidebarPane } from '@sentinel/shell-api/composables/shownSidebarPane'
@@ -53,19 +54,21 @@ describe('CommsMeshChat', () => {
   })
 
   it('fills the FILTER pane with the kind that is chosen', async () => {
-    useMeshMessagesStore().openKind = 'direct'
+    useMeshPaneStore().openPane = 'direct'
     await flushPromises()
     expect(chat().props('kind')).toBe('direct')
     expect(pane.contains(chat().element)).toBe(true)
-    useMeshMessagesStore().openKind = null
-    await flushPromises()
-    expect(chat().exists()).toBe(false)
+    for (const otherPane of ['traffic', null] as const) {
+      useMeshPaneStore().openPane = otherPane
+      await flushPromises()
+      expect(chat().exists()).toBe(false)
+    }
   })
 
   it.each([null, 'alerts'] as const)(
     'is not there, reading out of sight, while the sidebar shows %s',
     async (shownPane) => {
-      useMeshMessagesStore().openKind = 'channels'
+      useMeshPaneStore().openPane = 'channels'
       shownSidebarPane.value = shownPane
       await flushPromises()
       expect(chat().exists()).toBe(false)
@@ -76,7 +79,7 @@ describe('CommsMeshChat', () => {
   )
 
   it('reads the messages again once the chat has changed them', async () => {
-    useMeshMessagesStore().openKind = 'channels'
+    useMeshPaneStore().openPane = 'channels'
     await flushPromises()
     const readsBefore = messageReads()
     chat().vm.$emit('changed')
