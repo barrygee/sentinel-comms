@@ -79,7 +79,6 @@ function showOnMap(position: MeshPosition): void {
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--mesh-muted-ink, rgb(255 255 255 / 70%)) transparent;
 }
 
 .mesh-node-list > * {

@@ -327,7 +327,6 @@ watch(useElementSize(messagesRef).height, showLatest)
   padding: 0 var(--mesh-panel-gutter, 20px) 14px;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--mesh-muted-ink, rgb(255 255 255 / 70%)) transparent;
 }
 
 .mesh-conversation-messages:focus-visible {
@@ -350,7 +349,6 @@ watch(useElementSize(messagesRef).height, showLatest)
   padding: 10px var(--mesh-panel-gutter, 20px) 12px;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--mesh-muted-ink, rgb(255 255 255 / 70%)) transparent;
 }
 
 .mesh-conversation-empty {
