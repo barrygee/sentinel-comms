@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MAP_FOOT_COVER,
-  MAP_SIDE_COVER,
   commsMapCoveredEdges,
   isSidebarBesideMap,
   isSidebarOverMap,
@@ -9,7 +8,7 @@ import {
 
 /**
  * What covers the COMMS map. What matters: what is shown on the map is framed
- * clear of the sidebar beside it, the mesh's panel along its foot and the chat on its right.
+ * clear of the sidebar beside it and the mesh's panel along its foot.
  */
 
 function setWidth(width: 'phone' | 'desktop'): void {
@@ -43,10 +42,9 @@ describe('commsMapCover', () => {
     expect(isSidebarBesideMap()).toBe(left > 0)
   })
 
-  it('counts the mesh’s panel and chat, at the sizes they have now', () => {
+  it('counts the mesh’s panel, at the height it has now', () => {
     setWidth('desktop')
     document.documentElement.style.setProperty(MAP_FOOT_COVER, '300px')
-    document.documentElement.style.setProperty(MAP_SIDE_COVER, '400px')
-    expect(commsMapCoveredEdges()).toEqual({ top: 60, right: 444, bottom: 360, left: 0 })
+    expect(commsMapCoveredEdges()).toEqual({ top: 60, right: 44, bottom: 360, left: 0 })
   })
 })

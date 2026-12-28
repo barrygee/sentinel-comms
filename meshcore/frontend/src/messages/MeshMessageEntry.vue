@@ -70,8 +70,9 @@ const delivery = computed(() => deliveryLabel(props.message))
 }
 
 .mesh-message-author {
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 600;
+  letter-spacing: 0.08em;
   line-height: 1.4;
   color: var(--mesh-accent-ink, #ffffff);
   overflow-wrap: anywhere;
@@ -98,7 +99,7 @@ const delivery = computed(() => deliveryLabel(props.message))
 /* Line breaks as sent; doubled spaces as one, as the conversation list shows them. */
 .mesh-message-text {
   min-width: 0;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -112,7 +113,8 @@ const delivery = computed(() => deliveryLabel(props.message))
 
 .mesh-message-facts {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));

@@ -1,3 +1,4 @@
+import { useMeshMessagesStore } from '@sentinel/meshcore/stores/meshMessagesStore'
 import { useCommsStore, type CommsLayer } from './stores/comms'
 import type {
   SidebarFilterSubTab,
@@ -11,6 +12,12 @@ import {
   APRS_TAB_PREFIX,
   aprsCategoryOfTab,
 } from './utils/aprsCategory'
+import {
+  MESH_CHAT_KINDS,
+  MESH_CHAT_LABELS,
+  MESH_CHAT_TAB_PREFIX,
+  meshChatKindOfTab,
+} from './utils/meshChatTab'
 
 /**
  * Comms's FILTER rail sub-tabs (F2 — moved out of MapSidebar): MESH (the
@@ -20,6 +27,9 @@ import {
  * the APRS layer narrowed to that type; REPEATERS draws the repeater layer.
  * One layer at a time (each is hundreds of markers), saved as
  * `comms.defaultLayers` at once.
+ *
+ * MESH is a parent too: CHANNELS and DIRECT beneath it open the chat in the pane,
+ * and choosing the open one again, or MESH itself, shuts it.
  *
  * Clicking APRS again while it is the layer on show folds the types away
  * (and once more opens them), as a group header would; the chosen type stays.
@@ -42,26 +52,47 @@ export const commsSidebarFilter: SidebarFilterSubTabs = {
           nested: true,
         }))
       : []
+    const messagesStore = useMeshMessagesStore()
+    const meshChatTabs: SidebarFilterSubTab[] =
+      commsStore.activeLayer === 'mesh'
+        ? MESH_CHAT_KINDS.map((kind) => ({
+            id: `${MESH_CHAT_TAB_PREFIX}${kind}`,
+            label: MESH_CHAT_LABELS[kind],
+            nested: true,
+            unread: messagesStore.unreadCounts[kind],
+          }))
+        : []
     return [
       { id: 'mesh', label: 'MESH' },
+      ...meshChatTabs,
       { id: APRS_PARENT_TAB_ID, label: 'APRS' },
       ...aprsTypeTabs,
       { id: 'repeaters', label: 'REPEATERS' },
     ]
   },
-  // MESH has its key, lists and chat over the map, so there is nothing to put beside it.
-  hasPane: () => useCommsStore().activeLayer !== 'mesh',
+  // MESH has its key and lists over the map, so only its chat goes beside it.
+  hasPane: () => useCommsStore().activeLayer !== 'mesh' || useMeshMessagesStore().openKind !== null,
   isActive(id) {
     const commsStore = useCommsStore()
     const category = aprsCategoryOfTab(id)
     if (category !== null) {
       return commsStore.activeLayer === 'aprs' && commsStore.aprsCategory === category
     }
+    const chatKind = meshChatKindOfTab(id)
+    if (chatKind !== null) return useMeshMessagesStore().openKind === chatKind
     // MESH, APRS (the parent) and REPEATERS are lit while their layer is drawn.
     return commsStore.activeLayer === id
   },
   select(id) {
     const commsStore = useCommsStore()
+    const messagesStore = useMeshMessagesStore()
+    const chatKind = meshChatKindOfTab(id)
+    if (chatKind !== null) {
+      messagesStore.openKind = messagesStore.openKind === chatKind ? null : chatKind
+      return
+    }
+    // MESH on its own is the whole map.
+    if (id === 'mesh') messagesStore.openKind = null
     const category = aprsCategoryOfTab(id)
     if (id === APRS_PARENT_TAB_ID) {
       if (commsStore.activeLayer === 'aprs') {

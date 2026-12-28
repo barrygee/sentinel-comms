@@ -21,7 +21,7 @@ import ChevronIcon from '@sentinel/ui/icons/ChevronIcon.vue'
   background: var(--mesh-focus-bg, #ffffff);
   color: var(--mesh-focus-ink, #000000);
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
 }

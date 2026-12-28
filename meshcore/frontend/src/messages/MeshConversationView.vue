@@ -205,8 +205,9 @@ watch(useElementSize(messagesRef).height, showLatest)
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
+  letter-spacing: 0.1em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -225,6 +226,17 @@ watch(useElementSize(messagesRef).height, showLatest)
 /* Beside its caption, not under it. */
 .mesh-conversation-scope :deep(.mesh-scope-menu-choice) {
   flex-basis: 90px;
+}
+
+/* On a phone the conversation's name needs the room of the caption, which is only for the eye. */
+@container mesh-panel (max-width: 370px) {
+  .mesh-conversation-scope.mesh-conversation-scope {
+    flex: 0 1 100px;
+  }
+
+  .mesh-conversation-scope :deep(.mesh-scope-menu-caption) {
+    display: none;
+  }
 }
 
 @container mesh-panel (min-width: 760px) {

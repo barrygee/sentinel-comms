@@ -88,8 +88,9 @@ function uncertaintyOf({ namedAs, candidates }: MeshRouteStop): string {
 .mesh-route-steps-note,
 .mesh-route-step-detail,
 .mesh-route-step-number {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 400;
+  letter-spacing: 0.08em;
   line-height: 20px;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }

@@ -2,7 +2,7 @@
   <!-- The data layers (APRS, repeaters) are chosen as lists from the left sidebar's
        FILTER sub-tabs and switched on/off in Settings › COMMS › Map Layers, and place
        names are a Settings switch too, so this rail holds only map navigation and
-       annotation (range rings, the coordinate grid). Buttons drive the map via handlers passed from CommsView. -->
+       annotation (range rings, the coordinate grid, the mesh map's key). Buttons drive the map via handlers passed from CommsView. -->
   <MapSideRail
     container-id="comms-side-menu"
     accessible-name="Comms map controls"
@@ -14,6 +14,8 @@
     @go-to-location="goToLocation"
   >
     <template #layers>
+      <!-- First, so that a phone's mesh panel, which covers the rail's foot, leaves it in reach. -->
+      <CommsMeshKeyButton v-if="hasMeshKey" :is-shown="meshKeyShown" @click="toggleMeshKey" />
       <MapRailRangeRingsButton :active="rangeRingsActive" @click="toggleRangeRings" />
       <MapRailGridMenu
         button-id="comms-grid-btn"
@@ -30,6 +32,7 @@
 import MapRailGridMenu from '@sentinel/map-kit/controls/map-rail/MapRailGridMenu.vue'
 import MapRailRangeRingsButton from '@sentinel/map-kit/controls/map-rail/MapRailRangeRingsButton.vue'
 import MapSideRail from '@sentinel/map-kit/controls/map-rail/MapSideRail.vue'
+import CommsMeshKeyButton from './CommsMeshKeyButton.vue'
 import type { GridSystemId } from '@sentinel/map-kit/utils/grids/gridSystem'
 
 defineProps<{
@@ -45,5 +48,9 @@ defineProps<{
   /** The operator's position as [longitude, latitude], or null when unknown. */
   userPosition: [number, number] | null
   locationActive: boolean
+  /** The mesh is on the map, which has a key to its symbols. */
+  hasMeshKey: boolean
+  meshKeyShown: boolean
+  toggleMeshKey: () => void
 }>()
 </script>

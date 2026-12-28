@@ -6,10 +6,12 @@ import AllCategoriesGlyph from '@sentinel/ui/icons/AllCategoriesGlyph.vue'
 
 expect.extend(toHaveNoViolations)
 
-// Every sub-tab this section registers: MESH, the APRS parent, each APRS type,
+// Every sub-tab this section registers: MESH and its two kinds of chat, the APRS parent, each APRS type,
 // then repeaters. An id it does not know must fall through to the shared fallback glyph.
 const CATEGORIES = [
   'mesh',
+  'mesh:channels',
+  'mesh:direct',
   'aprs',
   'aprs:all',
   'aprs:station',
@@ -35,6 +37,7 @@ describe('CommsFilterSubTabIcon', () => {
   it('gives every sub-tab a glyph of its own, and the fallback only to an unknown id', () => {
     const fallback = glyphFor('not-a-category')
     expect(glyphFor('aprs:moon')).toBe(fallback)
+    expect(glyphFor('mesh:moon')).toBe(fallback)
     const glyphs = CATEGORIES.map(glyphFor)
     for (const glyph of glyphs) expect(glyph).not.toBe(fallback)
     expect(new Set(glyphs).size).toBe(CATEGORIES.length)

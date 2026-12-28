@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
+import { useMeshMessagesStore } from '@sentinel/meshcore/stores/meshMessagesStore'
+import { ALICE_KEY, meshMessage, meshSending } from '@sentinel/meshcore/testing/meshFixtures'
 import { provideFakeRadio } from '@sentinel/shell-api/testing/fakeRadio'
 import { commsSidebarFilter } from './commsSidebarFilter'
 import { useCommsStore } from './stores/comms'
@@ -59,11 +61,62 @@ describe('commsSidebarFilter', () => {
     ])
   })
 
-  it('shows MESH with nothing beneath it, and only it lit, while it is the layer', () => {
-    commsSidebarFilter.select('mesh')
-    expect(useCommsStore().activeLayer).toBe('mesh')
-    expect(railIds()).toEqual(FOLDED_RAIL)
-    expect(railIds().filter((id) => commsSidebarFilter.isActive(id))).toEqual(['mesh'])
+  describe('MESH', () => {
+    const MESH_RAIL = ['mesh', 'mesh:channels', 'mesh:direct', 'aprs', 'repeaters']
+    const litIds = () => railIds().filter((id) => commsSidebarFilter.isActive(id))
+
+    it('has CHANNELS and DIRECT nested beneath it while it is the layer, with its chat shut', () => {
+      commsSidebarFilter.select('mesh')
+      expect(useCommsStore().activeLayer).toBe('mesh')
+      expect(commsSidebarFilter.tabs().slice(0, 3)).toEqual([
+        { id: 'mesh', label: 'MESH' },
+        { id: 'mesh:channels', label: 'CHANNELS', nested: true, unread: 0 },
+        { id: 'mesh:direct', label: 'DIRECT', nested: true, unread: 0 },
+      ])
+      expect(railIds()).toEqual(MESH_RAIL)
+      expect(litIds()).toEqual(['mesh'])
+    })
+
+    it('says how much is unread in each', () => {
+      commsSidebarFilter.select('mesh')
+      const messages = useMeshMessagesStore()
+      messages.receive([meshMessage(1)], meshSending())
+      messages.messages = [
+        meshMessage(4, { channelName: null, peerPublicKey: ALICE_KEY }),
+        meshMessage(3),
+        meshMessage(2),
+      ]
+      expect(commsSidebarFilter.tabs().map(({ unread }) => unread)).toEqual([
+        undefined,
+        2,
+        1,
+        undefined,
+        undefined,
+      ])
+    })
+
+    it('opens one kind at a time in the pane, and shuts it when it is chosen again', () => {
+      commsSidebarFilter.select('mesh')
+      vi.mocked(settingsApi.put).mockClear()
+      commsSidebarFilter.select('mesh:channels')
+      expect(litIds()).toEqual(['mesh', 'mesh:channels'])
+      expect(commsSidebarFilter.hasPane!()).toBe(true)
+      commsSidebarFilter.select('mesh:direct')
+      expect(litIds()).toEqual(['mesh', 'mesh:direct'])
+      commsSidebarFilter.select('mesh:direct')
+      expect(litIds()).toEqual(['mesh'])
+      expect(commsSidebarFilter.hasPane!()).toBe(false)
+      // The layer is the same throughout, so there is nothing to save.
+      expect(settingsApi.put).not.toHaveBeenCalled()
+    })
+
+    it.each(['mesh', 'repeaters'])('shows the whole map when MESH is chosen from %s', (from) => {
+      commsSidebarFilter.select('mesh')
+      commsSidebarFilter.select('mesh:channels')
+      commsSidebarFilter.select(from)
+      commsSidebarFilter.select('mesh')
+      expect(commsSidebarFilter.hasPane!()).toBe(false)
+    })
   })
 
   it.each([

@@ -24,6 +24,7 @@
     <circle cx="12.4" cy="12" r="1.6" />
     <path d="M4.6 3.6l6.8 0.8M3.3 5l0.6 6.2M11.6 5.9l-6 5.6M12.8 6.2l-0.3 4.2M5.8 12.6l5-0.5" />
   </svg>
+  <MeshChatGlyph v-else-if="meshChatKind" :kind="meshChatKind" />
   <svg
     v-else-if="category === APRS_PARENT_TAB_ID"
     width="19"
@@ -69,10 +70,14 @@
 import { computed } from 'vue'
 import UnknownCategoryGlyph from '@sentinel/ui/icons/UnknownCategoryGlyph.vue'
 import AprsCategoryGlyph from './AprsCategoryGlyph.vue'
+import MeshChatGlyph from './MeshChatGlyph.vue'
 import { APRS_PARENT_TAB_ID, aprsCategoryOfTab } from './utils/aprsCategory'
+import { meshChatKindOfTab } from './utils/meshChatTab'
 
 const props = defineProps<{ category: string }>()
 
 /** The APRS type an `aprs:<type>` tab id names, or null for any other tab. */
 const aprsCategory = computed(() => aprsCategoryOfTab(props.category))
+/** The kind of conversation a `mesh:<kind>` tab id names, or null for any other tab. */
+const meshChatKind = computed(() => meshChatKindOfTab(props.category))
 </script>

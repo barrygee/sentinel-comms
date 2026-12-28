@@ -1,20 +1,15 @@
 <template>
-  <button ref="button" type="button" class="mesh-panel-button" :aria-label="label" :title="label">
+  <button type="button" class="mesh-panel-button" :aria-label="label" :title="label">
     <slot />
   </button>
 </template>
 
 <script setup lang="ts">
-/** An icon button in the panel's header or on the map. `aria-expanded` and `click` fall through to it. */
-import { ref } from 'vue'
-
+/** An icon button in the panel's header. `aria-expanded` and `click` fall through to it. */
 defineProps<{
   /** What it does, for screen readers and as a tooltip. */
   label: string
 }>()
-
-const button = ref<HTMLButtonElement | null>(null)
-defineExpose({ focus: (): void => button.value?.focus() })
 </script>
 
 <style scoped>

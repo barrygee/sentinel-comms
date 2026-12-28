@@ -90,12 +90,14 @@ const facts = computed<MeshFact[]>(() => [
   overflow: hidden;
   font-size: 13px;
   font-weight: 600;
+  letter-spacing: 0.1em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .mesh-node-row-fact {
-  font-size: 11px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }

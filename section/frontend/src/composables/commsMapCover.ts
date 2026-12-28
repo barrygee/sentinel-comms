@@ -1,11 +1,10 @@
 import type { MapEdges } from '@sentinel/meshcore/map/mapFraming'
 
 /**
- * How much of the map's foot and right side the mesh's panel and chat cover, as CSS properties on
- * the page: what sits there (the map's credit) moves clear by it.
+ * How much of the map's foot the mesh's panel covers, as a CSS property on the page: what sits
+ * there (the map's credit) moves clear by it.
  */
 export const MAP_FOOT_COVER = '--map-foot-cover'
-export const MAP_SIDE_COVER = '--map-side-cover'
 /** From this width the sidebar sits beside the map; below it, over all of it. */
 const SIDEBAR_BESIDE_MAP = '(min-width: 769px)'
 
@@ -26,17 +25,17 @@ export function isSidebarBesideMap(): boolean {
   return !isSidebarOverMap() && document.body.hasAttribute('data-sidebar-open')
 }
 
-/** A cover set on the page (px), or 0 when there is none. */
-function coverOf(property: string): number {
-  return parseFloat(document.documentElement.style.getPropertyValue(property)) || 0
+/** The foot cover set on the page (px), or 0 when there is none. */
+function footCover(): number {
+  return parseFloat(document.documentElement.style.getPropertyValue(MAP_FOOT_COVER)) || 0
 }
 
 /** What covers each edge of the COMMS map, so that what is shown on it is clear of that. */
 export function commsMapCoveredEdges(): MapEdges {
   return {
     top: TOP_COVER_PX,
-    right: RAIL_WIDTH_PX + coverOf(MAP_SIDE_COVER),
-    bottom: FOOTER_COVER_PX + coverOf(MAP_FOOT_COVER),
+    right: RAIL_WIDTH_PX,
+    bottom: FOOTER_COVER_PX + footCover(),
     left: isSidebarBesideMap() ? OPEN_SIDEBAR_WIDTH_PX : 0,
   }
 }

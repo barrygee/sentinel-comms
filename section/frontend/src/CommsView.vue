@@ -20,9 +20,11 @@
       />
       <!-- With no source set the no-source card says so instead. -->
       <CommsMeshWorkspace
-        v-if="meshShown && meshStatus?.configured !== false"
+        v-if="hasMeshWorkspace"
+        v-model:is-key-shown="meshKeyShown"
         :status="meshStatus"
       />
+      <CommsMeshChat v-if="meshShown" />
       <CommsSideMenu
         :zoom-in="zoomIn"
         :zoom-out="zoomOut"
@@ -33,6 +35,9 @@
         :selected-grid="selectedGrid"
         :user-position="userPosition"
         :location-active="locationActive"
+        :has-mesh-key="hasMeshWorkspace"
+        :mesh-key-shown="meshKeyShown"
+        :toggle-mesh-key="() => (meshKeyShown = !meshKeyShown)"
       />
       <!-- msb-pane-search lives in MapSidebar, a sibling of <RouterView> in
            App.vue — see useSidebarPaneTarget for why this waits rather than
@@ -82,6 +87,7 @@ import { useSentinelLocationMarks } from './composables/useSentinelLocationMarks
 import { commsMapCoveredEdges, isSidebarOverMap } from './composables/commsMapCover'
 import MapLibreMap from '@sentinel/map-kit/MapLibreMap.vue'
 import CommsSideMenu from './CommsSideMenu.vue'
+import CommsMeshChat from './CommsMeshChat.vue'
 import CommsMeshWorkspace from './CommsMeshWorkspace.vue'
 import CommsFilter from './CommsFilter.vue'
 import { sidebarPaneSelector } from '@sentinel/shell-api/constants/sidebarPanes'
@@ -111,6 +117,8 @@ const OWN_RADIOS_POLL_MS = 60_000
 // the layer on show, for the no-source card and the live log.
 const meshShown = computed(() => commsStore.activeLayer === 'mesh')
 const { status: meshStatus } = useMeshStatus(commsMeshApi, meshShown)
+const hasMeshWorkspace = computed(() => meshShown.value && meshStatus.value?.configured !== false)
+const meshKeyShown = ref(false)
 // With no source set the no-source card covers the map, so there is nothing to follow.
 const meshFeedWanted = computed(() => meshShown.value && meshStatus.value?.configured === true)
 const meshStore = useMeshStore()

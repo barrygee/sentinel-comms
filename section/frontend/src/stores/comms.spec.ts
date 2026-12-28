@@ -423,21 +423,17 @@ describe('comms store', () => {
       expect(store.meshNodesShownMinutes).toBe(expected)
     })
 
-    it('keeps the sizes chosen for the mesh’s panel and chat, in this browser', async () => {
-      const sizes = () => [useCommsStore().meshPanelHeight, useCommsStore().meshChatWidth]
-      expect(sizes()).toEqual([0, 0])
+    it('keeps the height chosen for the mesh’s panel, in this browser', async () => {
+      expect(useCommsStore().meshPanelHeight).toBe(0)
       useCommsStore().setMeshPanelHeight(280)
-      useCommsStore().setMeshChatWidth(520)
       await nextTick()
       setActivePinia(createPinia())
-      expect(sizes()).toEqual([280, 520])
+      expect(useCommsStore().meshPanelHeight).toBe(280)
     })
 
-    it.each(['"tall"', '-5'])('ignores a saved size of %s', (saved) => {
+    it.each(['"tall"', '-5'])('ignores a saved height of %s', (saved) => {
       localStorage.setItem('sentinel_comms_meshPanelHeight', saved)
-      localStorage.setItem('sentinel_comms_meshChatWidth', saved)
       expect(useCommsStore().meshPanelHeight).toBe(0)
-      expect(useCommsStore().meshChatWidth).toBe(0)
     })
 
     it('adopts the saved mesh label fields: known ones, true or false, over the current ones', async () => {
