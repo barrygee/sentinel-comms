@@ -259,45 +259,39 @@ describe('MeshNodesLayer', () => {
     expect(map.filters.get(MESH_LAYER.hoveredNodeName)).toEqual(naming())
   })
 
-  it('names the chosen node too, until another or none is', () => {
+  it('names the chosen node, or the one under the pointer in its place, but never both', () => {
     const { map, layer } = drawnLayer()
     const named = () => map.filters.get(MESH_LAYER.hoveredNodeName)
     layer.setChosen('a')
     expect(named()).toEqual(naming('a'))
     pointAt(map, 'c')
-    expect(named()).toEqual(naming('a', 'c'))
-    layer.setChosen('b')
-    expect(named()).toEqual(naming('b', 'c'))
-    layer.setChosen(null)
     expect(named()).toEqual(naming('c'))
+    layer.setChosen('b')
+    expect(named()).toEqual(naming('c'))
+    map.fire('mouseleave', MESH_LAYER.nodes)
+    expect(named()).toEqual(naming('b'))
+    layer.setChosen(null)
+    expect(named()).toEqual(naming())
   })
 
-  it('names the chosen node far out, a row from the one under the pointer if they would share a place', () => {
-    const { map } = drawnLayer()
-    const label = map.layers.get(MESH_LAYER.hoveredNodeName)!
-    expect(label.minzoom).toBeUndefined()
-    const layout = label.layout as Record<string, unknown>
-    expect(layout).toMatchObject({ 'text-allow-overlap': true, 'icon-allow-overlap': true })
-    const places = layout['text-variable-anchor-offset'] as [
-      string,
-      [number, number],
-      string,
-      [number, number],
-      string,
-      [number, number],
-    ]
-    const [first, usual, second, above, third, below] = places
-    expect([first, second, third]).toEqual(['left', 'bottom-left', 'top-left'])
-    expect(usual).toEqual(layout['text-offset'])
-    // MapLibre sets text anchored by its bottom half a line (7.8 px) and 7/24 of a text size (26 px)
-    // above the place given, less its 2 px margin; below is the same the other way up.
-    const rowPx = (offset: [number, number]) =>
-      Math.abs(offset[1] - usual[1]) * 28 + 8.4 + 2 - 28 * (7 / 24)
-    expect(rowPx(above)).toBeCloseTo(26 + 4)
-    expect(rowPx(below)).toBeCloseTo(26 + 4)
-    expect(above[1]).toBeLessThan(usual[1])
-    expect(below[1]).toBeGreaterThan(usual[1])
-  })
+  it.each([
+    ['with', true, MESH_LAYER.nodeNames, MESH_LAYER.hoveredNodeName],
+    ['without', false, MESH_LAYER.bareNodeNames, MESH_LAYER.hoveredBareNodeName],
+  ])(
+    'keeps that name on its node, over any other and at any zoom, %s a symbol',
+    (_label, symbol, usualId, alwaysId) => {
+      const { map } = drawnLayer({ symbol })
+      const label = map.layers.get(alwaysId)!
+      expect(label.minzoom).toBeUndefined()
+      const layout = label.layout as Record<string, unknown>
+      expect(layout).toMatchObject({ 'text-allow-overlap': true, 'icon-allow-overlap': true })
+      expect(layout['text-offset']).toEqual(
+        (map.layers.get(usualId)!.layout as Record<string, unknown>)['text-offset'],
+      )
+      // With other places to choose from, MapLibre moves a name off its node.
+      expect(Object.keys(layout).filter((name) => name.startsWith('text-variable'))).toEqual([])
+    },
+  )
 
   it('names none when the pointer is over no node', () => {
     const { map } = drawnLayer()
@@ -306,7 +300,7 @@ describe('MeshNodesLayer', () => {
     expect(map.setFilter).not.toHaveBeenCalled()
   })
 
-  it('still names the chosen node and the one under the pointer after a new style', () => {
+  it('still names the one under the pointer, and then the chosen node, after a new style', () => {
     const { map, layer } = drawnLayer()
     map.loadNewStyle()
     pointAt(map, 'a')
@@ -314,8 +308,10 @@ describe('MeshNodesLayer', () => {
     expect(map.setFilter).not.toHaveBeenCalled()
     layer.draw(MESH_PALETTES.bright)
     expect(map.layers.get(MESH_LAYER.hoveredNodeName)).toMatchObject({
-      filter: naming('b', 'a'),
+      filter: naming('a'),
     })
+    map.fire('mouseleave', MESH_LAYER.nodes)
+    expect(map.filters.get(MESH_LAYER.hoveredNodeName)).toEqual(naming('b'))
   })
 
   it('stops following the pointer once detached', () => {
