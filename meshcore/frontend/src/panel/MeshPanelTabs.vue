@@ -1,7 +1,7 @@
 <template>
   <div ref="tabList" class="mesh-panel-tabs" role="tablist" :aria-label="label">
     <button
-      v-for="({ tab, label: tabLabel, count, unread }, index) in tabs"
+      v-for="({ tab, label: tabLabel, count }, index) in tabs"
       :id="tabId(tab)"
       :key="tab"
       type="button"
@@ -15,7 +15,6 @@
     >
       {{ tabLabel }}
       <span v-if="count" class="mesh-panel-tab-count">{{ count }}</span>
-      <MeshUnreadCount v-if="unread" :count="unread" />
     </button>
   </div>
 </template>
@@ -27,16 +26,13 @@ export interface MeshPanelTabEntry<Tab extends string> {
   label: string
   /** How many things it lists. */
   count?: string
-  /** How many messages in it are yet to be read. */
-  unread?: number
 }
 </script>
 
 <script setup lang="ts" generic="Tab extends string">
-/** A row of tabs, each with how much is in it or how much of that is unread. */
+/** A row of tabs, each with how much is in it. */
 import { ref } from 'vue'
 import { useTabListKeyboard } from '@sentinel/ui/composables/useTabListKeyboard'
-import MeshUnreadCount from '../messages/MeshUnreadCount.vue'
 
 const props = defineProps<{
   tabs: readonly MeshPanelTabEntry<Tab>[]
@@ -54,9 +50,6 @@ const emit = defineEmits<{ select: [tab: Tab] }>()
 const tabId = (tab: Tab): string => `${props.panelId}-${tab}`
 
 const tabList = ref<HTMLElement | null>(null)
-defineExpose({
-  focus: (): void => tabList.value?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus(),
-})
 
 const { onTabKeydown } = useTabListKeyboard({
   tabCount: () => props.tabs.length,
@@ -82,7 +75,6 @@ const { onTabKeydown } = useTabListKeyboard({
   border: 0;
   background: none;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
-  /* The chat button's type (MeshChatButton), which stands in the same row. */
   font: inherit;
   font-size: 11px;
   font-weight: 600;

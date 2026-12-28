@@ -1,107 +1,75 @@
 <template>
-  <section class="mesh-chat" aria-label="Mesh chat">
-    <div class="mesh-chat-header">
-      <MeshPanelTabs
-        ref="tabList"
-        :tabs="tabs"
-        :selected="store.chatKind"
-        label="Chat"
-        is-open
-        :panel-id="contentsId"
-        @select="store.chatKind = $event"
-      />
-      <MeshPanelButton
-        v-if="isClosable"
-        class="mesh-chat-close"
-        label="Close chat"
-        @click="emit('close')"
-      >
-        <CloseIcon :size="14" />
-      </MeshPanelButton>
-    </div>
-    <div
-      :id="contentsId"
-      class="mesh-chat-contents"
-      role="tabpanel"
-      :aria-labelledby="`${contentsId}-${store.chatKind}`"
-    >
-      <BaseSearchField
-        v-if="isListShown"
-        v-model="searchTexts[store.chatKind]"
-        class="mesh-chat-search"
-        variant="panel"
-        :landmark="false"
-        :label="SEARCHES[store.chatKind].label"
-        :placeholder="SEARCHES[store.chatKind].placeholder"
-      />
-      <MeshConversations
-        :key="store.chatKind"
-        :api="api"
-        :kind="store.chatKind"
-        :search-text="searchTexts[store.chatKind]"
-        :is-side-by-side="isWide"
-        @changed="emit('changed')"
-      />
-    </div>
+  <section ref="chat" class="mesh-chat" :aria-label="KINDS[kind].label">
+    <BaseSearchField
+      v-if="isListShown"
+      v-model="searchTexts[kind]"
+      class="mesh-chat-search"
+      variant="panel"
+      :landmark="false"
+      :label="KINDS[kind].searchLabel"
+      :placeholder="KINDS[kind].placeholder"
+    />
+    <MeshConversations
+      :key="kind"
+      :api="api"
+      :kind="kind"
+      :search-text="searchTexts[kind]"
+      :is-side-by-side="isWide"
+      @changed="emit('changed')"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
 /**
- * The channels and the direct messages, a tab each, as tall as its host makes it. Its search is
- * no landmark: the panel under the map has the page's.
+ * The channels or the direct messages, as large as its host makes it. The host has the buttons
+ * that choose between them. Its search is no landmark: the panel under the map has the page's.
  */
-import { computed, ref, useId } from 'vue'
+import { computed, ref } from 'vue'
 import BaseSearchField from '@sentinel/ui/base/BaseSearchField.vue'
-import CloseIcon from '@sentinel/ui/icons/CloseIcon.vue'
 import type { MeshApi } from '../api/meshApi'
-import MeshPanelButton from '../panel/MeshPanelButton.vue'
-import MeshPanelTabs, { type MeshPanelTabEntry } from '../panel/MeshPanelTabs.vue'
+import { useElementSize } from '../composables/useElementSize'
 import { useMeshMessagesStore, type MeshConversationKind } from '../stores/meshMessagesStore'
 import MeshConversations from './MeshConversations.vue'
 
 /** From this width there is room for the list and a conversation together. */
 const WIDE_PX = 640
 
-/** What the search looks through in each tab. */
-const SEARCHES: Record<MeshConversationKind, { label: string; placeholder: string }> = {
-  channels: { label: 'Search channels', placeholder: 'CHANNEL' },
-  direct: { label: 'Search contacts', placeholder: 'CONTACT' },
+/** What each kind is called, and what its search looks through. */
+const KINDS: Record<
+  MeshConversationKind,
+  { label: string; searchLabel: string; placeholder: string }
+> = {
+  channels: { label: 'Mesh channels', searchLabel: 'Search channels', placeholder: 'CHANNEL' },
+  direct: {
+    label: 'Mesh direct messages',
+    searchLabel: 'Search contacts',
+    placeholder: 'CONTACT',
+  },
 }
 
 const props = defineProps<{
   api: Pick<MeshApi, 'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope'>
-  /** How wide it is (px). */
-  width: number
-  /** Whether it closes itself, as it must where it covers the button that opened it. */
-  isClosable?: boolean
+  /** Which of the two it has. */
+  kind: MeshConversationKind
 }>()
 const emit = defineEmits<{
-  close: []
   /** What the store holds is out of date. */
   changed: []
 }>()
 
 const store = useMeshMessagesStore()
-const contentsId = useId()
-/** Each tab keeps its own search. */
+/** Each kind keeps its own search. */
 const searchTexts = ref<Record<MeshConversationKind, string>>({ channels: '', direct: '' })
-const isWide = computed(() => props.width >= WIDE_PX)
+const chat = ref<HTMLElement | null>(null)
+const { width } = useElementSize(chat)
+const isWide = computed(() => width.value >= WIDE_PX)
 /** A conversation that has taken its list's place leaves nothing to search. */
 const isListShown = computed(
   () =>
     isWide.value ||
-    !store.conversationsByKind[store.chatKind].some(
-      ({ key }) => key === store.openKeys[store.chatKind],
-    ),
+    !store.conversationsByKind[props.kind].some(({ key }) => key === store.openKeys[props.kind]),
 )
-const tabs = computed<MeshPanelTabEntry<MeshConversationKind>[]>(() => [
-  { tab: 'channels', label: 'Channels', unread: store.unreadCounts.channels },
-  { tab: 'direct', label: 'Direct', unread: store.unreadCounts.direct },
-])
-
-const tabList = ref<{ focus: () => void } | null>(null)
-defineExpose({ focus: (): void => tabList.value?.focus() })
 </script>
 
 <style scoped>
@@ -118,25 +86,7 @@ defineExpose({ focus: (): void => tabList.value?.focus() })
   color: var(--mesh-ink, #ffffff);
 }
 
-.mesh-chat-header {
-  display: flex;
-  flex: none;
-}
-
-.mesh-chat-close {
-  margin-left: auto;
-}
-
 .mesh-chat-search {
   flex: none;
-  height: 44px;
-  padding-inline: 20px;
-}
-
-.mesh-chat-contents {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
 }
 </style>

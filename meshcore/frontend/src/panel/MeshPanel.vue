@@ -7,7 +7,6 @@
   >
     <MeshPanelResizer
       v-if="log.isPanelOpen"
-      edge="top"
       label="Panel height"
       :size="shownHeight"
       :smallest="SMALLEST_HEIGHT_PX"
@@ -24,7 +23,7 @@
         @select="log.showTab"
       />
       <!-- Beside the tabs when the search has a line of its own, so that focus moves as the eye does. -->
-      <MeshPanelEndButtons v-if="!isWide" ref="endButtons" :contents-id="contentsId" />
+      <MeshPanelFoldButton v-if="!isWide" :contents-id="contentsId" />
       <template v-if="log.isPanelOpen">
         <BaseSearchField
           v-model="searchTexts[log.panelTab]"
@@ -45,7 +44,7 @@
         </MeshPanelButton>
       </template>
       <p v-else-if="isWide" class="mesh-panel-latest">{{ latestText }}</p>
-      <MeshPanelEndButtons v-if="isWide" ref="endButtons" :contents-id="contentsId" />
+      <MeshPanelFoldButton v-if="isWide" :contents-id="contentsId" />
     </div>
     <div
       v-if="log.isPanelOpen"
@@ -72,9 +71,9 @@
 <script setup lang="ts">
 /**
  * The mesh's panel, along the bottom of the map: every packet heard and the
- * nodes, a tab each, and the button for the chat. It is the map's text
- * equivalent, so whatever the map shows can be found here. It fills the width of
- * the host's element around it, and is at most three quarters of its height.
+ * nodes, a tab each. It is the map's text equivalent, so whatever the map shows
+ * can be found here. It fills the width of the host's element around it, and is
+ * at most three quarters of its height.
  */
 import { computed, ref, useId } from 'vue'
 import BaseSearchField from '@sentinel/ui/base/BaseSearchField.vue'
@@ -90,7 +89,7 @@ import MeshNodeList from '../nodes/MeshNodeList.vue'
 import { useMeshLogStore, type MeshPanelTab } from '../stores/meshLogStore'
 import { useMeshStore } from '../stores/meshStore'
 import MeshPanelButton from './MeshPanelButton.vue'
-import MeshPanelEndButtons from './MeshPanelEndButtons.vue'
+import MeshPanelFoldButton from './MeshPanelFoldButton.vue'
 import MeshPanelResizer from './MeshPanelResizer.vue'
 import MeshPanelTabs, { type MeshPanelTabEntry } from './MeshPanelTabs.vue'
 
@@ -130,9 +129,6 @@ const { read: readPackets, readOlder } = useMeshPacketLog(
   props.api,
   computed(() => props.status?.configured === true),
 )
-
-const endButtons = ref<InstanceType<typeof MeshPanelEndButtons> | null>(null)
-defineExpose({ focusChatButton: (): void => endButtons.value?.focusChatButton() })
 
 const panel = ref<HTMLElement | null>(null)
 const { width } = useElementSize(panel)
@@ -228,7 +224,8 @@ const latestText = computed(() => {
   margin: 0;
   padding: 0 20px;
   overflow: hidden;
-  font-size: 12px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
   text-overflow: ellipsis;
   white-space: nowrap;

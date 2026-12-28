@@ -22,6 +22,9 @@ function makeProps(overrides: Record<string, unknown> = {}) {
     selectedGrid: null,
     userPosition: null,
     locationActive: false,
+    hasMeshKey: false,
+    meshKeyShown: false,
+    toggleMeshKey: vi.fn(),
     ...overrides,
   }
 }
@@ -164,6 +167,29 @@ describe('CommsSideMenu accordion', () => {
       'Maidenhead Locator (MH)',
       'British National Grid (BNG), GB only',
     ])
+  })
+
+  it('offers the mesh’s key first, and only while the mesh is on the map', async () => {
+    const { wrapper, props } = mountMenu({ hasMeshKey: true })
+    const key = wrapper.get('#comms-layers-panel button')
+    expect(key.attributes()).toMatchObject({
+      'aria-label': 'Key',
+      'data-tooltip': 'KEY',
+      'aria-expanded': 'false',
+    })
+    expect(key.attributes('aria-controls')).toBeUndefined()
+    expect(key.classes()).not.toContain('active')
+    await key.trigger('click')
+    expect(props.toggleMeshKey).toHaveBeenCalledOnce()
+
+    await wrapper.setProps({ meshKeyShown: true })
+    expect(key.attributes('aria-expanded')).toBe('true')
+    expect(key.attributes('aria-controls')).toBe('comms-mesh-key')
+    expect(key.classes()).toContain('active')
+    expect(await axe(wrapper.element)).toHaveNoViolations()
+
+    await wrapper.setProps({ hasMeshKey: false })
+    expect(wrapper.find('[aria-label="Key"]').exists()).toBe(false)
   })
 
   it('wires the GRID menu to its handler, selection and position', async () => {

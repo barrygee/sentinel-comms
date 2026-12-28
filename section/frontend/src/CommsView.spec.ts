@@ -311,13 +311,16 @@ const CommsSideMenuStub = defineComponent({
   name: 'CommsSideMenu',
   // The data-layer and place-name toggles left the rail with the repeater
   // feature: layers are now chosen from the sidebar's FILTER sub-tabs and
-  // Settings › COMMS › Map Layers, so only navigation props remain.
+  // Settings › COMMS › Map Layers, so only navigation props and the mesh's key remain.
   props: [
     'zoomIn',
     'zoomOut',
     'goToLocation',
     'toggleRangeRings',
     'rangeRingsActive',
+    'hasMeshKey',
+    'meshKeyShown',
+    'toggleMeshKey',
     'selectGrid',
     'selectedGrid',
     'userPosition',
@@ -1417,6 +1420,27 @@ describe('CommsView — MESH', () => {
       useCommsStore().selectLayer('mesh')
       await flushPromises()
       expect(panel(wrapper).exists()).toBe(false)
+    })
+
+    it('has a key that the map rail shows and puts away, as Escape in it does', async () => {
+      const wrapper = mountView()
+      const rail = () => wrapper.getComponent({ name: 'CommsSideMenu' })
+      const workspace = () => wrapper.getComponent(CommsMeshWorkspace)
+      expect(rail().props('hasMeshKey')).toBe(false)
+      fetchMock.mockImplementation(async () =>
+        Response.json({ configured: true, configError: null, sources: [] }),
+      )
+      useCommsStore().selectLayer('mesh')
+      await flushPromises()
+      expect(rail().props()).toMatchObject({ hasMeshKey: true, meshKeyShown: false })
+      expect(workspace().props('isKeyShown')).toBe(false)
+      rail().props('toggleMeshKey')()
+      await nextTick()
+      expect(rail().props('meshKeyShown')).toBe(true)
+      expect(workspace().props('isKeyShown')).toBe(true)
+      workspace().vm.$emit('update:isKeyShown', false)
+      await nextTick()
+      expect(rail().props('meshKeyShown')).toBe(false)
     })
 
     it.each([

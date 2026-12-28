@@ -1,0 +1,86 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import MeshChat from '@sentinel/meshcore/messages/MeshChat.vue'
+import { useMeshMessagesStore } from '@sentinel/meshcore/stores/meshMessagesStore'
+import { fakeElementSize } from '@sentinel/meshcore/testing/elementSize'
+import { meshMessage, meshSending } from '@sentinel/meshcore/testing/meshFixtures'
+import { shownSidebarPane } from '@sentinel/shell-api/composables/shownSidebarPane'
+import CommsMeshChat from './CommsMeshChat.vue'
+
+/**
+ * The mesh's chat in the sidebar's FILTER pane. What matters: it is there only while it can be
+ * seen, as what it shows counts as read, and unread messages are counted all the while.
+ */
+
+let wrapper: VueWrapper
+let pane: HTMLElement
+const fetchMock = vi.fn()
+const chat = () => wrapper.findComponent(MeshChat)
+const messageReads = () =>
+  fetchMock.mock.calls.filter(([url]) => String(url).includes('/messages')).length
+
+beforeEach(async () => {
+  setActivePinia(createPinia())
+  fakeElementSize(386, 600)
+  fetchMock
+    .mockReset()
+    .mockImplementation(async (url: unknown) =>
+      Response.json(
+        String(url).includes('/messages') ? { messages: [meshMessage(1)] } : meshSending(),
+      ),
+    )
+  vi.stubGlobal('fetch', fetchMock)
+  pane = document.createElement('div')
+  pane.id = 'msb-pane-search'
+  document.body.append(pane)
+  shownSidebarPane.value = 'search'
+  wrapper = mount(CommsMeshChat)
+  await flushPromises()
+})
+afterEach(() => {
+  wrapper.unmount()
+  pane.remove()
+  shownSidebarPane.value = null
+  vi.unstubAllGlobals()
+})
+
+describe('CommsMeshChat', () => {
+  it('reads the messages before it is opened, for the counts on its buttons', () => {
+    expect(chat().exists()).toBe(false)
+    expect(messageReads()).toBe(1)
+    expect(useMeshMessagesStore().messages).toHaveLength(1)
+  })
+
+  it('fills the FILTER pane with the kind that is chosen', async () => {
+    useMeshMessagesStore().openKind = 'direct'
+    await flushPromises()
+    expect(chat().props('kind')).toBe('direct')
+    expect(pane.contains(chat().element)).toBe(true)
+    useMeshMessagesStore().openKind = null
+    await flushPromises()
+    expect(chat().exists()).toBe(false)
+  })
+
+  it.each([null, 'alerts'] as const)(
+    'is not there, reading out of sight, while the sidebar shows %s',
+    async (shownPane) => {
+      useMeshMessagesStore().openKind = 'channels'
+      shownSidebarPane.value = shownPane
+      await flushPromises()
+      expect(chat().exists()).toBe(false)
+      shownSidebarPane.value = 'search'
+      await flushPromises()
+      expect(chat().props('kind')).toBe('channels')
+    },
+  )
+
+  it('reads the messages again once the chat has changed them', async () => {
+    useMeshMessagesStore().openKind = 'channels'
+    await flushPromises()
+    const readsBefore = messageReads()
+    chat().vm.$emit('changed')
+    await flushPromises()
+    expect(messageReads()).toBe(readsBefore + 1)
+  })
+})

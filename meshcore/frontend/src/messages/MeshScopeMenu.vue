@@ -133,9 +133,9 @@ async function stopAdding(): Promise<void> {
 }
 
 .mesh-scope-menu-caption {
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--mesh-ink, #ffffff);
 }

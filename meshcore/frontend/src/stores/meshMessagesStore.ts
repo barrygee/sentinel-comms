@@ -5,7 +5,7 @@ import { meshConversations, type MeshConversation } from '../messages/conversati
 import { loadReadMarkers, saveReadMarkers, unreadMessages } from '../messages/readMarkers'
 import { useMeshStore } from './meshStore'
 
-/** The two kinds of conversation, each with a tab of its own. */
+/** The two kinds of conversation, each with a list of its own. */
 export type MeshConversationKind = 'channels' | 'direct'
 
 /**
@@ -18,10 +18,9 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
   const messages = ref<MeshMessage[]>([])
   const sending = ref<MeshSending | null>(null)
   const readState = ref<'reading' | 'read' | 'failed'>('reading')
-  const isChatOpen = ref(false)
-  /** The chat's tab on show. */
-  const chatKind = ref<MeshConversationKind>('channels')
-  /** The conversation that is open in each tab. */
+  /** The kind the chat is open on, or null while it is closed. */
+  const openKind = ref<MeshConversationKind | null>(null)
+  /** The conversation that is open in each kind. */
   const openKeys = ref<Record<MeshConversationKind, string | null>>({
     channels: null,
     direct: null,
@@ -49,13 +48,12 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
   function firstUnreadIn(conversation: MeshConversation): MeshMessage | null {
     return unreadMessages(conversation, readMarkers.value)[0] ?? null
   }
-  /** The messages not read yet, by tab. */
+  /** The messages not read yet, by kind. */
   const unreadCounts = computed<Record<MeshConversationKind, number>>(() => {
     const total = (kind: MeshConversationKind) =>
       conversationsByKind.value[kind].reduce((sum, item) => sum + unreadIn(item), 0)
     return { channels: total('channels'), direct: total('direct') }
   })
-  const totalUnread = computed(() => unreadCounts.value.channels + unreadCounts.value.direct)
 
   /** Take in what a read found. */
   function receive(readMessages: MeshMessage[], readSending: MeshSending): void {
@@ -86,14 +84,12 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
     messages,
     sending,
     readState,
-    isChatOpen,
-    chatKind,
+    openKind,
     openKeys,
     drafts,
     conversations,
     conversationsByKind,
     unreadCounts,
-    totalUnread,
     unreadIn,
     firstUnreadIn,
     receive,

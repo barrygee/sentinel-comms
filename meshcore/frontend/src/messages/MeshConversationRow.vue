@@ -60,10 +60,10 @@ defineExpose({
   grid-template-columns: minmax(0, 1fr) auto;
   align-content: center;
   align-items: center;
-  gap: 6px 14px;
+  gap: 4px 14px;
   width: 100%;
-  min-height: 70px;
-  padding: 12px var(--mesh-panel-gutter, 20px);
+  min-height: 60px;
+  padding: 13px var(--mesh-panel-gutter, 20px);
   border: 0;
   background: none;
   color: var(--mesh-ink, #ffffff);
@@ -86,6 +86,7 @@ defineExpose({
   color: var(--mesh-focus-ink, #000000);
 }
 
+/* The type of a row in the FILTER panes of the host's other sections: 13px, then 10px. */
 .mesh-conversation-row-name,
 .mesh-conversation-row-latest {
   overflow: hidden;
@@ -94,13 +95,15 @@ defineExpose({
 }
 
 .mesh-conversation-row-name {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
+  letter-spacing: 0.1em;
 }
 
 .mesh-conversation-row-time,
 .mesh-conversation-row-latest {
-  font-size: 13px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
@@ -111,12 +114,12 @@ defineExpose({
 
 .mesh-conversation-row-unread {
   position: relative;
-  min-width: 22px;
-  padding: 2px 6px;
+  min-width: 18px;
+  padding: 1px 5px;
   box-sizing: border-box;
   background: var(--mesh-focus-bg, #ffffff);
   color: var(--mesh-focus-ink, #000000);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 700;
   text-align: center;
 }

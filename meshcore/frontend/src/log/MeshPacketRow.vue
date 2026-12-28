@@ -100,7 +100,8 @@ const onward = computed<MeshRoute>(() => {
 .mesh-packet-row-time,
 .mesh-packet-row-counts,
 .mesh-packet-row-path {
-  font-size: 11px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
   font-variant-numeric: tabular-nums;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
@@ -115,6 +116,7 @@ const onward = computed<MeshRoute>(() => {
   grid-area: kind;
   font-size: 13px;
   font-weight: 600;
+  letter-spacing: 0.1em;
 }
 
 .mesh-packet-row-text {
@@ -153,7 +155,7 @@ const onward = computed<MeshRoute>(() => {
 
   .mesh-packet-row-summary {
     grid-template:
-      'time symbol kind text path counts' auto / 96px 12px 130px minmax(0, 1.5fr) minmax(0, 1.3fr)
+      'time symbol kind text path counts' auto / 96px 12px 150px minmax(0, 1.5fr) minmax(0, 1.3fr)
       minmax(90px, max-content);
     gap: 0 12px;
   }

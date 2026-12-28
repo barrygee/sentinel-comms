@@ -5,18 +5,14 @@ import { axe } from 'jest-axe'
 import type { MeshApi } from '../api/meshApi'
 import type { MeshPacketPage, MeshSourceStatus, MeshStatus } from '../api/meshTypes'
 import { useMeshLogStore } from '../stores/meshLogStore'
-import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 import { useMeshStore } from '../stores/meshStore'
 import { deferred } from '../testing/deferred'
 import { fakeElementSize } from '../testing/elementSize'
 import {
-  ALICE_KEY,
-  meshMessage,
   meshNode,
   meshPacket,
   meshPacketDetail,
   meshPacketPage,
-  meshSending,
   meshSource,
   routeStop,
   travelled,
@@ -283,40 +279,6 @@ describe('the search', () => {
     expect(panel.findAll('.mesh-node-list li')).toHaveLength(1)
     await openTab('Traffic')
     expect(search().element.value).toBe('zebra')
-  })
-})
-
-describe('the chat’s button', () => {
-  it.each([
-    ['a wide screen', WIDE],
-    ['a phone', NARROW],
-  ])('opens and closes the chat on %s, folded or not', async (_label, width) => {
-    await mountPanel({ width })
-    const messages = useMeshMessagesStore()
-    expect(button('Chat').attributes('aria-expanded')).toBe('false')
-    await button('Chat').trigger('click')
-    expect(messages.isChatOpen).toBe(true)
-    expect(button('Chat').attributes('aria-expanded')).toBe('true')
-    await button('Fold panel').trigger('click')
-    await button('Chat').trigger('click')
-    expect(messages.isChatOpen).toBe(false)
-  })
-
-  it('counts the unread messages of both kinds, when there are any', async () => {
-    await mountPanel()
-    const messages = useMeshMessagesStore()
-    messages.receive([], meshSending())
-    messages.messages = [
-      meshMessage(3, { channelName: null, peerPublicKey: ALICE_KEY }),
-      meshMessage(2),
-      meshMessage(1),
-    ]
-    await flushPromises()
-    const chat = panel.get('.mesh-chat-button')
-    expect(chat.text()).toBe('Chat 3 unread')
-    messages.messages = []
-    await flushPromises()
-    expect(chat.text()).toBe('Chat')
   })
 })
 

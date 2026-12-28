@@ -17,9 +17,9 @@ defineProps<{
   align-items: center;
   gap: 14px;
   padding: 18px 0 4px;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 

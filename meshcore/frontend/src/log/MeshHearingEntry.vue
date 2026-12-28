@@ -39,7 +39,8 @@ defineProps<{ hearing: MeshHearing }>()
 }
 
 .mesh-hearing-reading {
-  font-size: 11px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 

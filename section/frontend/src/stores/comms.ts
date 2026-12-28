@@ -489,16 +489,6 @@ export const useCommsStore = defineStore('comms', () => {
     meshPanelHeight.value = height
   }
 
-  /** The width the operator dragged the mesh's chat to (px), or 0 while it suits itself to the screen. */
-  const meshChatWidth = usePersistedRef<number>(
-    'sentinel_comms_meshChatWidth',
-    0,
-    (saved): saved is number => typeof saved === 'number' && saved >= 0,
-  )
-  function setMeshChatWidth(width: number): void {
-    meshChatWidth.value = width
-  }
-
   // The MeshCore live map; its data and status live in `@sentinel/meshcore`.
   const meshLayerVisible = ref(false)
   function setMeshLayerVisible(visible: boolean): void {
@@ -660,8 +650,6 @@ export const useCommsStore = defineStore('comms', () => {
     setMeshLabelFields,
     meshPanelHeight,
     setMeshPanelHeight,
-    meshChatWidth,
-    setMeshChatWidth,
     setMeshTraffic,
     aprsRetentionMinutes,
     setAprsRetentionMinutes,
