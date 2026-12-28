@@ -188,6 +188,89 @@ describe('useMeshArea', () => {
     expect(area.pageBoxOf(SAVED)).toEqual({ left: 144, top: 468, width: 100, height: 100 })
   })
 
+  describe('resizing it on the main map', () => {
+    /** Of {@link SAVED}, on the page. */
+    const SAVED_BOX = { left: 144, top: 468, width: 100, height: 100 }
+
+    function showOutline(): MeshArea {
+      const store = useCommsStore()
+      store.setMeshArea(SAVED, BOX)
+      store.setMeshAreaOutlineShown(true)
+      const area = useArea()
+      area.attach(map.asMap)
+      area.onStyleLoaded(map.asMap)
+      return area
+    }
+
+    it('says where the outline is, only while there is one to resize', async () => {
+      const area = showOutline()
+      expect(area.outlineBox.value).toEqual(SAVED_BOX)
+      area.start()
+      await nextTick()
+      expect(area.outlineBox.value).toBeNull()
+      area.toggleDrawing()
+      await nextTick()
+      expect(area.outlineBox.value).toEqual(SAVED_BOX)
+      isShown.value = false
+      await nextTick()
+      expect(area.outlineBox.value).toBeNull()
+      isShown.value = true
+      await nextTick()
+      useCommsStore().setMeshAreaOutlineShown(false)
+      await nextTick()
+      expect(area.outlineBox.value).toBeNull()
+    })
+
+    it('follows the main map as it moves', () => {
+      const area = showOutline()
+      map.container.getBoundingClientRect = () => new DOMRect(0, 68, 900, 600)
+      map.fire('move')
+      expect(area.outlineBox.value).toEqual({ ...SAVED_BOX, left: 100 })
+      area.detach()
+      expect(area.outlineBox.value).toBeNull()
+    })
+
+    it('outlines the area as it is resized, and shows it in the window once let go', async () => {
+      const store = useCommsStore()
+      const area = showOutline()
+      area.showView(MOVED)
+      const larger = { left: 144, top: 368, width: 300, height: 200 }
+      const resized = { west: 1, south: 55, east: 4, north: 57 }
+      area.previewResize(larger)
+      // At once, for a corner let go of in the same moment.
+      expect(area.outlineBox.value).toEqual(larger)
+      await nextTick()
+      runFrames()
+      expect(outline()).toEqual(resized)
+      expect(area.framed.value).toEqual(SAVED)
+      expect(store.meshArea.bounds).toEqual(SAVED)
+
+      const windowBox = { ...BOX, fromLeftEdge: 12 }
+      area.finishResize(windowBox)
+      expect(area.framed.value).toEqual(resized)
+      expect(store.meshArea).toMatchObject({ bounds: resized, box: windowBox })
+      // The outline then follows the window's map again.
+      area.showView(MOVED)
+      await nextTick()
+      runFrames()
+      expect(outline()).toEqual(MOVED)
+    })
+
+    it('changes nothing when a corner is let go of without being moved', () => {
+      const area = showOutline()
+      area.finishResize({ ...BOX, left: 500 })
+      expect(area.framed.value).toEqual(SAVED)
+      expect(useCommsStore().meshArea).toMatchObject({ bounds: SAVED, box: BOX })
+    })
+
+    it('can’t be resized without a map', () => {
+      const area = useArea()
+      area.previewResize(SAVED_BOX)
+      area.finishResize(BOX)
+      expect(area.framed.value).toBeNull()
+    })
+  })
+
   it('draws no more once its map has gone', async () => {
     const area = useArea()
     area.attach(map.asMap)

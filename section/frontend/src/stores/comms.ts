@@ -6,7 +6,7 @@ import type { MeshAreaBounds } from '@sentinel/meshcore/map/MeshAreaLayer'
 import { usePersistedObject, usePersistedRef } from '@sentinel/shell-api/stores/_persist'
 import * as settingsApi from '@sentinel/shell-api/services/settingsApi'
 import type { RoutePoint } from '../utils/aprsRoutes'
-import type { FloatingBox } from '../mesh-area/floatingBox'
+import type { PlacedBox } from '../mesh-area/floatingBox'
 
 /** Whether a saved value is an object with a number under each of `keys`. */
 function hasNumbers<Key extends string>(
@@ -506,7 +506,7 @@ export const useCommsStore = defineStore('comms', () => {
    */
   const meshArea = usePersistedObject<{
     bounds: MeshAreaBounds | null
-    box: FloatingBox | null
+    box: PlacedBox | null
     isOutlineShown: boolean
   }>('sentinel_comms_meshArea', { bounds: null, box: null, isOutlineShown: false }, (saved) => {
     const { bounds, box, isOutlineShown } = saved as Record<string, unknown>
@@ -516,7 +516,7 @@ export const useCommsStore = defineStore('comms', () => {
       isOutlineShown: isOutlineShown === true,
     }
   })
-  function setMeshArea(bounds: MeshAreaBounds | null, box: FloatingBox | null): void {
+  function setMeshArea(bounds: MeshAreaBounds | null, box: PlacedBox | null): void {
     meshArea.value = { ...meshArea.value, bounds, box }
   }
   function setMeshAreaOutlineShown(isOutlineShown: boolean): void {

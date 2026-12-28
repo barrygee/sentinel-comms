@@ -9,6 +9,12 @@ export interface FloatingBox {
 /** The part of the page a floating window may take up (px). */
 export type FloatingRoom = FloatingBox
 
+/** A window's place to be remembered, for a room that may have changed when it is next needed. */
+export interface PlacedBox extends FloatingBox {
+  /** Its distance from its room's left edge (px), if it was nearer that than the right one. */
+  fromLeftEdge?: number
+}
+
 /** The window's frame, on each side of its map. */
 export const FRAME_WIDTH_PX = 8
 const SMALLEST_WIDTH_PX = 240
@@ -69,6 +75,22 @@ export function fitInRoom(box: FloatingBox, room: FloatingRoom): FloatingBox {
   }
 }
 
+/** `box` as it is remembered: one on the left of its room keeps its distance from the left edge. */
+export function placedIn(box: FloatingBox, room: FloatingRoom): PlacedBox {
+  const fromLeftEdge = box.left - room.left
+  const fromRightEdge = room.left + room.width - (box.left + box.width)
+  return fromLeftEdge <= fromRightEdge ? { ...box, fromLeftEdge } : box
+}
+
+/** Where a remembered window goes in its room as that is now. */
+export function placeIn(placed: PlacedBox, room: FloatingRoom): FloatingBox {
+  const { fromLeftEdge, ...box } = placed
+  return fitInRoom(
+    fromLeftEdge === undefined ? box : { ...box, left: room.left + fromLeftEdge },
+    room,
+  )
+}
+
 /** Which side a window is resized by, across and down: its left or top (-1), its right or bottom (1), or neither. */
 export interface ResizedSides {
   across: -1 | 0 | 1
@@ -90,28 +112,67 @@ function stretched(
   return { start: side === 1 ? start : end - newSize, size: newSize }
 }
 
+/** A size (px) something may not be made smaller than. */
+export interface SmallestSize {
+  width: number
+  height: number
+}
+
+const SMALLEST_WINDOW: SmallestSize = { width: SMALLEST_WIDTH_PX, height: SMALLEST_HEIGHT_PX }
+
 /** `box` with the sides given moved by so many px, no further than its room or its smallest size allow. */
 export function resizedBox(
   box: FloatingBox,
   sides: ResizedSides,
   moved: { across: number; down: number },
   room: FloatingRoom,
+  smallest: SmallestSize = SMALLEST_WINDOW,
 ): FloatingBox {
   const across = stretched(
     { start: box.left, size: box.width },
     sides.across,
     moved.across,
-    SMALLEST_WIDTH_PX,
+    smallest.width,
     { start: room.left, size: room.width },
   )
   const down = stretched(
     { start: box.top, size: box.height },
     sides.down,
     moved.down,
-    SMALLEST_HEIGHT_PX,
+    smallest.height,
     { start: room.top, size: room.height },
   )
   return { left: across.start, top: down.start, width: across.size, height: down.size }
+}
+
+/**
+ * A window at `box` given the shape of `area` for its map, and about as much of it on show as before.
+ * It keeps to the sides of its room it is nearest.
+ */
+export function boxShapedAs(
+  area: { width: number; height: number },
+  box: FloatingBox,
+  room: FloatingRoom,
+): FloatingBox {
+  const frame = 2 * FRAME_WIDTH_PX
+  const shape = area.width / area.height
+  const wantedHeight = Math.sqrt(((box.width - frame) * (box.height - frame)) / shape)
+  const leastHeight = Math.max(SMALLEST_HEIGHT_PX - frame, (SMALLEST_WIDTH_PX - frame) / shape)
+  const mostHeight = Math.min(room.height - frame, (room.width - frame) / shape)
+  const mapHeight = Math.min(Math.max(wantedHeight, leastHeight), mostHeight)
+  const width = mapHeight * shape + frame
+  const height = mapHeight + frame
+  const isOnRight = box.left + box.width / 2 > room.left + room.width / 2
+  const isAtBottom = box.top + box.height / 2 > room.top + room.height / 2
+  return fitInRoom(
+    {
+      left: isOnRight ? box.left + box.width - width : box.left,
+      top: isAtBottom ? box.top + box.height - height : box.top,
+      width,
+      height,
+    },
+    room,
+  )
 }
 
 /** Where a window opens for an area `drawn` in the same room: on the side the area isn't. */

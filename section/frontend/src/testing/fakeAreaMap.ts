@@ -48,6 +48,7 @@ export function fakeAreaMap() {
     zoomOut: vi.fn(),
     setStyle: vi.fn(),
     on: vi.fn((type: string, listener: () => void) => listeners.set(type, listener)),
+    off: vi.fn((type: string) => listeners.delete(type)),
     getBounds: () => ({
       getWest: () => shown.west,
       getSouth: () => shown.south,

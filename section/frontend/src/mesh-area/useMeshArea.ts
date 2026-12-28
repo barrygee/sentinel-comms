@@ -4,7 +4,7 @@ import { MeshAreaLayer, type MeshAreaBounds } from '@sentinel/meshcore/map/MeshA
 import { MESH_PALETTES, type MeshGround } from '@sentinel/meshcore/map/meshPalette'
 import { commsMapCoveredEdges } from '../composables/commsMapCover'
 import { useCommsStore } from '../stores/comms'
-import type { FloatingBox } from './floatingBox'
+import type { FloatingBox, PlacedBox } from './floatingBox'
 import { useMeshAreaDrawing } from './useMeshAreaDrawing'
 
 /** What the area on the mesh's map needs from its host. */
@@ -28,6 +28,12 @@ export interface MeshArea {
   /** Keep what the second map shows, now that it has stopped moving. */
   keepView: (bounds: MeshAreaBounds) => void
   close: () => void
+  /** Where the outline on the main map is on the page (px), or null while there is none to resize. */
+  outlineBox: Ref<FloatingBox | null>
+  /** Outline this part of the page instead, while the area is resized on the main map. */
+  previewResize: (outline: FloatingBox) => void
+  /** Show the area as resized, in a window now at `windowBox`. */
+  finishResize: (windowBox: PlacedBox) => void
   /** Where an area is on the page (px), or null before the map is there. */
   pageBoxOf: (bounds: MeshAreaBounds) => FloatingBox | null
   attach: (map: MapLibreMap) => void
@@ -40,6 +46,9 @@ export function useMeshArea({ isShown, ground }: MeshAreaOptions): MeshArea {
   const commsStore = useCommsStore()
   const framed = shallowRef<MeshAreaBounds | null>(commsStore.meshArea.bounds)
   const view = shallowRef<MeshAreaBounds | null>(null)
+  /** The area as its corner is dragged, or null when none is. */
+  const resized = shallowRef<MeshAreaBounds | null>(null)
+  const outlineBox = shallowRef<FloatingBox | null>(null)
   let map: MapLibreMap | null = null
   let layer: MeshAreaLayer | null = null
 
@@ -55,7 +64,8 @@ export function useMeshArea({ isShown, ground }: MeshAreaOptions): MeshArea {
   /** The area being drawn, or the one the second map shows when its outline is wanted. */
   const outlined = computed(() => {
     if (drawing.preview.value) return drawing.preview.value
-    return commsStore.meshArea.isOutlineShown ? (view.value ?? framed.value) : null
+    if (!commsStore.meshArea.isOutlineShown) return null
+    return resized.value ?? view.value ?? framed.value
   })
 
   let outlineFrame: number | null = null
@@ -65,7 +75,13 @@ export function useMeshArea({ isShown, ground }: MeshAreaOptions): MeshArea {
       layer?.setArea(outlined.value)
     })
   }
+  /** Follow the outline over the page, as the area or the map under it moves. */
+  function measureOutline(): void {
+    const canResize = isShown.value && outlined.value && !drawing.isDrawing.value
+    outlineBox.value = canResize ? pageBoxOf(outlined.value!) : null
+  }
   watch(outlined, drawOutline)
+  watch([outlined, isShown, drawing.isDrawing], measureOutline)
 
   watch(isShown, (shown) => {
     layer?.setVisible(shown)
@@ -76,6 +92,8 @@ export function useMeshArea({ isShown, ground }: MeshAreaOptions): MeshArea {
   function attach(createdMap: MapLibreMap): void {
     map = createdMap
     drawing.attach(createdMap)
+    createdMap.on('move', measureOutline)
+    measureOutline()
   }
 
   function onStyleLoaded(loadedMap: MapLibreMap): void {
@@ -90,7 +108,9 @@ export function useMeshArea({ isShown, ground }: MeshAreaOptions): MeshArea {
     outlineFrame = null
     drawing.detach()
     layer = null
+    map?.off('move', measureOutline)
     map = null
+    outlineBox.value = null
   }
   onScopeDispose(detach)
 
@@ -105,6 +125,22 @@ export function useMeshArea({ isShown, ground }: MeshAreaOptions): MeshArea {
       width: Math.abs(bottomRight.x - topLeft.x),
       height: Math.abs(bottomRight.y - topLeft.y),
     }
+  }
+
+  function boundsAt({ left, top, width, height }: FloatingBox): MeshAreaBounds | null {
+    if (!map) return null
+    const container = map.getContainer().getBoundingClientRect()
+    const northWest = map.unproject([left - container.left, top - container.top])
+    const southEast = map.unproject([left + width - container.left, top + height - container.top])
+    return { west: northWest.lng, south: southEast.lat, east: southEast.lng, north: northWest.lat }
+  }
+
+  function finishResize(windowBox: PlacedBox): void {
+    if (!resized.value) return
+    commsStore.setMeshArea(resized.value, windowBox)
+    view.value = null
+    framed.value = resized.value
+    resized.value = null
   }
 
   return {
@@ -122,6 +158,13 @@ export function useMeshArea({ isShown, ground }: MeshAreaOptions): MeshArea {
       framed.value = null
       view.value = null
     },
+    outlineBox,
+    previewResize: (outline) => {
+      resized.value = boundsAt(outline)
+      // Now, for a corner that is let go of at once.
+      measureOutline()
+    },
+    finishResize,
     pageBoxOf,
     attach,
     onStyleLoaded,
