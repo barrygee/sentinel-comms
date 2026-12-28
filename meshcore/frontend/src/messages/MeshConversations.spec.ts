@@ -143,8 +143,8 @@ describe('the list', () => {
     const alice = { channelName: null, peerPublicKey: ALICE_KEY, senderName: 'Alice' }
     messages = [meshMessage(2, { text: 'latest' }), meshMessage(1)]
     await show()
-    const time = logTime(HEARD_AT, Date.now())
-    expect(rows()).toEqual([`#test${time}Bob: latest`])
+    // When it was is only said of a direct message.
+    expect(rows()).toEqual(['#testBob: latest'])
     await wrapper.setProps({ kind: 'direct' })
     expect(rows()).toEqual(['AliceNo messages yet'])
     useMeshMessagesStore().messages = [
@@ -157,7 +157,7 @@ describe('the list', () => {
     expect(rows()).toEqual(['#test1 unreadmessage 3'])
     useMeshMessagesStore().messages = [meshMessage(5, { ...alice, direction: 'out', text: 'yo' })]
     await wrapper.setProps({ kind: 'direct' })
-    expect(rows()).toEqual([`Alice${time}You: yo`])
+    expect(rows()).toEqual([`Alice${logTime(HEARD_AT, Date.now())}You: yo`])
   })
 
   it('finds a conversation, and says when none match', async () => {
