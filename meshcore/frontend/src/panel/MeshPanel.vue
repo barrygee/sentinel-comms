@@ -172,6 +172,8 @@ const latestText = computed(() => {
 
 <style scoped>
 .mesh-panel {
+  /* As tall as a button in the rails beside it. */
+  --mesh-panel-bar-height: 40px;
   position: absolute;
   inset: auto 0 0;
   display: flex;
@@ -195,7 +197,7 @@ const latestText = computed(() => {
 .mesh-panel-search {
   flex: 1;
   min-width: 0;
-  height: 44px;
+  height: var(--mesh-panel-bar-height);
   padding-inline: 16px 4px;
   background: none;
 }

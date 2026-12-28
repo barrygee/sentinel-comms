@@ -70,7 +70,7 @@ const { onTabKeydown } = useTabListKeyboard({
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 44px;
+  height: var(--mesh-panel-bar-height, 40px);
   padding: 0 4px;
   border: 0;
   background: none;
