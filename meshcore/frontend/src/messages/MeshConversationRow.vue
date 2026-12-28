@@ -11,7 +11,7 @@
       <span v-if="unread > 0" class="mesh-conversation-row-unread"
         >{{ unread }}<MeshHiddenText> unread</MeshHiddenText></span
       >
-      <span v-else-if="latest" class="mesh-conversation-row-time">{{
+      <span v-else-if="latest && !conversation.isChannel" class="mesh-conversation-row-time">{{
         logTime(latest.recordedAt, now)
       }}</span>
       <span class="mesh-conversation-row-latest">{{ latestText }}</span>
@@ -20,7 +20,10 @@
 </template>
 
 <script setup lang="ts">
-/** One conversation in the list: who with, its latest message, and how many are unread. */
+/**
+ * One conversation in the list: who with, its latest message, and how many are unread.
+ * A direct one also says when that message was; a channel doesn't.
+ */
 import { computed, ref } from 'vue'
 import MeshHiddenText from '../log/MeshHiddenText.vue'
 import { logTime } from '../log/packetText'
