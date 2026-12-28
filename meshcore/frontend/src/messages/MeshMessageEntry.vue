@@ -6,32 +6,36 @@
       'mesh-message--continued': isContinued,
     }"
   >
-    <span class="mesh-message-author">{{ author }}</span>
-    <span class="mesh-message-body">
-      <span class="mesh-message-text"
-        ><template v-for="(part, index) in parts" :key="index"
-          ><strong v-if="part.isMention" class="mesh-message-mention">{{ part.text }}</strong
-          ><template v-else>{{ part.text }}</template></template
-        ></span
-      >
-      <span class="mesh-message-facts">
-        <time
-          :datetime="new Date(message.recordedAt).toISOString()"
-          :title="dateAndTime(message.recordedAt)"
-          >{{ hoursAndMinutes(message.recordedAt) }}</time
-        ><template v-if="delivery"> · {{ delivery }}</template>
-        <button
-          v-if="canReply"
-          type="button"
-          class="mesh-message-reply"
-          :aria-label="`Reply to ${author}`"
-          title="Reply"
-          @click="emit('reply')"
+    <div class="mesh-message-box">
+      <span class="mesh-message-author">{{ author }}</span>
+      <span class="mesh-message-body">
+        <span class="mesh-message-text"
+          ><template v-for="(part, index) in parts" :key="index"
+            ><strong v-if="part.isMention" class="mesh-message-mention">{{ part.text }}</strong
+            ><template v-else>{{ part.text }}</template></template
+          ></span
         >
-          <ReplyIcon />
-        </button>
+        <span v-if="delivery || canReply" class="mesh-message-facts">
+          {{ delivery }}
+          <button
+            v-if="canReply"
+            type="button"
+            class="mesh-message-reply"
+            :aria-label="`Reply to ${author}`"
+            title="Reply"
+            @click="emit('reply')"
+          >
+            <ReplyIcon />
+          </button>
+        </span>
       </span>
-    </span>
+    </div>
+    <time
+      class="mesh-message-time"
+      :datetime="new Date(message.recordedAt).toISOString()"
+      :title="dateAndTime(message.recordedAt)"
+      >{{ hoursAndMinutes(message.recordedAt) }}</time
+    >
   </li>
 </template>
 
@@ -61,21 +65,34 @@ const delivery = computed(() => deliveryLabel(props.message))
 </script>
 
 <style scoped>
+/* The time stands outside the box, on the side of the chat the message is on. */
 .mesh-message {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: baseline;
+  align-self: flex-start;
+  gap: 8px;
+  max-width: min(94%, 664px);
+  margin-top: 8px;
+}
+
+.mesh-message-box {
   position: relative;
   display: grid;
-  align-self: flex-start;
   gap: 1px;
   box-sizing: border-box;
-  max-width: min(88%, 620px);
-  margin-top: 8px;
+  min-width: 0;
   padding: 5px 10px 6px;
   /* Just enough to tell one message from the next. */
   background: color-mix(in srgb, var(--mesh-ink, #ffffff) 1.5%, transparent);
 }
 
 .mesh-message--own {
+  flex-direction: row;
   align-self: flex-end;
+}
+
+.mesh-message--own .mesh-message-box {
   background: color-mix(in srgb, var(--mesh-accent-ink, #ffffff) 6%, transparent);
 }
 
@@ -102,7 +119,7 @@ const delivery = computed(() => deliveryLabel(props.message))
   white-space: nowrap;
 }
 
-/* The time ends the message's last line where it fits, and has its own where it doesn't. */
+/* What became of it ends the message's last line where it fits, and has its own where it doesn't. */
 .mesh-message-body {
   display: flex;
   flex-wrap: wrap;
@@ -125,13 +142,22 @@ const delivery = computed(() => deliveryLabel(props.message))
   color: var(--mesh-accent-ink, #ffffff);
 }
 
-.mesh-message-facts {
-  margin-left: auto;
+.mesh-message-facts,
+.mesh-message-time {
   font-size: 10px;
   letter-spacing: 0.08em;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+}
+
+.mesh-message-facts {
+  margin-left: auto;
+}
+
+/* Digits of one width, so that the boxes beside them line up. */
+.mesh-message-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Taller than the line it is on, which it leaves as it is. */
