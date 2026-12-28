@@ -13,6 +13,12 @@
     @zoom-out="zoomOut"
     @go-to-location="goToLocation"
   >
+    <CommsMeshAreaButton
+      v-if="hasMeshArea"
+      :is-drawing="meshAreaDrawing"
+      :is-open="meshAreaOpen"
+      @click="toggleMeshAreaDrawing"
+    />
     <template #layers>
       <!-- First, so that a phone's mesh panel, which covers the rail's foot, leaves it in reach. -->
       <CommsMeshKeyButton v-if="hasMeshKey" :is-shown="meshKeyShown" @click="toggleMeshKey" />
@@ -33,6 +39,7 @@ import MapRailGridMenu from '@sentinel/map-kit/controls/map-rail/MapRailGridMenu
 import MapRailRangeRingsButton from '@sentinel/map-kit/controls/map-rail/MapRailRangeRingsButton.vue'
 import MapSideRail from '@sentinel/map-kit/controls/map-rail/MapSideRail.vue'
 import CommsMeshKeyButton from './CommsMeshKeyButton.vue'
+import CommsMeshAreaButton from './mesh-area/CommsMeshAreaButton.vue'
 import type { GridSystemId } from '@sentinel/map-kit/utils/grids/gridSystem'
 
 defineProps<{
@@ -52,5 +59,11 @@ defineProps<{
   hasMeshKey: boolean
   meshKeyShown: boolean
   toggleMeshKey: () => void
+  /** The mesh is on the map, which an area of can be shown closer up. */
+  hasMeshArea: boolean
+  meshAreaDrawing: boolean
+  meshAreaOpen: boolean
+  /** Start drawing an area, or give up. */
+  toggleMeshAreaDrawing: () => void
 }>()
 </script>

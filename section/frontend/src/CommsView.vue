@@ -25,6 +25,7 @@
         :status="meshStatus"
       />
       <CommsMeshChat v-if="meshShown" />
+      <CommsMeshArea v-if="hasMeshArea" :area="meshArea" :mesh-drawing="meshDrawing" />
       <CommsSideMenu
         :zoom-in="zoomIn"
         :zoom-out="zoomOut"
@@ -38,6 +39,10 @@
         :has-mesh-key="hasMeshWorkspace"
         :mesh-key-shown="meshKeyShown"
         :toggle-mesh-key="() => (meshKeyShown = !meshKeyShown)"
+        :has-mesh-area="hasMeshArea"
+        :mesh-area-drawing="meshArea.isDrawing.value"
+        :mesh-area-open="meshArea.isOpen.value"
+        :toggle-mesh-area-drawing="meshArea.toggleDrawing"
       />
       <!-- msb-pane-search lives in MapSidebar, a sibling of <RouterView> in
            App.vue — see useSidebarPaneTarget for why this waits rather than
@@ -89,6 +94,10 @@ import MapLibreMap from '@sentinel/map-kit/MapLibreMap.vue'
 import CommsSideMenu from './CommsSideMenu.vue'
 import CommsMeshChat from './CommsMeshChat.vue'
 import CommsMeshWorkspace from './CommsMeshWorkspace.vue'
+import CommsMeshArea from './mesh-area/CommsMeshArea.vue'
+import { canFloat } from './mesh-area/floatingBox'
+import { useMeshArea } from './mesh-area/useMeshArea'
+import { useScreenSize } from './mesh-area/useScreenSize'
 import CommsFilter from './CommsFilter.vue'
 import { sidebarPaneSelector } from '@sentinel/shell-api/constants/sidebarPanes'
 import { useSidebarPaneTarget } from '@sentinel/shell-api/composables/useSidebarPaneTarget'
@@ -140,15 +149,23 @@ const ownMeshKeys = computed(
   () => new Set(meshRadios.value?.radios.map(({ publicKey }) => publicKey)),
 )
 const meshGround = computed(() => meshGroundFor(themeStore.mapTheme))
-const meshMapLayers = useMeshMapLayers({
-  visible: meshShown,
+// How the mesh is drawn, on this map and on the closer one of an area of it.
+const meshDrawing = {
   ground: meshGround,
   labelFields: toRef(commsStore, 'meshLabelFields'),
   ownKeys: ownMeshKeys,
   nodesShownForMinutes: toRef(commsStore, 'meshNodesShownMinutes'),
   labelFonts: { latin: 'Barlow Condensed Medium', other: 'Noto Sans Regular' },
+}
+const meshMapLayers = useMeshMapLayers({
+  ...meshDrawing,
+  visible: meshShown,
   coveredEdges: commsMapCoveredEdges,
 })
+// A phone has no room for a second map beside the first.
+const screenSize = useScreenSize()
+const hasMeshArea = computed(() => hasMeshWorkspace.value && canFloat(screenSize.value))
+const meshArea = useMeshArea({ isShown: hasMeshArea, ground: meshGround })
 // On a phone the rail MESH is chosen from is over the map it brings up.
 watch(meshShown, (isShown) => {
   if (isShown && isSidebarOverMap()) {
@@ -178,7 +195,9 @@ watch(useAprsReceiverPosition(), commsStore.setAprsReceiverPosition, { immediate
 // Right-click "SET LOCATION" menu (matches the Air/Space maps). Setting a
 // location dispatches sentinel:setUserLocation, which useUserLocation handles
 // app-wide; the marker then follows via the userLocation watcher.
-const ctxMenu = useMapContextMenu()
+const ctxMenu = useMapContextMenu(() =>
+  hasMeshArea.value ? [{ label: 'ZOOM IN ON AREA', onSelect: meshArea.start }] : [],
+)
 
 let _map: Map | null = null
 let _initialStyleUrl: string | null = null
@@ -282,6 +301,7 @@ function onMapCreated(m: Map) {
   startLocation()
   sentinelLocationMarks.attach(m)
   ctxMenu.attach(m)
+  meshArea.attach(m)
 }
 
 // ── side-menu handlers ─────────────────────────────────────────────────────
@@ -373,6 +393,7 @@ onMounted(() => {
 // operator left it, as the Air, Space and Sea maps do.
 onBeforeUnmount(() => {
   meshMapLayers.detach()
+  meshArea.detach()
   if (!_map) return
   const center = _map.getCenter()
   commsStore.saveMapState([center.lng, center.lat], _map.getZoom())
@@ -418,6 +439,7 @@ function onStyleLoaded(m: Map) {
   _gridControl?.initLayers()
   // After the grid, which then lifts the mesh above its dimming (MESH_LAYER_IDS).
   meshMapLayers.onStyleLoaded(m)
+  meshArea.onStyleLoaded(m)
   offlineTierRefresh.applyCurrentVersion()
 }
 </script>

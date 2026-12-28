@@ -7,6 +7,8 @@ export const MESH_LAYER = {
   // Labels without a symbol go over the nodes, to cover the one each stands for.
   bareNodeNames: 'mesh-bare-node-names',
   hoveredBareNodeName: 'mesh-hovered-bare-node-name',
+  areaFill: 'mesh-area-fill',
+  areaOutline: 'mesh-area-outline',
 } as const
 
 /** Every one of them, for a host that tells them from its own. Not all are drawn at once, and their order varies. */

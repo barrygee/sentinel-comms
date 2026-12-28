@@ -2,9 +2,20 @@ import { isAprsCategory, matchesAprsCategory, type AprsCategory } from '../utils
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { DEFAULT_MESH_LABEL_FIELDS, type MeshLabelFields } from '@sentinel/meshcore/map/meshLabel'
+import type { MeshAreaBounds } from '@sentinel/meshcore/map/MeshAreaLayer'
 import { usePersistedObject, usePersistedRef } from '@sentinel/shell-api/stores/_persist'
 import * as settingsApi from '@sentinel/shell-api/services/settingsApi'
 import type { RoutePoint } from '../utils/aprsRoutes'
+import type { FloatingBox } from '../mesh-area/floatingBox'
+
+/** Whether a saved value is an object with a number under each of `keys`. */
+function hasNumbers<Key extends string>(
+  saved: unknown,
+  keys: readonly Key[],
+): saved is Record<Key, number> {
+  if (typeof saved !== 'object' || saved === null) return false
+  return keys.every((key) => Number.isFinite((saved as Record<string, unknown>)[key]))
+}
 
 /** How the KISS TNC connection is doing (the snapshot's `kiss`). */
 export interface AprsKissInfo {
@@ -489,6 +500,31 @@ export const useCommsStore = defineStore('comms', () => {
     meshPanelHeight.value = height
   }
 
+  /**
+   * The area of the mesh's map shown closer up, and where its window is on the page: each null
+   * when there is none, or none chosen yet. Pinned, the window is in the sidebar instead.
+   */
+  const meshArea = usePersistedObject<{
+    bounds: MeshAreaBounds | null
+    box: FloatingBox | null
+    isPinned: boolean
+  }>('sentinel_comms_meshArea', { bounds: null, box: null, isPinned: false }, (saved) => {
+    const { bounds, box, isPinned } = saved as Record<string, unknown>
+    return {
+      bounds: hasNumbers(bounds, ['west', 'south', 'east', 'north']) ? bounds : null,
+      box: hasNumbers(box, ['left', 'top', 'width', 'height']) ? box : null,
+      isPinned: isPinned === true,
+    }
+  })
+  function setMeshArea(bounds: MeshAreaBounds | null, box: FloatingBox | null): void {
+    meshArea.value = { ...meshArea.value, bounds, box }
+  }
+  function setMeshAreaPinned(isPinned: boolean): void {
+    meshArea.value = { ...meshArea.value, isPinned }
+  }
+  /** Whether the zoomed-in map has, or is about to have, the sidebar's FILTER pane. */
+  const meshAreaNeedsPane = ref(false)
+
   // The MeshCore live map; its data and status live in `@sentinel/meshcore`.
   const meshLayerVisible = ref(false)
   function setMeshLayerVisible(visible: boolean): void {
@@ -650,6 +686,10 @@ export const useCommsStore = defineStore('comms', () => {
     setMeshLabelFields,
     meshPanelHeight,
     setMeshPanelHeight,
+    meshArea,
+    setMeshArea,
+    setMeshAreaPinned,
+    meshAreaNeedsPane,
     setMeshTraffic,
     aprsRetentionMinutes,
     setAprsRetentionMinutes,

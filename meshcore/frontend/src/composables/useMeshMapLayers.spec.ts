@@ -5,6 +5,7 @@ import type { MeshTransmission } from '../api/meshTypes'
 import { DEFAULT_MESH_LABEL_FIELDS } from '../map/meshLabel'
 import type { MapEdges } from '../map/mapFraming'
 import { MESH_LAYER } from '../map/meshLayerIds'
+import { MeshLivePacketsLayer } from '../map/MeshLivePacketsLayer'
 import { MeshTrafficCanvas } from '../map/MeshTrafficCanvas'
 import { MESH_PALETTES, type MeshGround } from '../map/meshPalette'
 import { useMeshLogStore } from '../stores/meshLogStore'
@@ -358,6 +359,19 @@ describe('useMeshMapLayers', () => {
       map.endMove()
       vi.advanceTimersByTime(100)
       expect(framesDrawn()).toHaveLength(1)
+    })
+
+    it('replays without moving on a map that stays where it is put', () => {
+      const { map, store, onStyleLoaded } = runLayers(undefined, { movesToRequests: false })
+      onStyleLoaded(map.asMap)
+      const replay = vi.spyOn(MeshLivePacketsLayer.prototype, 'replay')
+      store.requestOnMap({ kind: 'locate', position: [1, 2] })
+      expect(replay).not.toHaveBeenCalled()
+      const packet = meshPacketDetail('aa')
+      store.requestOnMap({ kind: 'replay', packet })
+      expect(replay).toHaveBeenCalledExactlyOnceWith(packet)
+      expect(map.easeTo).not.toHaveBeenCalled()
+      expect(map.fitBounds).not.toHaveBeenCalled()
     })
 
     it('drops a replay whose map went while it moved', () => {

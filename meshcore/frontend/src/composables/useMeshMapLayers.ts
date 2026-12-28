@@ -32,6 +32,11 @@ export interface MeshMapLayersOptions {
   nodesShownForMinutes?: Ref<number>
   /** What covers each edge of the map (px), so a replayed route is framed clear of it. */
   coveredEdges?: () => MapEdges
+  /**
+   * Whether the map moves to show what the operator asks for. By default it does. One that stays
+   * where it was put still plays a packet again, on whatever of its way is in view.
+   */
+  movesToRequests?: boolean
 }
 
 const MS_PER_MINUTE = 60_000
@@ -53,6 +58,7 @@ export function useMeshMapLayers({
   ownKeys = ref(new Set<string>()),
   nodesShownForMinutes = ref(Infinity),
   coveredEdges = () => NOTHING_COVERED,
+  movesToRequests = true,
 }: MeshMapLayersOptions): {
   onStyleLoaded: (map: MapLibreMap) => void
   /** Let go of the map. Call it before the map is removed. */
@@ -160,6 +166,10 @@ export function useMeshMapLayers({
 
   function showOnMap(request: MeshMapRequest): void {
     if (!layers) return
+    if (!movesToRequests) {
+      if (request.kind === 'replay') layers.packets.replay(request.packet)
+      return
+    }
     if (request.kind === 'locate') {
       centreOnPlace(layers.map, request.position, framePadding())
       return
