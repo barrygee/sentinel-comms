@@ -365,10 +365,20 @@ describe('a conversation', () => {
     const entries = wrapper.findAll('.mesh-message').map((entry) => entry.text())
     const time = hoursAndMinutes(HEARD_AT)
     expect(entries).toEqual([
-      `Bobmessage 1${time}`,
+      `Bobmessage 1 ${time}`,
       `Unknown sendermessage 2${time}`,
-      `Youhello${time} · Sent`,
+      `YouhelloSent ${time}`,
     ])
+    // The box holds the message and what became of it; the time stands beside it.
+    expect(wrapper.findAll('.mesh-message-box').map((box) => box.text())).toEqual([
+      'Bobmessage 1',
+      'Unknown sendermessage 2',
+      'YouhelloSent',
+    ])
+    // With no name to answer and nothing sent, there is nothing to add to the second.
+    expect(
+      wrapper.findAll('.mesh-message').map((entry) => entry.find('.mesh-message-facts').exists()),
+    ).toEqual([true, false, true])
     const when = wrapper.get('.mesh-message time').attributes()
     expect(when.datetime).toBe(new Date(HEARD_AT + 1).toISOString())
     expect(when.title).toBe(dateAndTime(HEARD_AT + 1))
@@ -694,7 +704,7 @@ describe('writing', () => {
     ]
     answer.resolve(messages[0]!)
     await flushPromises()
-    expect(wrapper.get('[role="log"]').text()).toMatch(/hello\d\d:\d\d · Delivered$/)
+    expect(wrapper.get('[role="log"]').text()).toMatch(/helloDelivered \d\d:\d\d$/)
     expect(field('Message').element.value).toBe('')
   })
 
