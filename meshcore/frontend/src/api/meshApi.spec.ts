@@ -281,6 +281,13 @@ describe('createMeshApi', () => {
         { publicKey: 'ab', latitude: 54.9, longitude: -1.6 },
       ],
       [
+        'an announcement of the radio, which takes nothing',
+        (api) => api.announceRadio(),
+        'POST',
+        '/sending/announcement',
+        {},
+      ],
+      [
         'the radio’s default scope',
         (api) => api.setDefaultScope('northeast'),
         'PUT',

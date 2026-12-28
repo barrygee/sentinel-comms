@@ -34,6 +34,7 @@ function fakeApi() {
     sendMessage: vi.fn<MeshApi['sendMessage']>(),
     signInToSend: vi.fn<MeshApi['signInToSend']>(),
     addScope: vi.fn<MeshApi['addScope']>(),
+    announceRadio: vi.fn<MeshApi['announceRadio']>(),
     removeScope: vi.fn<MeshApi['removeScope']>(),
     listRadios: vi.fn<MeshApi['listRadios']>(),
     forgetRadio: vi.fn<MeshApi['forgetRadio']>(),

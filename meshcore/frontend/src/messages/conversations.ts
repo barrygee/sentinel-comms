@@ -14,6 +14,15 @@ export interface MeshConversation {
 
 const PUBLIC_KEY_DIGITS = 64
 
+/** Those who can be written to without being in the radio's contacts: it adds them on sending. */
+export interface MeshPeople {
+  isPerson: (publicKey: string) => boolean
+  /** The public keys of those a conversation was started with. */
+  started: readonly string[]
+}
+
+const NOBODY_ELSE: MeshPeople = { isPerson: () => false, started: [] }
+
 /**
  * The whole key a direct message belongs to. The radio gives only the start of a key it can't match
  * to one node, so that is completed from its contacts when only one fits.
@@ -32,11 +41,13 @@ function wholeKey(peerPublicKey: string, radio: MeshSendingRadio | null): string
  *
  * @param messages newest first, as the API gives them
  * @param nameOf a node's name by its public key, or null when it isn't known
+ * @param people who can be written to besides the radio's contacts
  */
 export function meshConversations(
   messages: readonly MeshMessage[],
   radio: MeshSendingRadio | null,
   nameOf: (publicKey: string) => string | null,
+  people: MeshPeople = NOBODY_ELSE,
 ): MeshConversation[] {
   const conversations = new Map<string, MeshConversation>()
   const contactNames = new Map(radio?.contacts.map(({ publicKey, name }) => [publicKey, name]))
@@ -51,9 +62,11 @@ export function meshConversations(
     // The other node's own name for itself, when nothing else knows it.
     const spokenName = message.direction === 'in' ? message.senderName : null
     const label = isChannel ? id : (nodeName(id) ?? spokenName ?? id.slice(0, 8))
-    const started = { key, label, isChannel, target: null, messages: [] }
-    conversations.set(key, started)
-    return started
+    const isReachable = radio !== null && !isChannel && people.isPerson(id)
+    const target = isReachable ? { contactKey: id } : null
+    const conversation: MeshConversation = { key, label, isChannel, target, messages: [] }
+    conversations.set(key, conversation)
+    return conversation
   }
   for (const message of messages) conversationWith(message).messages.unshift(message)
 
@@ -66,7 +79,8 @@ export function meshConversations(
   for (const { index, name } of radio?.channels ?? []) {
     offer(`channel:${name}`, name, true, { channelIndex: index, channelName: name })
   }
-  for (const { publicKey } of radio?.contacts ?? []) {
+  const contactKeys = radio?.contacts.map(({ publicKey }) => publicKey) ?? []
+  for (const publicKey of new Set([...contactKeys, ...(radio ? people.started : [])])) {
     const label = nodeName(publicKey) ?? publicKey.slice(0, 8)
     offer(`node:${publicKey}`, label, false, { contactKey: publicKey })
   }

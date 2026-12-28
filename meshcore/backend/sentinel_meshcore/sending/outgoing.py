@@ -18,7 +18,7 @@ class ChannelTarget:
 
 @dataclass(frozen=True)
 class RadioContact:
-    """Someone in the radio's contact list who can be written to."""
+    """Someone who can be written to: in the radio's contact list, or to be added to it on sending."""
 
     public_key: str
     name: str | None

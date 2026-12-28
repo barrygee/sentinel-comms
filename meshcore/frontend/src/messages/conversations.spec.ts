@@ -62,6 +62,31 @@ describe('meshConversations', () => {
     }
   })
 
+  describe('with people the radio doesn’t have as contacts', () => {
+    const DAN_KEY = 'dd'.repeat(32)
+    const people = (started: string[] = []) => ({
+      isPerson: (publicKey: string) => publicKey === DAN_KEY,
+      started,
+    })
+
+    it('lets one who wrote be answered, but only with a radio to answer by', () => {
+      const messages = [direct(1, { peerPublicKey: DAN_KEY })]
+      const targetWith = (radio: typeof RADIO | null) =>
+        meshConversations(messages, radio, nobody, people())[0]!.target
+      expect(targetWith(RADIO)).toEqual({ contactKey: DAN_KEY })
+      expect(targetWith(null)).toBeNull()
+    })
+
+    it('offers those a conversation was started with, each once', () => {
+      const keysWith = (radio: typeof RADIO | null) =>
+        meshConversations([], radio, nobody, people([DAN_KEY, ALICE_KEY]))
+          .filter(({ isChannel }) => !isChannel)
+          .map(({ key }) => key)
+      expect(keysWith(RADIO)).toEqual([`node:${ALICE_KEY}`, `node:${DAN_KEY}`])
+      expect(keysWith(null)).toEqual([])
+    })
+  })
+
   it('completes a shortened key only when one contact fits', () => {
     const shortened = [direct(1, { peerPublicKey: ALICE_KEY.slice(0, 12) })]
     const twin = { publicKey: `${ALICE_KEY.slice(0, 60)}ffff`, name: 'Twin' }

@@ -49,7 +49,10 @@ const KINDS: Record<
 }
 
 const props = defineProps<{
-  api: Pick<MeshApi, 'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope'>
+  api: Pick<
+    MeshApi,
+    'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope' | 'announceRadio'
+  >
   /** Which of the two it has. */
   kind: MeshConversationKind
 }>()

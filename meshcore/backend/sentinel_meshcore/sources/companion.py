@@ -1,7 +1,7 @@
 """The operator's own companion radio, read for as long as it is wanted, and asked to send their messages.
 
-Only :meth:`CompanionSource.send` makes the radio transmit. Every other command
-is between Sentinel and the radio itself.
+Only :meth:`CompanionSource.send` and :meth:`CompanionSource.announce` make the
+radio transmit. Every other command is between Sentinel and the radio itself.
 """
 
 from __future__ import annotations
@@ -64,6 +64,7 @@ CONDITION_REFRESH_S = 300.0
 
 _NO_ANSWER = "The companion radio didn’t answer, so the message may or may not have been sent."
 _LOCATION_UNANSWERED = "The companion radio didn’t answer, so its location may or may not have changed."
+_ANNOUNCEMENT_UNANSWERED = "The companion radio didn’t answer, so it may or may not have been announced."
 _DEFAULT_SCOPE_UNANSWERED = "The companion radio didn’t answer, so its default scope may or may not have changed."
 # In place of a scope's key: go back to the radio's own setting.
 _NO_SCOPE_KEY = bytes(16)
@@ -237,6 +238,15 @@ class CompanionSource(ReconnectingSource):
         """
         await self._ask_radio(lambda radio: self._change_default_scope(radio, scope), _DEFAULT_SCOPE_UNANSWERED)
 
+    async def announce(self) -> None:
+        """Have the radio tell everyone in reach who it is, once, so that they can write to it.
+
+        Raises:
+            RadioRefusedError: when it wasn't announced.
+            OutcomeUnknownError: when the radio didn't say.
+        """
+        await self._ask_radio(self._send_advert, _ANNOUNCEMENT_UNANSWERED)
+
     async def _ask_radio(self, carry_out: Callable[[MeshCore], Awaitable[None]], unanswered: str) -> None:
         """Queue something for the radio, and wait until it has agreed to it."""
         if self._radio is None:
@@ -318,6 +328,38 @@ class CompanionSource(ReconnectingSource):
         self._default_scope = scope
         await self._listener.learn_radio(self._describe_radio(radio))
 
+    async def _send_advert(self, radio: MeshCore) -> None:
+        await self._use_scope(radio, "")
+        answer = await radio.commands.send_advert(flood=True)
+        if answer.is_error():
+            if "error_code" in answer.payload:
+                raise RadioRefusedError("The companion radio refused to announce itself.")
+            raise OutcomeUnknownError(_ANNOUNCEMENT_UNANSWERED)
+
+    async def _add_contact(self, radio: MeshCore, contact: RadioContact) -> None:
+        """Put someone in the radio's contacts: it can neither write to anyone else nor read what they send."""
+        answer = await radio.commands.add_contact(
+            {
+                "public_key": contact.public_key,
+                "adv_name": contact.name or "",
+                "type": int(NodeRole.COMPANION),
+                "flags": 0,
+                # No route known yet: the first message goes by every one.
+                "out_path": "",
+                "out_path_len": -1,
+                "out_path_hash_mode": 0,
+                # Their next advert, being later, fills these in.
+                "last_advert": 0,
+                "adv_lat": 0.0,
+                "adv_lon": 0.0,
+            }
+        )
+        if answer.is_error():
+            raise RadioRefusedError(
+                "The companion radio couldn’t add them to its contacts, so the message wasn’t sent. Its list may be full."
+            )
+        self._contacts[contact.public_key] = contact
+
     async def _transmit(self, radio: MeshCore, message: OutgoingMessage) -> None:
         target = message.target
         if isinstance(target, ChannelTarget):
@@ -326,6 +368,8 @@ class CompanionSource(ReconnectingSource):
             await self._use_scope(radio, message.scope)
             answer = await radio.commands.send_chan_msg(target.index, message.text, message.timestamp)
         else:
+            if target.public_key not in self._contacts:
+                await self._add_contact(radio, target)
             confirmation_due = message.timestamp - CONFIRMATION_LIMIT_S
             if any(
                 earlier.target == target and earlier.timestamp <= confirmation_due for earlier in self._awaited.values()

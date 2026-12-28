@@ -64,6 +64,8 @@ export interface MeshApi {
   setChannelScope(channelIndex: number, channelName: string, scope: string): Promise<void>
   /** Set the scope the companion radio falls back on; an empty one is none. */
   setDefaultScope(scope: string): Promise<void>
+  /** Have the radio tell everyone in reach who it is, once: only those who heard can write to it. */
+  announceRadio(): Promise<void>
   /** The companion radios that have been connected, with their locations. */
   listRadios(): Promise<MeshRadios>
   /** Take a radio that isn't connected off that list. */
@@ -191,6 +193,10 @@ export function createMeshApi(baseUrl: string, fetchImpl?: typeof fetch): MeshAp
     },
     setDefaultScope: async (scope) => {
       await sendJson('PUT', '/sending/default-scope', { scope })
+    },
+    announceRadio: async () => {
+      // The server takes only JSON here, so there is a body, though it has nothing to say.
+      await sendJson('POST', '/sending/announcement', {})
     },
     listRadios: () => getJson('/sending/radios'),
     forgetRadio: async (publicKey) => {

@@ -327,6 +327,17 @@ def create_sending_router(sender: MessageSender) -> APIRouter:
         except SendingError as exc:
             _refuse(exc)
 
+    @router.post("/sending/announcement", status_code=204)
+    async def announce_radio(token: SendingToken = "") -> None:
+        """Have the companion radio tell everyone in reach who it is, once. It can only be written to by those who heard.
+
+        The errors are those of sending a message, with the reason; 429 is also one too soon after the last.
+        """
+        try:
+            await sender.announce(token)
+        except SendingError as exc:
+            _refuse(exc)
+
     @router.get("/sending/radios", response_model=KnownRadiosResponse)
     async def known_radios(token: SendingToken = "") -> KnownRadiosResponse:
         """The companion radios that have been connected, the latest first, with their locations."""

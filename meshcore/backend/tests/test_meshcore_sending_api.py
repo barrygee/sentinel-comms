@@ -59,6 +59,7 @@ class FakeConnection(CompanionSource):
         self.sent = []
         self.locations = []
         self.default_scopes = []
+        self.announcements = 0
         self.failure: Exception | None = None
 
     def ready_radio(self):
@@ -76,6 +77,11 @@ class FakeConnection(CompanionSource):
 
     async def set_default_scope(self, scope):
         self.default_scopes.append(scope)
+        if self.failure is not None:
+            raise self.failure
+
+    async def announce(self):
+        self.announcements += 1
         if self.failure is not None:
             raise self.failure
 
@@ -313,6 +319,98 @@ class TestTheMessage:
         answer = await send(client)
         assert (answer.status_code, answer.json()["detail"]) == (code, str(failure))
         assert [message["status"] for message in await stored(client)] == [status]
+
+
+async def hear_advert(container, seed: int, name: str, role: int) -> str:
+    """Let a node announce itself, and return its key."""
+    raw = build.packet(build.ADVERT, build.advert(seed, content=build.app_data(name, role=role)))
+    await container.ingest(PacketObservation("mqtt:lan", "ee" * 32, 1_800_000_000_000, raw))
+    return build.public_key_hex(seed)
+
+
+class TestSomeoneNotInTheContacts:
+    async def test_who_announced_themselves_can_be_written_to(self, container, client, connection):
+        key = await hear_advert(container, 5, "Erin", role=1)
+        answer = await send(client, target={"contactKey": key})
+        assert (answer.status_code, answer.json()["peerPublicKey"]) == (200, key)
+        assert connection.sent[0].target == RadioContact(key, "Erin")
+
+    async def test_a_repeater_can_not(self, container, client, connection):
+        key = await hear_advert(container, 5, "Hill", role=2)
+        answer = await send(client, target={"contactKey": key})
+        assert (answer.status_code, connection.sent) == (409, [])
+        assert "isn’t someone" in answer.json()["detail"]
+
+    async def test_nor_can_the_radio_itself(self, container, client, connection):
+        key = await hear_advert(container, 5, "Base", role=1)
+        connection.radio = dataclasses.replace(RADIO, public_key=key)
+        assert ((await send(client, target={"contactKey": key})).status_code, connection.sent) == (409, [])
+
+
+class TestAnnouncing:
+    @staticmethod
+    async def announce(client) -> httpx.Response:
+        return await client.post("/sending/announcement", json={})
+
+    async def test_only_a_signed_in_browser_can(self, container, client, connection):
+        async with browser(container) as other:
+            assert (await self.announce(other)).status_code == 403
+        assert connection.announcements == 0
+        assert (await self.announce(client)).status_code == 204
+        assert connection.announcements == 1
+
+    async def test_needs_a_connected_radio(self, container, client, connection):
+        connection.radio = None
+        assert (await self.announce(client)).status_code == 409
+        container.apply_config(MeshcoreConfig())
+        assert (await self.announce(client)).status_code == 409
+        assert connection.announcements == 0
+
+    async def test_waits_ten_minutes_between_two(self, client, connection, monkeypatch):
+        now = time.time()
+        monkeypatch.setattr(message_sender.time, "time", lambda: now)
+        await self.announce(client)
+        too_soon = await self.announce(client)
+        assert (too_soon.status_code, too_soon.headers["Retry-After"]) == (429, "600")
+        assert "just announced" in too_soon.json()["detail"]
+        monkeypatch.setattr(message_sender.time, "time", lambda: now + 599)
+        assert (await self.announce(client)).status_code == 429
+        monkeypatch.setattr(message_sender.time, "time", lambda: now + 601)
+        assert (await self.announce(client)).status_code == 204
+        assert connection.announcements == 2
+
+    @pytest.mark.parametrize(
+        ("failure", "status", "next_status"),
+        [
+            # Nothing went out, so it can be tried again at once.
+            (RadioRefusedError("no"), 502, 204),
+            # It may have gone out, so it counts.
+            (OutcomeUnknownError("silence"), 504, 429),
+        ],
+    )
+    async def test_says_why_it_failed(self, client, connection, failure, status, next_status):
+        connection.failure = failure
+        answer = await self.announce(client)
+        assert (answer.status_code, answer.json()["detail"]) == (status, str(failure))
+        connection.failure = None
+        assert (await self.announce(client)).status_code == next_status
+
+    async def test_counts_towards_the_hours_airtime(self, client, connection, monkeypatch):
+        monkeypatch.setattr(message_sender, "message_airtime_s", lambda _bytes, _settings: 10.0)
+        monkeypatch.setattr(message_sender, "hourly_allowance_s", lambda _settings: 15.0)
+        now = time.time()
+        monkeypatch.setattr(message_sender.time, "time", lambda: now)
+        await self.announce(client)
+        full = await send(client)
+        assert (full.status_code, full.headers["Retry-After"], connection.sent) == (429, "3600", [])
+        # An hour later it no longer does.
+        monkeypatch.setattr(message_sender.time, "time", lambda: now + 3_601)
+        assert (await send(client)).status_code == 200
+
+    async def test_is_refused_when_the_hour_is_used_up(self, client, connection, monkeypatch):
+        monkeypatch.setattr(message_sender, "hourly_allowance_s", lambda _settings: 0.0)
+        assert (await self.announce(client)).status_code == 429
+        assert connection.announcements == 0
 
 
 class TestAfterwards:

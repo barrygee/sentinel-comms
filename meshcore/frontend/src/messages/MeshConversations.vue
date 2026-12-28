@@ -1,6 +1,11 @@
 <template>
   <div class="mesh-conversations" :class="{ 'mesh-conversations--side-by-side': isSideBySide }">
     <div v-if="isSideBySide || !openConversation" class="mesh-conversations-list">
+      <MeshDirectActions
+        v-if="kind === 'direct' && store.sending?.radio"
+        :api="api"
+        @start="choose(store.startWith($event))"
+      />
       <p class="mesh-conversations-note" role="status">{{ note }}</p>
       <ul v-if="listed.length > 0" class="mesh-conversations-rows" :aria-label="KIND_LABELS[kind]">
         <MeshConversationRow
@@ -48,6 +53,7 @@ import { useMeshMessagesStore, type MeshConversationKind } from '../stores/meshM
 import { useMeshStore } from '../stores/meshStore'
 import MeshConversationRow from './MeshConversationRow.vue'
 import MeshConversationView from './MeshConversationView.vue'
+import MeshDirectActions from './MeshDirectActions.vue'
 
 const ROWS_AT_A_TIME = 100
 
@@ -57,7 +63,10 @@ const KIND_LABELS: Record<MeshConversationKind, string> = {
 }
 
 const props = defineProps<{
-  api: Pick<MeshApi, 'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope'>
+  api: Pick<
+    MeshApi,
+    'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope' | 'announceRadio'
+  >
   kind: MeshConversationKind
   /** Lists only the conversations with this in their name. */
   searchText: string
