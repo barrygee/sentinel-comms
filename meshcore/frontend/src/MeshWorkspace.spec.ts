@@ -111,13 +111,22 @@ describe('the chat', () => {
   })
 
   it('has the keyboard when it opens, and gives it back when it closes', async () => {
-    await mountWorkspace()
+    await mountWorkspace(MESH_CHAT_BESIDE_MAP_PX - 1)
     await openChat()
     expect(document.activeElement!.textContent).toContain('Channels')
     await workspace.get('button[aria-label="Close chat"]').trigger('click')
     await flushPromises()
     expect(column().exists()).toBe(false)
     expect(document.activeElement).toBe(chatButton().element)
+  })
+
+  it('is closed by the button that opened it, and no other, while that is beside it', async () => {
+    await mountWorkspace()
+    await openChat()
+    expect(workspace.find('button[aria-label="Close chat"]').exists()).toBe(false)
+    await chatButton().trigger('click')
+    await flushPromises()
+    expect(column().exists()).toBe(false)
   })
 
   it('leaves the keyboard alone when it closes without it', async () => {

@@ -25,6 +25,7 @@ interface MenuProps {
   selectedLabel: string
   disabled: boolean
   asWritten: boolean
+  large: boolean
 }
 
 function mountMenu(props: Partial<MenuProps> = {}) {
@@ -300,6 +301,23 @@ describe('MeshSelectMenu', () => {
     await menu.press('Escape')
     await nextTick()
     expect(openOptions()).toEqual([])
+  })
+
+  it('takes its looks, closed and open, and grows to its longest option only when large', async () => {
+    const { wrapper, trigger } = mountMenu({ asWritten: true, large: true })
+    await trigger.trigger('click')
+    const popup = document.querySelector<HTMLElement>('.mesh-select-menu-popup')!
+    const looks = ['mesh-select-menu--as-written', 'mesh-select-menu--large']
+    expect(trigger.classes()).toEqual(expect.arrayContaining(looks))
+    expect([...popup.classList]).toEqual(expect.arrayContaining(looks))
+    expect([popup.style.width, popup.style.minWidth]).toEqual(['', '0px'])
+    wrapper.unmount()
+
+    const plain = mountMenu()
+    await plain.trigger.trigger('click')
+    const plainPopup = document.querySelector<HTMLElement>('.mesh-select-menu-popup')!
+    expect(plainPopup.className).not.toMatch(/--large|--as-written/)
+    expect([plainPopup.style.width, plainPopup.style.minWidth]).toEqual(['0px', ''])
   })
 
   it('has no accessibility violations, closed or open', async () => {

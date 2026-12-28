@@ -170,21 +170,25 @@ watch(useElementSize(messagesRef).height, showLatest)
   align-items: center;
   gap: 12px;
   min-height: 44px;
-  padding-inline: var(--mesh-panel-gutter, 20px);
+  padding: 8px var(--mesh-panel-gutter, 20px);
 }
 
 .mesh-conversation-back {
   display: grid;
   flex: none;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-inline: calc(-1 * var(--mesh-panel-gutter, 20px)) -12px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
-  background: none;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+  background: var(--mesh-control-bg, rgb(255 255 255 / 6%));
+  color: var(--mesh-ink, #ffffff);
   cursor: pointer;
+}
+
+.mesh-conversation-back:hover {
+  background: var(--mesh-control-hover-bg, rgb(255 255 255 / 12%));
+  color: var(--mesh-accent-ink, #ffffff);
 }
 
 .mesh-conversation-back > * {
@@ -198,11 +202,10 @@ watch(useElementSize(messagesRef).height, showLatest)
 }
 
 .mesh-conversation-name {
-  flex: 1;
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -214,7 +217,8 @@ watch(useElementSize(messagesRef).height, showLatest)
 }
 
 .mesh-conversation-scope {
-  flex: 0 1 165px;
+  flex: 0 1 200px;
+  margin-left: auto;
   justify-content: flex-end;
 }
 

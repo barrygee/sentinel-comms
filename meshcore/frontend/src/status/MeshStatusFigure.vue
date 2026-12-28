@@ -11,26 +11,31 @@ defineProps<{ label: string }>()
 </script>
 
 <style scoped>
+/*
+ * As a packet's facts are (MeshFactList): a line each, what it is standing out more than the
+ * value. The columns are those of the symbols above (MeshLegend).
+ */
 .mesh-status-figure {
   display: grid;
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: baseline;
+  gap: 16px;
 }
 
 .mesh-status-figure-label {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--mesh-ink, #ffffff);
 }
 
 .mesh-status-figure-value {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 20px;
   /* Digits of one width, so a changing figure doesn't nudge the rest. */
   font-variant-numeric: tabular-nums;
-  color: var(--mesh-ink, #ffffff);
+  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 </style>

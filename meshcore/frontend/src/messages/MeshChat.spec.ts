@@ -96,7 +96,9 @@ describe('MeshChat', () => {
     expect(document.activeElement).toBe(tab('Direct').element)
   })
 
-  it('asks its host to close it, and to read the messages again', async () => {
+  it('asks its host to close it, where the host gives no other way, and to read the messages again', async () => {
+    expect(chat.find('button[aria-label="Close chat"]').exists()).toBe(false)
+    await chat.setProps({ isClosable: true })
     await chat.get('button[aria-label="Close chat"]').trigger('click')
     expect(chat.emitted('close')).toHaveLength(1)
     chat.getComponent(MeshConversations).vm.$emit('changed')

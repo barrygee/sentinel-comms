@@ -1,13 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeMeshMap } from '../testing/fakeMeshMap'
 import { MESH_PALETTES } from './meshPalette'
-import {
-  BARE_LABEL_IMAGE_ID,
-  LABEL_IMAGE_ID,
-  nodeImageId,
-  OWN_LABEL_IMAGE_ID,
-  putMeshImages,
-} from './meshSymbolImages'
+import { BARE_LABEL_IMAGE_ID, LABEL_IMAGE_ID, nodeImageId, putMeshImages } from './meshSymbolImages'
 import { MESH_NODE_SYMBOLS } from './meshSymbols'
 
 /**
@@ -22,7 +16,8 @@ class FakePath {
 
 function fakeContext() {
   let fillStyle = ''
-  const painted: Record<string, string> = {}
+  const painted: Record<string, unknown> = {}
+  let circle = {}
   const rectangles: Record<string, number[]> = {}
   return {
     translate: vi.fn(),
@@ -30,7 +25,14 @@ function fakeContext() {
     set fillStyle(colour: string) {
       fillStyle = colour
     },
-    fill: ({ path }: FakePath) => Object.assign(painted, { path, fill: fillStyle }),
+    beginPath: vi.fn(),
+    arc: (x: number, y: number, radius: number) => (circle = { centre: [x, y], radius }),
+    // The circle is filled as it was drawn, the dot as a path.
+    fill: (shape?: FakePath) =>
+      Object.assign(
+        painted,
+        shape ? { path: shape.path, fill: fillStyle } : { circle: { ...circle, fill: fillStyle } },
+      ),
     fillRect: (left: number, top: number, width: number, height: number) =>
       (rectangles[fillStyle] = [left, top, width, height]),
     getImageData: (_left: number, _top: number, width: number, height: number) => ({
@@ -57,13 +59,14 @@ describe('putMeshImages', () => {
     const map = new FakeMeshMap()
     const palette = MESH_PALETTES.dark
     putMeshImages(map.asMap, palette)
-    expect(map.images.size).toBe(13)
+    expect(map.images.size).toBe(12)
     // A clear square of 26 px, at twice the size.
     const node = {
       width: 52,
       height: 52,
       path: MESH_NODE_SYMBOLS.sensor.path,
       fill: palette.nodes.sensor,
+      circle: expect.anything(),
     }
     expect(map.images.get(nodeImageId('sensor'))).toEqual(node)
     expect(map.images.get(nodeImageId('repeater'))).toMatchObject({ fill: palette.nodes.repeater })
@@ -88,17 +91,13 @@ describe('putMeshImages', () => {
     })
   })
 
-  it('puts dots that can be seen on the labels of a map whose own are black', () => {
+  it('puts each dot in the middle of a larger circle of the labels’ ground', () => {
     const map = new FakeMeshMap()
-    putMeshImages(map.asMap, MESH_PALETTES.dark)
-    expect(map.images.get(OWN_LABEL_IMAGE_ID)).toEqual(map.images.get(LABEL_IMAGE_ID))
-    putMeshImages(map.asMap, MESH_PALETTES.bright)
-    const rectangles = { '#000000': [0, 0, 80, 52] }
-    const { path } = MESH_NODE_SYMBOLS.none
-    const label = { width: 80, height: 52, rectangles, path }
-    expect(map.images.get(LABEL_IMAGE_ID)).toEqual({ ...label, fill: '#ffffff' })
-    expect(map.images.get(OWN_LABEL_IMAGE_ID)).toEqual({ ...label, fill: '#7a5cff' })
-    expect(map.images.get(nodeImageId('none'))).toMatchObject({ fill: '#000000' })
+    putMeshImages(map.asMap, MESH_PALETTES.mint)
+    // 13 px across, at twice the size.
+    const circle = { centre: [26, 26], radius: 13, fill: '#151618' }
+    expect(map.images.get(nodeImageId('room'))).toMatchObject({ circle, fill: '#ff9f43' })
+    expect(map.images.get(nodeImageId('room', true))).toMatchObject({ circle, fill: '#ffffff' })
   })
 
   it('draws the label for a node without a symbol as a pill without room for a dot', () => {
@@ -121,7 +120,7 @@ describe('putMeshImages', () => {
   it('draws every label on the palette’s own ground', () => {
     const map = new FakeMeshMap()
     putMeshImages(map.asMap, MESH_PALETTES.mint)
-    for (const imageId of [LABEL_IMAGE_ID, OWN_LABEL_IMAGE_ID, BARE_LABEL_IMAGE_ID]) {
+    for (const imageId of [LABEL_IMAGE_ID, BARE_LABEL_IMAGE_ID]) {
       const { rectangles } = map.images.get(imageId) as { rectangles: Record<string, number[]> }
       expect(Object.keys(rectangles)).toEqual(['#151618'])
     }
@@ -131,7 +130,7 @@ describe('putMeshImages', () => {
     const map = new FakeMeshMap()
     putMeshImages(map.asMap, MESH_PALETTES.dark)
     putMeshImages(map.asMap, MESH_PALETTES.night)
-    expect(map.images.size).toBe(13)
+    expect(map.images.size).toBe(12)
     expect(map.images.get(nodeImageId('room'))).toMatchObject({
       fill: MESH_PALETTES.night.nodes.room,
     })

@@ -5,10 +5,9 @@
     custom-keyboard
     :disabled="disabled"
     :loading="disabled"
-    :class="{ 'mesh-select-menu--as-written': asWritten }"
-    :menu-class="
-      asWritten ? 'mesh-select-menu-popup mesh-select-menu--as-written' : 'mesh-select-menu-popup'
-    "
+    :class="lookClasses"
+    :menu-align="large ? 'end' : 'trigger'"
+    :menu-class="['mesh-select-menu-popup', ...lookClasses].join(' ')"
     :menu-attrs="{ id: listId, role: 'listbox', 'aria-label': accessibleName }"
     :aria-label="accessibleName"
     :aria-disabled="disabled || undefined"
@@ -63,7 +62,7 @@ export interface MeshSelectOption<Value> {
  * A list to choose one thing from: the app's own dropdown, with a keyboard. Typing goes to
  * the first option with that text in its label, or whose value starts with it.
  */
-import { nextTick, ref, shallowRef, useId } from 'vue'
+import { computed, nextTick, ref, shallowRef, useId } from 'vue'
 import BaseSelectMenu from '@sentinel/ui/base/BaseSelectMenu.vue'
 
 /** A pause this long starts a new search. */
@@ -78,6 +77,8 @@ const props = defineProps<{
   disabled?: boolean
   /** Show the labels as they are written, not in capitals. */
   asWritten?: boolean
+  /** Larger text and rows, in a list as wide as its longest option. */
+  large?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: Value] }>()
 
@@ -91,6 +92,12 @@ const offered = shallowRef<readonly MeshSelectOption<Value>[]>([])
 
 let typed = ''
 let lastTypedAt = 0
+
+/** The looks asked for, which the closed menu and its list both take. */
+const lookClasses = computed(() => [
+  ...(props.asWritten ? ['mesh-select-menu--as-written'] : []),
+  ...(props.large ? ['mesh-select-menu--large'] : []),
+])
 
 const optionId = (index: number): string => `${listId}-${index}`
 
@@ -171,6 +178,26 @@ function onKeydown(event: KeyboardEvent): void {
 <style>
 .mesh-select-menu--as-written :is(.base-select-menu-text, .base-select-menu-option) {
   text-transform: none;
+}
+
+.base-select-menu.mesh-select-menu--large {
+  height: 40px;
+  border-radius: 0;
+}
+
+.mesh-select-menu--large :is(.base-select-menu-text, .base-select-menu-option) {
+  font-size: 13px;
+  letter-spacing: 0.03em;
+}
+
+.mesh-select-menu--large .base-select-menu-option {
+  min-height: 40px;
+  padding: 0 14px;
+}
+
+/* Room for several of the larger rows. */
+.base-select-menu-popup.mesh-select-menu--large {
+  max-height: 320px;
 }
 
 /* The shared muted ink is too faint to read at this size. */

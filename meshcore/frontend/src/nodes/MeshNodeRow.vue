@@ -2,7 +2,7 @@
   <MeshDisclosureRow class="mesh-node-row" :open="open" @toggle="emit('toggle')">
     <template #summary>
       <span class="mesh-node-row-summary">
-        <MeshSymbolIcon :symbol="symbol" :colour="nodeColourOnPanel(ground, node.role)" />
+        <MeshSymbolIcon :symbol="symbol" :colour="MESH_PALETTES[ground].nodes[node.role]" />
         <span class="mesh-node-row-name">{{ nodeLabel(node) }}</span>
         <span class="mesh-node-row-fact">{{ symbol.label }}</span>
         <span class="mesh-node-row-fact mesh-node-row-activity"
@@ -34,7 +34,7 @@
 /** One node: its role and activity, and ways to see its packets and its place. */
 import { computed } from 'vue'
 import type { MeshNode } from '../api/meshTypes'
-import { nodeColourOnPanel, type MeshGround } from '../map/meshPalette'
+import { MESH_PALETTES, type MeshGround } from '../map/meshPalette'
 import { nodePosition, type MeshPosition } from '../map/meshPositions'
 import { MESH_NODE_SYMBOLS } from '../map/meshSymbols'
 import type { MeshNodeFilter } from '../stores/meshLogStore'

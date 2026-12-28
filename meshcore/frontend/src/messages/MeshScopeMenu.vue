@@ -17,6 +17,7 @@
       :options="options"
       :selected-label="scope || noneLabel"
       as-written
+      large
       :disabled="isSaving"
       :accessible-name="accessibleName"
       @update:model-value="choose"
@@ -127,14 +128,14 @@ async function stopAdding(): Promise<void> {
   flex: 1;
   min-width: 0;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 8px 12px;
   align-items: center;
 }
 
 .mesh-scope-menu-caption {
-  font-size: 9px;
-  font-weight: 400;
-  letter-spacing: 0.18em;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--mesh-ink, #ffffff);
 }

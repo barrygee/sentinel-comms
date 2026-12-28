@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { mount } from '@vue/test-utils'
 import { axe } from 'jest-axe'
 import type { MeshNodeRole, MeshStatus } from '../api/meshTypes'
-import { MESH_PALETTES, nodeColourOnPanel, type MeshGround } from '../map/meshPalette'
+import { MESH_PALETTES, type MeshGround } from '../map/meshPalette'
 import { MESH_NODE_SYMBOLS, MESH_PACKET_SYMBOLS } from '../map/meshSymbols'
 import MeshInformation from './MeshInformation.vue'
 import { useMeshLogStore } from '../stores/meshLogStore'
@@ -46,6 +47,7 @@ describe('MeshInformation', () => {
       expect(figuresOf(mountLegend())).toEqual({
         Heard: '–',
         'Per min': '–',
+        'Last packet': '–',
         Nodes: '0',
         'Active 24h': '0',
         Connection: '–',
@@ -63,6 +65,34 @@ describe('MeshInformation', () => {
         Nodes: '2',
         'Active 24h': '1',
       })
+    })
+
+    it('says how long ago a packet was last heard, moving on while none is', async () => {
+      const store = useMeshStore()
+      const openedAt = Date.now()
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(openedAt)
+      store.tick()
+      const status = listening(3, 4, 0)
+      status.sources[0]!.lastPacketAt = openedAt - 5 * 60_000
+      status.sources[1]!.lastPacketAt = openedAt - 2 * 60_000
+      status.sources[2]!.lastPacketAt = null
+      const legend = mountLegend(status)
+      expect(figuresOf(legend)['Last packet']).toBe('2 min ago')
+
+      clock.mockReturnValue(openedAt + 60_000)
+      store.tick()
+      await nextTick()
+      expect(figuresOf(legend)['Last packet']).toBe('3 min ago')
+
+      // One the live feed brings, before the status is read again.
+      const packet = meshPacket('aa')
+      store.receivePacket({
+        ...packet,
+        hearing: { ...packet.hearing, receivedAt: openedAt + 59_000 },
+      })
+      await nextTick()
+      expect(figuresOf(legend)['Last packet']).toBe('just now')
+      clock.mockRestore()
     })
 
     it.each([
@@ -146,7 +176,7 @@ describe('MeshInformation', () => {
         expect(nodeColours.pop()).toBe(written(palette.ownNode))
         expect(nodeColours).toEqual(
           (Object.keys(MESH_NODE_SYMBOLS) as MeshNodeRole[]).map((role) =>
-            written(nodeColourOnPanel(ground, role)),
+            written(palette.nodes[role]),
           ),
         )
         expect(nodes!.map(({ style }) => style.backgroundColor).join('')).toBe('')
