@@ -25,6 +25,7 @@ from sentinel_meshcore.config import (
     CompanionConfig,
     MeshcoreConfig,
     SourceConfig,
+    same_connection,
 )
 from sentinel_meshcore.live.broadcaster import LiveBroadcaster
 from sentinel_meshcore.observation import PacketObservation
@@ -144,7 +145,7 @@ class MeshcoreContainer:
         With ``listening`` False no source connects, whatever the configuration
         lists. What was heard is still kept and pruned as configured.
         """
-        if config.companion != self._config.companion:
+        if not same_connection(config.companion, self._config.companion):
             self._radio_channels = ()
         self._config = config
         self._config_error = None
@@ -392,4 +393,4 @@ class MeshcoreContainer:
             label=source.display_name,
             state="connecting" if wanted else "disabled",
         )
-        return replace(status, password_set=bool(self._passwords.password_for(source)))
+        return replace(status, label=source.display_name, password_set=bool(self._passwords.password_for(source)))

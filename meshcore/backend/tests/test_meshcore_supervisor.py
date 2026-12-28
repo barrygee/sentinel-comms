@@ -12,7 +12,7 @@ import logging
 
 import pytest
 
-from sentinel_meshcore.config import BrokerConfig
+from sentinel_meshcore.config import BrokerConfig, CompanionConfig
 from sentinel_meshcore.sources import supervisor as supervisor_module
 from sentinel_meshcore.sources.supervisor import SourceSupervisor
 
@@ -145,3 +145,19 @@ async def test_cancel_reaches_every_source_without_waiting(supervisor, made):
     await supervisor.start()
     supervisor.cancel()
     assert [source.events for source in made] == [["start", "cancel"], ["start", "cancel"]]
+
+
+async def test_a_companion_keeps_its_connection_when_only_its_bluetooth_name_changes(supervisor, wanted, made):
+    def companion(address: str, name: str) -> CompanionConfig:
+        return CompanionConfig.model_validate({"transport": "ble", "bleAddress": address, "bleName": name})
+
+    before, renamed = companion("AA:BB:CC:DD:EE:FF", "Base"), companion("AA:BB:CC:DD:EE:FF", "Loft")
+    wanted[:] = [(before, "")]
+    await supervisor.start()
+    wanted[:] = [(renamed, "")]
+    await supervisor.reconcile()
+    assert supervisor.source_for(renamed) is made[0]
+    assert made[0].events == ["start"]
+    wanted[:] = [(companion("11:BB:CC:DD:EE:FF", "Loft"), "")]
+    await supervisor.reconcile()
+    assert made[0].events == ["start", "stop"]

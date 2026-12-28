@@ -27,15 +27,15 @@ const facts = computed(() => radioConditionFacts(props.condition))
   --ba-grid-section-padding-top: 0;
   --ba-grid-section-padding-bottom: 0;
   --ba-grid-section-padding-x: 0;
-  --ba-grid-section-gap: 16px;
-  --ba-grid-row-gap: 12px;
+  --ba-grid-section-gap: 28px;
+  --ba-grid-row-gap: 32px;
   --ba-grid-title-color: var(--ink);
   --ba-cell-label-color: var(--ink-secondary);
   --ba-cell-value-font-size: var(--settings-text-value);
   --ba-cell-value-font-weight: 400;
   --ba-cell-value-white-space: normal;
   --ba-grid-column-gap: 24px;
-  --ba-cell-gap: 7px;
+  --ba-cell-gap: 12px;
   --ba-grid-title-font-size: var(--settings-text-title);
   --ba-grid-title-font-weight: 600;
   --ba-grid-title-letter-spacing: 0.08em;

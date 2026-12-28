@@ -57,6 +57,7 @@ class FakeConnection(CompanionSource):
     def __init__(self) -> None:
         self.radio: ReadyRadio | None = RADIO
         self.sent = []
+        self.names = []
         self.locations = []
         self.default_scopes = []
         self.announcements = 0
@@ -67,6 +68,11 @@ class FakeConnection(CompanionSource):
 
     async def send(self, message):
         self.sent.append(message)
+        if self.failure is not None:
+            raise self.failure
+
+    async def set_name(self, name):
+        self.names.append(name)
         if self.failure is not None:
             raise self.failure
 
@@ -715,6 +721,40 @@ class TestKnownRadios:
         assert (await client.delete("/sending/radios/van")).status_code == 422
 
 
+class TestName:
+    @staticmethod
+    async def rename(client, name: str, public_key: str = RADIO_KEY) -> httpx.Response:
+        return await client.put("/sending/name", json={"publicKey": public_key, "name": name})
+
+    @pytest.mark.parametrize(
+        ("typed", "given"), [("Loft", "Loft"), ("  Loft\n\u202eroom ", "Loft room"), ("é" * 15 + "x", "é" * 15 + "x")]
+    )
+    async def test_is_given_to_the_radio_on_one_line(self, client, connection, typed, given):
+        assert (await self.rename(client, typed)).status_code == 204
+        assert connection.names == [given]
+
+    @pytest.mark.parametrize(
+        ("name", "status"), [("", 422), ("x" * 65, 422), (" \n", 409), ("x" * 32, 409), ("é" * 16, 409)]
+    )
+    async def test_an_unfit_one_never_reaches_the_radio(self, client, connection, name, status):
+        assert (await self.rename(client, name)).status_code == status
+        assert connection.names == []
+
+    async def test_is_only_for_the_connected_radio(self, client, connection):
+        assert (await self.rename(client, "Loft", "ee" * 32)).status_code == 409
+        connection.radio = None
+        assert (await self.rename(client, "Loft")).status_code == 409
+        assert connection.names == []
+
+    @pytest.mark.parametrize(
+        ("failure", "status"), [(RadioRefusedError("no"), 502), (OutcomeUnknownError("perhaps"), 504)]
+    )
+    async def test_says_why_it_was_not_changed(self, client, connection, failure, status):
+        connection.failure = failure
+        answer = await self.rename(client, "Loft")
+        assert (answer.status_code, answer.json()["detail"]) == (status, str(failure))
+
+
 class TestLocation:
     async def test_is_given_to_the_radio(self, client, connection):
         for latitude, longitude in ((90, -180), (None, None)):
@@ -765,10 +805,12 @@ async def test_a_browser_that_has_not_signed_in_changes_nothing(container, clien
             await add_scope(other, "northeast"),
             await other.delete("/sending/scopes/wales"),
             await choose_scope(other, "wales"),
+            await other.put("/sending/name", json={"publicKey": RADIO_KEY, "name": "Loft"}),
             await other.put("/sending/location", json={"publicKey": RADIO_KEY, "latitude": 1, "longitude": 2}),
             await other.put("/sending/default-scope", json={"scope": "wales"}),
         ]
-    assert [answer.status_code for answer in answers] == [403] * 5
+    assert [answer.status_code for answer in answers] == [403] * 6
     assert await scopes_shown(client) == (["wales"], [""])
+    assert connection.names == []
     assert connection.locations == []
     assert connection.default_scopes == []

@@ -112,6 +112,11 @@ export function meshCompanionErrors(companion: MeshCompanion, pin: string): Mesh
   return errors
 }
 
+/** What a radio of this name calls itself over Bluetooth: the firmware puts "MeshCore-" first. */
+export function bluetoothNameOf(radioName: string): string {
+  return `MeshCore-${radioName}`
+}
+
 /**
  * Which of the radios known (the latest first) the companion is: the connected one, or else the
  * last to have connected the same way, and over Bluetooth under the same name.
@@ -122,7 +127,7 @@ export function knownCompanionRadio(
 ): MeshRadio | null {
   const isCompanion = ({ transport, name }: MeshRadio): boolean =>
     transport === companion.transport &&
-    // The firmware puts "MeshCore-" before the radio's name.
+    // See bluetoothNameOf; some radios leave the prefix out.
     (transport !== 'ble' || (name !== '' && companion.bleName.endsWith(name)))
   return radios.find(({ connected }) => connected) ?? radios.find(isCompanion) ?? null
 }

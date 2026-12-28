@@ -190,6 +190,9 @@ class TestChannels:
         assert await self.readable(container)
         container.apply_config(MeshcoreConfig.model_validate({"companion": RADIO, "retentionMinutes": 120}))
         assert await self.readable(container)
+        container.apply_config(MeshcoreConfig.model_validate({"companion": {**RADIO, "bleName": "MeshCore-Loft"}}))
+        assert await self.readable(container)
+        assert container.source_statuses()[0].label == "Companion (MeshCore-Loft)"
         container.apply_config(MeshcoreConfig.model_validate({"companion": {**RADIO, "readMessages": False}}))
         assert not await self.readable(container)
 
