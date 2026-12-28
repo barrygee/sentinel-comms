@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from sentinel_meshcore.config import SourceConfig
+from sentinel_meshcore.config import SourceConfig, same_connection
 from sentinel_meshcore.status import SourceStatus
 
 logger = logging.getLogger(__name__)
@@ -38,6 +38,10 @@ class _RunningSource:
     # What it was started with: anything else wanted means starting it again.
     wanted: WantedSource
     source: RunnableSource
+
+    def serves(self, wanted: WantedSource | None) -> bool:
+        """Whether it can go on as it is for what is wanted now."""
+        return wanted is not None and same_connection(wanted[0], self.wanted[0]) and wanted[1] == self.wanted[1]
 
 
 class SourceSupervisor:
@@ -93,13 +97,17 @@ class SourceSupervisor:
     def source_for(self, config: SourceConfig) -> RunnableSource | None:
         """The source running for exactly this configuration, or None when there is none."""
         running = self._running.get(config.source_id)
-        return running.source if running is not None and running.wanted[0] == config else None
+        return running.source if running is not None and same_connection(running.wanted[0], config) else None
 
     async def reconcile(self) -> None:
         """Bring the running sources in line with the wanted ones."""
         wanted_by_id = {config.source_id: (config, password) for config, password in self._wanted_sources()}
         await self._stop_sources(
-            [source_id for source_id, running in self._running.items() if wanted_by_id.get(source_id) != running.wanted]
+            [
+                source_id
+                for source_id, running in self._running.items()
+                if not running.serves(wanted_by_id.get(source_id))
+            ]
         )
         for source_id, wanted in wanted_by_id.items():
             if source_id not in self._running:

@@ -27,7 +27,12 @@
             v-if="companionStatus?.condition"
             :condition="companionStatus.condition"
           />
-          <MeshRadioLocationSection :radio="companionRadio" :known="known" @changed="readRadios" />
+          <MeshRadioOwnSettings
+            :radio="companionRadio"
+            :known="known"
+            @changed="readRadios"
+            @renamed="noteRadioName"
+          />
         </MeshCompanionForm>
       </MeshSourceRow>
       <p v-else-if="saved" class="sdr-devices-note">Radio removed — APPLY TO SAVE</p>
@@ -52,7 +57,7 @@
  * Settings › COMMS › MESH › Companion Radio — the operator's own MeshCore radio,
  * over Bluetooth, USB or the network, with its connection's state. There is at
  * most one in use. Every change waits for APPLY CHANGES (`useMeshCompanionEdits`), but for the
- * radio's location, which the radio keeps itself. Radios used before are listed with theirs.
+ * radio's name and location, which the radio keeps itself. Radios used before are listed with theirs.
  */
 import { computed } from 'vue'
 import BaseButton from '@sentinel/ui/base/BaseButton.vue'
@@ -63,7 +68,7 @@ import { COMPANION_SOURCE_ID } from '@sentinel/meshcore/api/meshTypes'
 import MeshCompanionForm from './MeshCompanionForm.vue'
 import MeshPastRadioRow from './MeshPastRadioRow.vue'
 import MeshRadioCondition from './MeshRadioCondition.vue'
-import MeshRadioLocationSection from './MeshRadioLocationSection.vue'
+import MeshRadioOwnSettings from './MeshRadioOwnSettings.vue'
 import MeshSourceRow from './MeshSourceRow.vue'
 import { commsMeshApi } from '../composables/commsMesh'
 import { useMeshCompanionEdits } from '../composables/useMeshCompanionEdits'
@@ -96,6 +101,7 @@ const {
   setPin,
   revert,
   remove,
+  noteRadioName,
 } = useMeshCompanionEdits({
   stage: (apply) => emit('stage', apply),
   savePin: commsMeshApi.saveRadioPin,

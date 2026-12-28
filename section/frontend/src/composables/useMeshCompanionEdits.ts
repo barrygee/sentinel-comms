@@ -2,6 +2,7 @@ import { computed, onMounted, ref, watch, type ComputedRef, type Ref } from 'vue
 import { useDocumentEvent } from '@sentinel/ui/composables/useDocumentEvent'
 import { useSettingsStore } from '@sentinel/shell-api/stores/settings'
 import {
+  bluetoothNameOf,
   meshCompanionErrors,
   newMeshCompanion,
   tidyMeshCompanion,
@@ -41,6 +42,11 @@ export interface MeshCompanionEdits {
   /** Drops the edits; a new radio goes altogether. */
   revert: () => void
   remove: () => void
+  /**
+   * The saved radio was given this name. Over Bluetooth it is saved at once as what to call the
+   * radio, and to know it by while it is away; edits still waiting are kept.
+   */
+  noteRadioName: (name: string) => Promise<void>
 }
 
 /** Thrown to tell APPLY CHANGES that the radio was not saved; the reason is on show. */
@@ -115,6 +121,23 @@ export function useMeshCompanionEdits(options: MeshCompanionEditsOptions): MeshC
     if (saved.value) options.stage(applyAll)
   }
 
+  async function noteRadioName(name: string): Promise<void> {
+    const current = saved.value
+    if (current?.transport !== 'ble') return
+    const bleName = bluetoothNameOf(name)
+    try {
+      await saveMeshCompanion({ ...current, bleName })
+    } catch (error) {
+      saveError.value = (error as Error).message
+      return
+    }
+    saved.value = { ...current, bleName }
+    // Unless the edits are of another radio.
+    if (companion.value?.bleAddress === current.bleAddress) {
+      companion.value = { ...companion.value, bleName }
+    }
+  }
+
   /** APPLY CHANGES: check the radio, save it, then its PIN. */
   async function applyAll(): Promise<void> {
     if (!hasEdits.value) return
@@ -167,5 +190,6 @@ export function useMeshCompanionEdits(options: MeshCompanionEditsOptions): MeshC
     setPin,
     revert: () => show(saved.value),
     remove,
+    noteRadioName,
   }
 }
