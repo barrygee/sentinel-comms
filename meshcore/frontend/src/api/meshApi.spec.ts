@@ -274,6 +274,13 @@ describe('createMeshApi', () => {
         { channelIndex: 1, channelName: '#test', scope: 'northeast' },
       ],
       [
+        'the radio’s name',
+        (api) => api.setRadioName('ab', 'Loft'),
+        'PUT',
+        '/sending/name',
+        { publicKey: 'ab', name: 'Loft' },
+      ],
+      [
         'the radio’s location',
         (api) => api.setRadioLocation('ab', { latitude: 54.9, longitude: -1.6 }),
         'PUT',

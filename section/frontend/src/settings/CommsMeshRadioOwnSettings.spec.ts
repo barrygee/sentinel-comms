@@ -8,12 +8,13 @@ import { MESH_SETTINGS_STATUS_POLL_MS } from '../constants/meshSettings'
 import CommsMeshCompanionControl from './CommsMeshCompanionControl.vue'
 
 /**
- * The radios' locations in Settings › COMMS › MESH › Companion Radio, run whole against a fake
+ * The radios' names and locations in Settings › COMMS › MESH › Companion Radio, run whole against a fake
  * backend. What matters: each radio has its own location, in its own settings; only the connected one can be changed, and
  * only by a signed-in browser; and the regular reads never overwrite what is being typed.
  */
 
 const API = '/api/comms/mesh/sending'
+const SETTING_URL = '/api/settings/comms/meshCompanion'
 const BASE_KEY = 'aa'.repeat(32)
 const VAN_KEY = 'bb'.repeat(32)
 const PLACE = { latitude: 54.978312, longitude: -1.617812 }
@@ -27,6 +28,7 @@ let loginSet: boolean
 let signedIn: boolean
 let readable: boolean
 let refusal: Response | null
+let settingRefusal: Response | null
 let requests: { method: string; path: string; body: unknown }[]
 let wrapper: VueWrapper
 
@@ -42,6 +44,11 @@ const meshRadio = (fields: Partial<MeshRadio>): MeshRadio => ({
 })
 
 async function fakeBackend(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (String(input) === SETTING_URL) {
+    if (settingRefusal) return settingRefusal
+    companion = (JSON.parse(init!.body as string) as { value: unknown }).value
+    return new Response(null, { status: 204 })
+  }
   if (String(input) === '/api/settings/comms') return Response.json({ meshCompanion: companion })
   if (String(input) === '/api/comms/mesh/status') return new Response('', { status: 503 })
   const path = String(input).replace(API, '')
@@ -56,6 +63,10 @@ async function fakeBackend(input: RequestInfo | URL, init?: RequestInit): Promis
   if (refusal) return refusal
   if (path === '/sign-in') signedIn = true
   if (method === 'DELETE') radios = radios.filter(({ publicKey }) => !path.endsWith(publicKey))
+  if (path === '/name') {
+    const { publicKey, name } = body as { publicKey: string; name: string }
+    radios = radios.map((radio) => (radio.publicKey === publicKey ? { ...radio, name } : radio))
+  }
   if (path === '/location') {
     const { publicKey, latitude, longitude } = body as {
       publicKey: string
@@ -76,7 +87,7 @@ beforeEach(() => {
   ]
   companion = COMPANION
   loginSet = signedIn = readable = true
-  refusal = null
+  refusal = settingRefusal = null
   requests = []
   vi.stubGlobal('fetch', vi.fn(fakeBackend))
 })
@@ -207,7 +218,7 @@ describe('the radios', () => {
 })
 
 describe('what it says when there is nothing to change', () => {
-  const note = () => wrapper.get('.mesh-radio-location-obstacle').text()
+  const note = () => wrapper.get('.mesh-radio-own-obstacle').text()
 
   it('until the radio is known, and keeps what it knew after', async () => {
     vi.useFakeTimers()
@@ -330,6 +341,109 @@ describe('a location', () => {
     radios = radios.map((radio) => ({ ...radio, connected: false }))
     await vi.advanceTimersByTimeAsync(MESH_SETTINGS_STATUS_POLL_MS)
     expect(radioNamed('Base').outcome()).toBe('')
+  })
+})
+
+describe('a name', () => {
+  const nameForm = () => wrapper.get('form[aria-label^="Name of "]')
+  const nameField = () => field(nameForm(), 'Name').element
+  const saveButton = () => nameForm().get('button').element
+  const headings = () => wrapper.findAll('.sdr-device-info--named').map((found) => found.text())
+  async function rename(name: string): Promise<void> {
+    await field(nameForm(), 'Name').setValue(name)
+    await nameForm().trigger('submit')
+    await flushPromises()
+  }
+
+  it('is offered for the connected radio only', async () => {
+    await show()
+    expect(wrapper.findAll('form[aria-label^="Name of "]')).toHaveLength(1)
+    expect(nameField().value).toBe('Base')
+    expect(saveButton().disabled).toBe(true)
+  })
+
+  it('can be given to a radio without one', async () => {
+    radios = [meshRadio({ name: '' })]
+    await show()
+    expect(nameForm().attributes('aria-label')).toBe('Name of aaaaaaaa')
+    await rename('Loft')
+    expect(nameForm().attributes('aria-label')).toBe('Name of Loft')
+  })
+
+  it('can’t be changed before signing in', async () => {
+    signedIn = false
+    await show()
+    expect(nameField().disabled).toBe(true)
+  })
+
+  it('is saved on the radio, which goes by it from then on, also once it is away', async () => {
+    vi.useFakeTimers()
+    await show()
+    await rename(' Loft ')
+    expect(requests).toEqual([
+      { method: 'PUT', path: '/name', body: { publicKey: BASE_KEY, name: 'Loft' } },
+    ])
+    expect(nameForm().get('[role="status"]').text()).toBe('Saved on the radio.')
+    expect(nameField().value).toBe('Loft')
+    expect(headings()[0]).toMatch(/MeshCore-Loft$/)
+    expect(companion).toMatchObject({ bleAddress: 'AA:BB', bleName: 'MeshCore-Loft' })
+    expect(wrapper.text()).not.toContain('APPLY TO SAVE')
+    radios = radios.map((radio) => ({ ...radio, connected: false }))
+    await vi.advanceTimersByTimeAsync(MESH_SETTINGS_STATUS_POLL_MS)
+    expect(headings()).toHaveLength(2)
+  })
+
+  it('leaves edits waiting for APPLY CHANGES as they are', async () => {
+    await show()
+    await wrapper.get('[role="radio"][data-value="off"]').trigger('click')
+    await rename('Loft')
+    expect(wrapper.text()).toContain('EDITED — APPLY TO SAVE')
+    expect(headings()[0]).toMatch(/MeshCore-Loft$/)
+    expect(companion).toMatchObject({ enabled: true })
+  })
+
+  it('is not given to another radio that is being chosen', async () => {
+    await show()
+    wrapper
+      .getComponent({ name: 'MeshCompanionForm' })
+      .vm.$emit('change', { bleAddress: 'CC:DD', bleName: 'MeshCore-Shed' })
+    await rename('Loft')
+    expect(headings()[0]).toMatch(/MeshCore-Shed$/)
+    expect(companion).toMatchObject({ bleAddress: 'AA:BB', bleName: 'MeshCore-Loft' })
+  })
+
+  it('changes no setting for a radio that isn’t on Bluetooth', async () => {
+    companion = { transport: 'serial', serialDevice: '/dev/ttyUSB0' }
+    radios = [meshRadio({ transport: 'serial' })]
+    await show()
+    await rename('Loft')
+    expect(nameField().value).toBe('Loft')
+    expect(companion).toEqual({ transport: 'serial', serialDevice: '/dev/ttyUSB0' })
+  })
+
+  it('says when Sentinel could not note it', async () => {
+    settingRefusal = Response.json({ detail: 'meshCompanion: no' }, { status: 400 })
+    await show()
+    await rename('Loft')
+    expect(alerts()).toEqual(['meshCompanion: no'])
+  })
+
+  it('too long for the radio is refused, counted as the radio counts', async () => {
+    await show()
+    await rename('é'.repeat(16))
+    expect(nameForm().text()).toContain('Use at most 31 characters')
+    await rename(' ')
+    expect(saveButton().disabled).toBe(true)
+    expect(requests).toEqual([])
+  })
+
+  it('that can’t be saved says why and is kept', async () => {
+    refusal = Response.json({ detail: 'The radio refused it.' }, { status: 502 })
+    await show()
+    await rename('Loft')
+    expect(alerts()).toEqual(['The radio refused it.'])
+    expect(nameField().value).toBe('Loft')
+    expect(companion).toEqual(COMPANION)
   })
 })
 

@@ -39,6 +39,7 @@ function fakeApi() {
     forgetRadio: vi.fn<MeshApi['forgetRadio']>(),
     setDefaultScope: vi.fn<MeshApi['setDefaultScope']>(),
     setChannelScope: vi.fn<MeshApi['setChannelScope']>(),
+    setRadioName: vi.fn<MeshApi['setRadioName']>(),
     setRadioLocation: vi.fn<MeshApi['setRadioLocation']>(),
     listNodes: vi.fn<MeshApi['listNodes']>(async () => [meshNode('a')]),
     listLinks: vi.fn<MeshApi['listLinks']>(async () => [meshLink('a', 'b', 1)]),

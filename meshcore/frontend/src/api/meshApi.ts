@@ -68,6 +68,8 @@ export interface MeshApi {
   listRadios(): Promise<MeshRadios>
   /** Take a radio that isn't connected off that list. */
   forgetRadio(publicKey: string): Promise<void>
+  /** Set the connected radio's own name. A {@link MeshApiError} of 409 says why it won't do. */
+  setRadioName(publicKey: string, name: string): Promise<void>
   /** Set the connected radio's own location, or remove it with null. */
   setRadioLocation(publicKey: string, location: MeshPosition | null): Promise<void>
 }
@@ -195,6 +197,9 @@ export function createMeshApi(baseUrl: string, fetchImpl?: typeof fetch): MeshAp
     listRadios: () => getJson('/sending/radios'),
     forgetRadio: async (publicKey) => {
       await sendJson('DELETE', `/sending/radios/${publicKey}`)
+    },
+    setRadioName: async (publicKey, name) => {
+      await sendJson('PUT', '/sending/name', { publicKey, name })
     },
     setRadioLocation: async (publicKey, location) => {
       const place = location ?? { latitude: null, longitude: null }

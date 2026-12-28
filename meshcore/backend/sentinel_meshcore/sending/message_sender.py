@@ -38,6 +38,8 @@ logger = logging.getLogger(__name__)
 
 # What fits in one packet with room to spare: the firmware cuts a longer one short, or refuses it.
 MAX_MESSAGE_BYTES = 150
+# The firmware keeps a name in 32 bytes, the last of them a NUL.
+MAX_RADIO_NAME_BYTES = 31
 _NO_RADIO = "The companion radio isn’t connected."
 
 
@@ -49,6 +51,9 @@ class SendingRadio(Protocol):
 
     async def send(self, message: OutgoingMessage) -> None:
         """Have the radio send a message; raises a SendingError when it doesn't."""
+
+    async def set_name(self, name: str) -> None:
+        """Have the radio keep this as its name; raises a SendingError when it doesn't."""
 
     async def set_location(self, latitude: float, longitude: float) -> None:
         """Have the radio keep this as its location; raises a SendingError when it doesn't."""
@@ -65,6 +70,16 @@ def _name_prefix_bytes(radio: ReadyRadio) -> int:
 def text_limit_bytes(radio: ReadyRadio, *, on_channel: bool) -> int:
     """The most bytes of text one message takes."""
     return max(0, MAX_MESSAGE_BYTES - (_name_prefix_bytes(radio) if on_channel else 0))
+
+
+def _clean_radio_name(name: str) -> str:
+    """The name on one line, without what can't be shown; raises a SendingError when it doesn't fit the radio."""
+    cleaned = " ".join(clean_text(name.encode("utf-8", errors="ignore")).split())
+    if not cleaned:
+        raise SendingRefusedError("Enter a name.")
+    if len(cleaned.encode()) > MAX_RADIO_NAME_BYTES:
+        raise SendingRefusedError(f"The name is too long: it can be {MAX_RADIO_NAME_BYTES} bytes.")
+    return cleaned
 
 
 class MessageSender:
@@ -158,6 +173,24 @@ class MessageSender:
         await self._radio_changes.drop(public_key)
         await self._choices_changed()
 
+    def _connection_to(self, public_key: str) -> SendingRadio:
+        """The connection to this radio; raises a SendingError while it isn't the one connected."""
+        connection = self._current_radio()
+        radio = connection.ready_radio() if connection is not None else None
+        if connection is None or radio is None or radio.public_key != public_key:
+            raise SendingRefusedError("That radio isn’t connected.")
+        return connection
+
+    async def set_name(self, token: str, public_key: str, name: str) -> None:
+        """Set one radio's own name.
+
+        Raises:
+            SendingError: when it can't be, as while that radio isn't the one connected.
+        """
+        await self.login.require(token)
+        cleaned = _clean_radio_name(name)
+        await self._connection_to(public_key).set_name(cleaned)
+
     async def set_location(self, token: str, public_key: str, location: tuple[float, float] | None) -> None:
         """Set one radio's own location, or with None remove it.
 
@@ -165,10 +198,7 @@ class MessageSender:
             SendingError: when it can't be, as while that radio isn't the one connected.
         """
         await self.login.require(token)
-        connection = self._current_radio()
-        radio = connection.ready_radio() if connection is not None else None
-        if connection is None or radio is None or radio.public_key != public_key:
-            raise SendingRefusedError("That radio isn’t connected.")
+        connection = self._connection_to(public_key)
         # This choice is the newer one.
         await self._radio_changes.drop(public_key, LOCATION)
         # The firmware has no "none": it keeps 0,0 until a location is set.
