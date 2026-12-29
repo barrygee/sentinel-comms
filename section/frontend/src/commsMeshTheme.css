@@ -18,6 +18,11 @@
   font-family: var(--font-primary);
 }
 
+/* As faint as red ink can be on its ground and still be read (4.5:1). */
+[data-map-theme='night'] .comms-mesh-theme {
+  --mesh-muted-ink: rgba(var(--ink-rgb), 0.92);
+}
+
 /* Red ink is dark already: any fainter and a dropdown is too hard to read. */
 [data-map-theme='night']
   :is(.comms-mesh-theme, .mesh-select-menu-popup)
@@ -35,6 +40,8 @@
 
   flex: 1;
   min-height: 0;
+  /* Solid, as the sidebar isn't quite: the map behind tinted the chat brown. */
+  background: var(--canvas);
 }
 
 /* Clear of the sidebar's own close button, which it has from this width down. */
