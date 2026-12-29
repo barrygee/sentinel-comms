@@ -2,7 +2,7 @@
   <MeshLogNode />
   <div ref="scroller" class="mesh-traffic">
     <MeshLogFilters v-if="areFiltersShown" />
-    <p class="mesh-traffic-message" role="status">{{ message }}</p>
+    <MeshPaneNote class="mesh-traffic-message" role="status">{{ message }}</MeshPaneNote>
     <MeshLogButton v-if="hasFailed" class="mesh-traffic-retry" @click="emit('retry')">
       Try again
     </MeshLogButton>
@@ -22,6 +22,7 @@ import { computed, ref, watch } from 'vue'
 import type { MeshApi } from '../api/meshApi'
 import type { MeshStatus } from '../api/meshTypes'
 import type { MeshGround } from '../map/meshPalette'
+import MeshPaneNote from '../radio/MeshPaneNote.vue'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import MeshLogButton from './MeshLogButton.vue'
 import MeshLogFilters from './MeshLogFilters.vue'
@@ -80,16 +81,6 @@ watch(
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-}
-
-.mesh-traffic-message {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.45;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 
 .mesh-traffic-message:not(:empty) {

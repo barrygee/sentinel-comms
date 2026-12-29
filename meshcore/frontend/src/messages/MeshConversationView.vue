@@ -33,9 +33,9 @@
         :aria-label="`Messages, ${conversation.label}`"
         @scroll="noteWhereReading"
       >
-        <p v-if="conversation.messages.length === 0" class="mesh-conversation-empty">
+        <MeshPaneNote v-if="conversation.messages.length === 0" class="mesh-conversation-empty">
           No messages yet.
-        </p>
+        </MeshPaneNote>
         <ol v-else class="mesh-conversation-entries">
           <template
             v-for="{ message, newDay, isFirstNew, isContinued } in placedMessages"
@@ -73,6 +73,7 @@ import ChevronIcon from '@sentinel/ui/icons/ChevronIcon.vue'
 import type { MeshApi } from '../api/meshApi'
 import type { MeshMessage } from '../api/meshTypes'
 import { useElementSize } from '../composables/useElementSize'
+import MeshPaneNote from '../radio/MeshPaneNote.vue'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 import { useMeshStore } from '../stores/meshStore'
 import type { MeshConversation } from './conversations'
@@ -352,11 +353,7 @@ watch(useElementSize(messagesRef).height, showLatest)
 }
 
 .mesh-conversation-empty {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+  /* As far from the bar above as the lists' own notes are. */
+  padding-top: 18px;
 }
 </style>

@@ -6,7 +6,7 @@
         :api="api"
         @start="choose(store.startWith($event))"
       />
-      <p class="mesh-conversations-note" role="status">{{ note }}</p>
+      <MeshPaneNote class="mesh-conversations-note" role="status">{{ note }}</MeshPaneNote>
       <ul v-if="listed.length > 0" class="mesh-conversations-rows" :aria-label="KIND_LABELS[kind]">
         <MeshConversationRow
           v-for="conversation in listed"
@@ -49,6 +49,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { MeshApi } from '../api/meshApi'
 import MeshLogButton from '../log/MeshLogButton.vue'
+import MeshPaneNote from '../radio/MeshPaneNote.vue'
 import { useMeshMessagesStore, type MeshConversationKind } from '../stores/meshMessagesStore'
 import { useMeshStore } from '../stores/meshStore'
 import MeshConversationRow from './MeshConversationRow.vue'
@@ -158,16 +159,6 @@ async function goBack(): Promise<void> {
   /* With the first row's own, as much as there is between two rows. */
   padding: 13px 0 0;
   list-style: none;
-}
-
-.mesh-conversations-note {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.45;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 
 .mesh-conversations-note:not(:empty) {
