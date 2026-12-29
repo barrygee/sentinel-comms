@@ -11,13 +11,13 @@
         :ground="ground"
         @toggle="toggle(packet.hash)"
       >
-        <p v-if="detail === null" class="mesh-packet-list-reading" role="status">
+        <MeshPaneNote v-if="detail === null" role="status">
           {{
             failed
               ? 'This packet can’t be read. It may be too old to be kept.'
               : 'Reading the packet…'
           }}
-        </p>
+        </MeshPaneNote>
         <MeshPacketDetail v-else :detail="detail" @replay="replayAsked" />
       </MeshPacketRow>
     </ul>
@@ -36,9 +36,9 @@
       >
         {{ log.olderState === 'reading' ? 'Reading older packets…' : 'Show older packets' }}
       </MeshLogButton>
-      <p v-if="log.olderState === 'failed'" class="mesh-packet-list-note" role="alert">
+      <MeshPaneNote v-if="log.olderState === 'failed'" class="mesh-packet-list-note" role="alert">
         Older packets can’t be read. Try again.
-      </p>
+      </MeshPaneNote>
     </template>
   </div>
 </template>
@@ -50,6 +50,7 @@ import type { MeshApi } from '../api/meshApi'
 import type { MeshPacket, MeshPacketDetail as PacketFacts } from '../api/meshTypes'
 import { useMeshPacketDetail } from '../composables/useMeshPacketDetail'
 import type { MeshGround } from '../map/meshPalette'
+import MeshPaneNote from '../radio/MeshPaneNote.vue'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import { useMeshStore } from '../stores/meshStore'
 import MeshLogButton from './MeshLogButton.vue'
@@ -128,24 +129,5 @@ function showOlder(): void {
 .mesh-packet-list-more,
 .mesh-packet-list-note {
   margin: 12px var(--mesh-panel-gutter, 20px);
-}
-
-.mesh-packet-list-note {
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  line-height: 1.45;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
-}
-
-.mesh-packet-list-reading {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.45;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 </style>
