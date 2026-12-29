@@ -1,6 +1,6 @@
 <template>
   <div class="mesh-node-list">
-    <p class="mesh-node-list-note" role="status">{{ emptyMessage }}</p>
+    <MeshPaneNote class="mesh-node-list-note" role="status">{{ emptyMessage }}</MeshPaneNote>
     <ul v-if="listed.length > 0" class="mesh-node-list-rows" aria-label="Nodes, by name">
       <MeshNodeRow
         v-for="node in listed"
@@ -31,6 +31,7 @@ import MeshLogButton from '../log/MeshLogButton.vue'
 import { nodeLabel } from '../log/packetText'
 import type { MeshGround } from '../map/meshPalette'
 import type { MeshPosition } from '../map/meshPositions'
+import MeshPaneNote from '../radio/MeshPaneNote.vue'
 import { useMeshLogStore } from '../stores/meshLogStore'
 import { useMeshStore } from '../stores/meshStore'
 import MeshNodeRow from './MeshNodeRow.vue'
@@ -89,16 +90,6 @@ function showOnMap(position: MeshPosition): void {
   margin: 0;
   padding: 13px 0 0;
   list-style: none;
-}
-
-.mesh-node-list-note {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.45;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 .mesh-node-list-note:not(:empty) {
