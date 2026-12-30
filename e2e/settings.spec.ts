@@ -1,0 +1,89 @@
+import { test, expect } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import sdrRadios from './fixtures/sdr-radios.json' with { type: 'json' }
+import {
+  clearPersistedState,
+  installCommsAppMocks,
+  openSettingsGroups,
+  waitForShellHydration,
+} from './support/commsApp'
+
+/** Comms's own Settings pages. The panel itself is tested in the platform's repo. */
+test.describe('Comms settings', () => {
+  test.beforeEach(async ({ page }) => {
+    await clearPersistedState(page)
+    await installCommsAppMocks(page)
+  })
+
+  // Regression: the picker sits inside a settings-datasource-row, whose hidden
+  // overflow once clipped the absolutely positioned option list to the row's
+  // own height — the dropdown reported itself open but nothing could be
+  // chosen, so the APRS layer could never be enabled. Only a real layout shows
+  // the clipping, hence an e2e check rather than a unit test.
+  test('COMMS › APRS SDR picker drops its radio options into view', async ({ page }) => {
+    await page.route('/api/sdr/radios', (route) => {
+      void route.fulfill({ contentType: 'application/json', body: JSON.stringify(sdrRadios) })
+    })
+    await page.goto('/comms/')
+    await waitForShellHydration(page)
+
+    await page.getByRole('button', { name: /^settings$/i }).click()
+    await page
+      .locator(
+        '#settings-sidebar .settings-nav-item:has(.settings-nav-item-label:text-is("COMMS"))',
+      )
+      .click()
+    await expect(page.locator('#settings-section-heading')).toHaveText(/comms/i)
+    await page.locator('.settings-nav').getByRole('link', { name: 'APRS' }).click()
+    await expect(page.locator('#settings-section-heading')).toHaveText('COMMS › APRS')
+    await openSettingsGroups(page)
+
+    const trigger = page.getByRole('combobox', { name: 'APRS receive SDR' })
+    await expect(trigger).toContainText(/not set/i)
+    await trigger.click()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+    const option = page.getByRole('listbox', { name: 'APRS receive SDR' }).getByRole('option', {
+      name: /RTL-SDR v3/i,
+    })
+    // `toBeVisible` passes for an element clipped by an ancestor's overflow, so
+    // check the option actually receives the pointer at its own centre.
+    await expect(option).toBeVisible()
+    const box = await option.boundingBox()
+    expect(box).not.toBeNull()
+    const hit = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.closest('[role="option"]')?.textContent ?? '',
+      [box!.x + box!.width / 2, box!.y + box!.height / 2],
+    )
+    expect(hit).toMatch(/RTL-SDR v3/i)
+  })
+
+  for (const [device, width] of [
+    ['a desktop', 1280],
+    ['a phone', 375],
+  ] as const) {
+    test(`COMMS shows one page at a time on ${device}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/settings/comms')
+      const cards = page.locator('#settings-panel .settings-group-card:visible')
+      await expect(cards.locator('h3')).toHaveText([
+        'COMPANION RADIO',
+        'TRANSMIT',
+        'CHANNELS & SCOPES',
+        'MQTT BROKERS',
+        'MAP & HISTORY',
+      ])
+      await openSettingsGroups(page)
+      const mesh = await new AxeBuilder({ page }).include('#settings-panel').analyze()
+      expect(mesh.violations).toEqual([])
+
+      // By role, so a list hidden at this width doesn't count.
+      await page.getByRole('link', { name: 'REPEATERS' }).click()
+      await expect(page.locator('#settings-section-heading')).toHaveText('COMMS › REPEATERS')
+      await expect(cards).toHaveCount(1)
+      await expect(page.getByText('Update Repeater List')).toBeVisible()
+      const repeaters = await new AxeBuilder({ page }).include('#settings-panel').analyze()
+      expect(repeaters.violations).toEqual([])
+    })
+  }
+})
