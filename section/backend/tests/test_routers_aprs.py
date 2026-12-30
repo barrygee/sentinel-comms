@@ -323,6 +323,11 @@ class TestCommsStations:
             "messages": [],
         }
 
+    @pytest.mark.parametrize("failure", [None, "The APRS SDR could not be reached"])
+    def test_reports_why_the_receiver_could_not_be_started(self, client, monkeypatch, failure):
+        monkeypatch.setattr("sentinel_comms.services.aprs_receiver.start_failure", lambda: failure)
+        assert client.get("/api/comms/aprs/stations").json()["receiverError"] == failure
+
     def test_reports_the_kiss_tnc_connection(self, client):
         # The map's notice reads this: whether the TNC is reachable, and why not.
         kiss = client.get("/api/comms/aprs/stations").json()["kiss"]

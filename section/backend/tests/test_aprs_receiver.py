@@ -29,6 +29,12 @@ class Settings:
         return self.values.get((namespace, key), default)
 
 
+@pytest.fixture(autouse=True)
+def no_earlier_failure(monkeypatch):
+    """Each test starts with no failed start remembered, and leaves none behind."""
+    monkeypatch.setattr(aprs_receiver, "_start_failure", None)
+
+
 @pytest.fixture()
 def hub(monkeypatch):
     """Records each request to the radio hub and answers ok."""
@@ -86,6 +92,81 @@ class TestReconcile:
         use(monkeypatch, Settings(designated=None, decoding=None))
         assert await aprs_receiver.reconcile("db") is None
         hub.assert_not_awaited()
+
+
+class TestStartFailure:
+    """Why the last start failed: shown to the operator, and what makes Comms try again."""
+
+    async def test_none_before_any_start_and_after_one_that_works(self, monkeypatch, hub):
+        assert aprs_receiver.start_failure() is None
+        use(monkeypatch, Settings(designated=3))
+        await aprs_receiver.reconcile("db")
+        assert aprs_receiver.start_failure() is None
+
+    @pytest.mark.parametrize(
+        ("reply", "expected"),
+        [
+            (
+                {"reason": "connect_failed", "message": "radio connect failed: [Errno 61] 192.168.1.20"},
+                "The APRS SDR could not be reached",
+            ),
+            (
+                {"reason": "unknown_radio", "message": "Radio not found"},
+                "The APRS SDR is no longer in the list of SDRs",
+            ),
+            (
+                {"reason": "unavailable", "message": "Shed is unavailable. It is unplugged."},
+                "Shed is unavailable. It is unplugged",
+            ),
+            ({"reason": "unavailable"}, "The APRS SDR could not be started"),
+            ({"reason": "something_new", "message": "Errno 5"}, "The APRS SDR could not be started"),
+            ({}, "The APRS SDR could not be started"),
+        ],
+    )
+    async def test_a_refused_start_is_worded_for_the_operator(self, monkeypatch, hub, reply, expected):
+        hub.return_value = {"ok": False, **reply}
+        use(monkeypatch, Settings(designated=3))
+        await aprs_receiver.reconcile("db")
+        assert aprs_receiver.start_failure() == expected
+
+    async def test_a_hub_that_does_not_answer_is_remembered_and_still_raises(self, monkeypatch, hub):
+        hub.side_effect = LookupError("no responder")
+        use(monkeypatch, Settings(designated=3))
+        with pytest.raises(LookupError):
+            await aprs_receiver.reconcile("db")
+        assert aprs_receiver.start_failure() == "The APRS SDR could not be started"
+
+    async def test_cleared_once_a_start_works(self, monkeypatch, hub):
+        hub.side_effect = [{"ok": False, "reason": "connect_failed"}, {"ok": True}]
+        use(monkeypatch, Settings(designated=3))
+        await aprs_receiver.reconcile("db")
+        assert aprs_receiver.start_failure() is not None
+        await aprs_receiver.reconcile("db")
+        assert aprs_receiver.start_failure() is None
+
+    async def test_cleared_when_no_receiver_is_wanted_any_more(self, monkeypatch, hub):
+        hub.return_value = {"ok": False, "reason": "connect_failed"}
+        use(monkeypatch, Settings(designated=3))
+        await aprs_receiver.reconcile("db")
+        use(monkeypatch, Settings(designated=None))
+        await aprs_receiver.reconcile("db")
+        assert aprs_receiver.start_failure() is None
+
+    async def test_the_same_failure_is_logged_once_and_a_new_one_again(self, monkeypatch, hub, caplog):
+        # Retried every minute, an unplugged dongle would otherwise fill the log.
+        unreachable = {"ok": False, "reason": "connect_failed", "message": "refused"}
+        hub.side_effect = [
+            unreachable,
+            unreachable,
+            {"ok": False, "reason": "unknown_radio", "message": "gone"},
+            {"ok": True},
+            unreachable,
+        ]
+        use(monkeypatch, Settings(designated=3))
+        with caplog.at_level(logging.WARNING, logger=aprs_receiver.__name__):
+            for _attempt in range(5):
+                await aprs_receiver.reconcile("db")
+        assert [record.getMessage().rsplit(": ", 1)[1] for record in caplog.records] == ["refused", "gone", "refused"]
 
 
 class _FakeSession:

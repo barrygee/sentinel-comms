@@ -167,6 +167,26 @@ class TestCommsModule:
         assert self.reconciles == [False, False, True]
         await comms.lifecycle.stop()
 
+    async def test_a_start_the_hub_refused_is_retried_until_it_works(self, monkeypatch):
+        """The hub answered (the reconcile worked) but the dongle was away: try again each minute."""
+        monkeypatch.setattr(comms.aprs_store, "cleanup_expired", lambda now_ms: asyncio.sleep(0))
+        failures = iter(["The APRS SDR could not be reached", "The APRS SDR could not be reached"])
+        monkeypatch.setattr(comms.aprs_receiver, "start_failure", lambda: next(failures, None))
+        sleeps: list[float] = []
+        real_sleep = asyncio.sleep
+
+        async def record_sleep(seconds: float) -> None:
+            sleeps.append(seconds)
+            await real_sleep(0)
+
+        monkeypatch.setattr(comms.asyncio, "sleep", record_sleep)
+        await comms.lifecycle.start()
+        while sleeps.count(comms.RECEIVER_RETRY_S) < 5 and not comms._receiver_task.done():
+            await real_sleep(0)
+        # The first try, then one for each check that found it still failing.
+        assert self.reconciles == [True, True, True]
+        await comms.lifecycle.stop()
+
     async def test_stop_cancels_a_pending_receiver_retry(self, monkeypatch):
         monkeypatch.setattr(comms.aprs_store, "cleanup_expired", lambda now_ms: asyncio.sleep(0))
         self.reconcile_outcomes = [False]
