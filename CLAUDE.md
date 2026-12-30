@@ -3,9 +3,8 @@
 `sentinel-comms` is the standalone Sentinel Comms app: the Comms section (APRS, UK repeaters and the MeshCore live map)
 on the shared platform, `sentinel-platform`, mounted as a git submodule at `sentinel/` and pinned to a tag.
 
-**Status: the backend runs; the web app doesn't yet.** `section/frontend` and `meshcore/frontend` are as they were in Sentinel.
-The web app, `spa-dist/`, install, CI, README and guide are step 17 of the split. The plan and the handoff are in the
-platform repo: `docs/split/PLAN.md` and `docs/split/HANDOFF.md`, newest on its `main`, not in the pinned submodule.
+**Status: complete as an app of its own**: the backend, the web app and the native install. The other sections are still being split out of
+Sentinel. The plan and the handoff are in the platform repo: `docs/split/PLAN.md` and `docs/split/HANDOFF.md`, newest on its `main`, not in the pinned submodule.
 
 ## Rules
 - `~/code/Sentinel` is the original app and is **read-only**.
@@ -13,13 +12,15 @@ platform repo: `docs/split/PLAN.md` and `docs/split/HANDOFF.md`, newest on its `
 - Comms imports the platform's `backend` and MeshCore, and nothing else: no other section, hub, docs or composer.
   MeshCore (`sentinel_meshcore`) imports nothing from Sentinel, so it can also run alone. import-linter checks both.
 - Comms starts and stops its decoder only through the bus (`services/aprs_receiver.py`), and tries the chosen SDR again
-  every minute while its last start failed (`module.py`). `GET /api/comms/aprs/stations` gives the reason in `receiverError`.
+  every minute while its last start failed (`module.py`). `GET /api/comms/aprs/stations` gives the reason in `receiverError`,
+  which `CommsSourceNotice.vue` shows on the map.
 - The APRS parser is the platform's, `backend.platform.aprs_packet`, because its decoder uses it too.
 - Core checks the `comms.mesh*` settings with its own copy of MeshCore's rules. Change both together:
   `test_mesh_settings_contract.py` compares them.
 - A new API route also needs a rule in the platform's `backend/security/guard-policy.json`, or the app won't start.
 - Comms runs without the SDR section. It tunes a radio only for its APRS decoder. In the web app, hide anything else that
   tunes or records while `useListening().available` is false.
+- `spa-dist/` is committed, because an install serves it: run `npm run build` and commit the result with every web change.
 - Feature branches, Conventional Commits, PRs. No tests until the owner confirms at push time.
 
 ## Where things are
@@ -27,13 +28,18 @@ platform repo: `docs/split/PLAN.md` and `docs/split/HANDOFF.md`, newest on its `
 |---|---|
 | `section/backend/` | `sentinel_comms` and its tests |
 | `section/backend/sentinel_comms/data/uk_repeaters.json` | The bundled repeater list. `refresh_repeaters.py` regenerates it |
-| `section/frontend/` | `@sentinel/section-comms` (not built here yet) |
+| `section/frontend/` | `@sentinel/section-comms` |
 | `meshcore/backend/` | `sentinel_meshcore`, the MeshCore live map's backend, and its tests |
-| `meshcore/frontend/` | `@sentinel/meshcore`, its map and panels (not built here yet) |
+| `meshcore/frontend/` | `@sentinel/meshcore`, its map and panels. The section imports it |
+| `e2e/` | Browser and accessibility specs, with a stubbed API (`support/commsApp.ts`, on the platform's stubs) |
+| `spa-dist/` | The built web app |
+| `package.json`, `package-lock.json` | The npm workspace: the section's and MeshCore's packages and the platform's. Run `npm` from here |
 | `sentinel-app.json` | The app's id, title, ports (8140 to 8149), components and decoders |
 | `pyproject.toml`, `uv.lock` | One venv for the whole app, at the platform's tested versions |
 | `conftest.py`, `app_tests/` | Loads the platform's test fixtures from the submodule; the tests of the app's own files |
 | `install.sh` | A copy of the platform's `scripts/install/app-install.sh` |
+| `docs/getting-started.md` | The guide the app shows at `/getting-started/`. Links must be full `https://` addresses |
+| `README.md` | For users: install, first settings, the radios, everyday commands. Update it when any of them change |
 
 ## Commands
 ```bash
@@ -43,6 +49,13 @@ uv run sentinel dev                  # http://127.0.0.1:8140, data in .dev-data/
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
 uv run lint-imports --config pyproject.toml
+
+npm ci                               # Node 24 or 25
+npm run dev                          # hot reload on :5173; needs `sentinel dev` running
+npm run build                        # writes spa-dist/
+npm run lint && npm run typecheck
+npm run test:coverage                # both packages, held at 100%
+npm run test:e2e                     # tests spa-dist/, so build first
 
 PYTHONPATH=sentinel uv run python -m sentinel_comms.refresh_repeaters   # downloads from ukrepeater.net
 ```
@@ -80,4 +93,8 @@ MESHCORE_PORT=8148 uv run python -m sentinel_meshcore
 
 ## Moving the platform pin
 Check out the new tag in `sentinel/`, refresh `constraint-dependencies` in `pyproject.toml` (its comment gives the
-command), match the `decoders` group to the platform's, and run `uv lock`.
+command), match the `decoders` group to the platform's, and run `uv lock`. For npm, copy any change to the platform's `overrides` into `package.json` (npm reads them only
+from the root) and run `npm install`. Then run `npm run build` and the checks above.
+
+`npm install` on a Mac drops `@emnapi/core` and `@emnapi/runtime` from `package-lock.json`, which Linux needs. Copy both
+entries back from `sentinel/package-lock.json`.
