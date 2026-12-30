@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { provideFakeRadio } from '@sentinel/shell-api/testing/fakeRadio'
+import { provideFakeReceivers } from '@sentinel/shell-api/testing/fakeRadio'
 import { commsSidebarFilter } from './commsSidebarFilter'
 import { useCommsStore } from './stores/comms'
 import CommsFilterSubTabIcon from './CommsFilterSubTabIcon.vue'
@@ -23,7 +23,7 @@ const FOLDED_RAIL = ['mesh', 'aprs', 'repeaters']
 const railIds = () => commsSidebarFilter.tabs().map((tab) => tab.id)
 
 describe('commsSidebarFilter', () => {
-  let withdrawRadio: (() => void) | null = null
+  let withdrawReceivers: (() => void) | null = null
 
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -31,8 +31,8 @@ describe('commsSidebarFilter', () => {
     vi.mocked(settingsApi.put).mockReset().mockResolvedValue(undefined)
   })
   afterEach(() => {
-    withdrawRadio?.()
-    withdrawRadio = null
+    withdrawReceivers?.()
+    withdrawReceivers = null
   })
 
   it('shows MESH, APRS with every type nested beneath it, then REPEATERS, while APRS is the layer', () => {
@@ -122,7 +122,7 @@ describe('commsSidebarFilter', () => {
     useCommsStore().selectLayer('aprs')
     // A radio merely decoding is not the designated receiver; the map's
     // notice explains that, so the buttons are neither disabled nor relabelled.
-    withdrawRadio = provideFakeRadio({ activeDecoders: { aprs: 2 } }).withdraw
+    withdrawReceivers = provideFakeReceivers({ activeDecoders: { aprs: 2 } }).withdraw
     const tabs = commsSidebarFilter.tabs()
     expect(tabs).toHaveLength(OPEN_RAIL.length)
     expect(tabs.some((tab) => tab.disabled)).toBe(false)

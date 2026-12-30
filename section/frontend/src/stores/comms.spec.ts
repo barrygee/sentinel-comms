@@ -297,6 +297,40 @@ describe('comms store', () => {
     })
   })
 
+  describe('APRS SDR start failure', () => {
+    const RECEIVER_ERROR = 'The APRS SDR could not be reached'
+
+    function stubSnapshot(receiverError: unknown) {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({ stations: [], receiverError }),
+        }),
+      )
+    }
+
+    it('keeps the reason the snapshot reports', async () => {
+      stubSnapshot(RECEIVER_ERROR)
+      const store = useCommsStore()
+      expect(store.aprsReceiverError).toBeNull()
+      await store.fetchAprsStations()
+      expect(store.aprsReceiverError).toBe(RECEIVER_ERROR)
+    })
+
+    it.each([
+      ['null, once the SDR starts', null],
+      ['missing', undefined],
+      ['not text', { reason: 'bad' }],
+    ])('clears the reason when it is %s', async (_label, receiverError) => {
+      stubSnapshot(receiverError)
+      const store = useCommsStore()
+      store.aprsReceiverError = RECEIVER_ERROR
+      await store.fetchAprsStations()
+      expect(store.aprsReceiverError).toBeNull()
+    })
+  })
+
   describe('APRS retention setting', () => {
     it('defaults to 5 minutes and can be set', () => {
       const store = useCommsStore()

@@ -40,7 +40,8 @@
  * companion radio or an MQTT broker); until one is set, choosing MESH shows the
  * no-source card, and a refused MeshCore configuration shows a banner. APRS comes from the designated SDR or a KISS
  * TNC; until one is chosen, choosing APRS shows the card AIR and SEA use for
- * the same state, with the rails left up. Nothing shows unless `aprsShown`, so
+ * the same state, with the rails left up. A chosen SDR that can't be started, or a
+ * TNC that can't be reached, is a banner. Nothing shows unless `aprsShown`, so
  * REPEATERS (which needs no radio or internet) is never covered; a live source
  * needs no announcement.
  */
@@ -54,6 +55,8 @@ import type { AprsKissInfo } from './stores/comms'
 
 const props = defineProps<{
   kiss?: AprsKissInfo | null
+  /** Why the chosen APRS SDR couldn't be started, or null while nothing is wrong with it. */
+  receiverError?: string | null
   /** Whether an APRS layer is on show; the notice is hidden otherwise. */
   aprsShown: boolean
   /** Whether MESH is the layer on show; its notices are hidden otherwise. */
@@ -92,8 +95,15 @@ const meshConfigMessage = computed<string | null>(() => {
     : null
 })
 
+/** The chosen APRS SDR couldn't be started, or null when it could. The backend keeps trying. */
+const receiverMessage = computed<string | null>(() =>
+  props.receiverError
+    ? `${props.receiverError}. Check it in Settings › SDR. Comms tries again every minute; stations shown may be stale.`
+    : null,
+)
+
 /** What to say about the KISS TNC connection, or null when there is nothing to. */
-const message = computed<string | null>(() => {
+const kissMessage = computed<string | null>(() => {
   const kiss = props.kiss
   if (kiss?.status === 'invalid-config') {
     return `The KISS TNC address can't be used${kiss.error ? ` — ${kiss.error}` : ''}. Check Settings › COMMS › APRS.`
@@ -103,4 +113,9 @@ const message = computed<string | null>(() => {
   }
   return null
 })
+
+/** The APRS banner. The SDR and the TNC are separate sources, so both can need saying at once. */
+const message = computed<string | null>(
+  () => [receiverMessage.value, kissMessage.value].filter(Boolean).join(' ') || null,
+)
 </script>

@@ -1,6 +1,6 @@
 import { computed, ref, watch, type ComputedRef } from 'vue'
 import { getCapability } from '@sentinel/shell-api/shell/capabilities'
-import type { RadioSummary } from '@sentinel/shell-api/shell/radioCapability'
+import type { RadioSummary } from '@sentinel/shell-api/shell/receiversCapability'
 import { useSdrManagerSitesStore } from '@sentinel/shell-api/stores/sdrManagerSites'
 import { useSettingsStore } from '@sentinel/shell-api/stores/settings'
 import { useUserLocation } from '@sentinel/map-kit/composables/useUserLocation'
@@ -34,7 +34,7 @@ export function useAprsReceiverPosition(): ComputedRef<RoutePoint | null> {
       if (receiverRadio.value?.id !== wantedId) receiverRadio.value = null
       if (wantedId === null) return
       try {
-        const radios = (await getCapability('radio')?.listRadios()) ?? []
+        const radios = (await getCapability('receivers')?.listRadios()) ?? []
         if (radioId.value !== wantedId) return
         receiverRadio.value = radios.find((radio) => radio.id === wantedId) ?? null
       } catch {

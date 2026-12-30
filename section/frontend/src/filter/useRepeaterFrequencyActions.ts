@@ -1,6 +1,6 @@
 import { onMounted, ref, type Ref } from 'vue'
-import { useRadio } from '@sentinel/shell-api/shell/useRadio'
-import type { RadioFrequencies } from '@sentinel/shell-api/shell/radioCapability'
+import { useListening } from '@sentinel/shell-api/shell/useListening'
+import type { ListeningCapability } from '@sentinel/shell-api/shell/listeningCapability'
 import { useNotificationsStore } from '@sentinel/shell-api/stores/notifications'
 import {
   formatRepeaterAccess,
@@ -19,6 +19,8 @@ import { REPEATER_LOCATE_EVENT } from '../controls/repeaters/RepeatersControl'
 
 /** What `useRepeaterFrequencyActions` hands the FILTER pane. */
 export interface RepeaterFrequencyActions {
+  /** Whether the app has the SDR section, so a frequency can be tuned to and saved. */
+  canListen: Readonly<Ref<boolean>>
   /** Whether an SDR is connected, so the tune buttons can say so. */
   radioConnected: Readonly<Ref<boolean>>
   /** The row key of the repeater showing the "connect an SDR" hint, or null. */
@@ -67,7 +69,7 @@ function frequencyLabel(
  * port channels report theirs.
  */
 export function useRepeaterFrequencyActions(): RepeaterFrequencyActions {
-  const { radio, connected: radioConnected } = useRadio()
+  const { listening, available: canListen, connected: radioConnected } = useListening()
   const notificationsStore = useNotificationsStore()
 
   const tuneNotice = ref<string | null>(null)
@@ -76,7 +78,7 @@ export function useRepeaterFrequencyActions(): RepeaterFrequencyActions {
   // the SDR panel loads otherwise — fetch it once so the pane is right from
   // the first open.
   onMounted(() => {
-    radio.value?.frequencies.ensureLoaded()
+    listening.value?.frequencies.ensureLoaded()
   })
 
   /**
@@ -84,14 +86,14 @@ export function useRepeaterFrequencyActions(): RepeaterFrequencyActions {
    * blocks, so a missing SDR section reads as the same "could not save" notice
    * as an unreachable backend.
    */
-  function requireRadioFrequencies(): RadioFrequencies {
-    const frequencies = radio.value?.frequencies
-    if (!frequencies) throw new Error('No SDR section provides the radio capability')
+  function requireFrequencyManager(): ListeningCapability['frequencies'] {
+    const frequencies = listening.value?.frequencies
+    if (!frequencies) throw new Error('No SDR section provides the listening capability')
     return frequencies
   }
 
   function isFrequencySaved(mhz: number): boolean {
-    return radio.value?.frequencies.has(repeaterMhzToHz(mhz)) ?? false
+    return listening.value?.frequencies.has(repeaterMhzToHz(mhz)) ?? false
   }
 
   function tuneRepeater(
@@ -100,7 +102,7 @@ export function useRepeaterFrequencyActions(): RepeaterFrequencyActions {
     side: RepeaterFrequencySide,
   ): void {
     const rowKey = repeaterSearchKey(station.callsign)
-    if (!radio.value || !radioConnected.value) {
+    if (!listening.value || !radioConnected.value) {
       tuneNotice.value = rowKey
       return
     }
@@ -109,7 +111,7 @@ export function useRepeaterFrequencyActions(): RepeaterFrequencyActions {
     // A DMR / D-STAR / Fusion / P25 / NXDN channel also switches the SDR's
     // digital decoder on; an FM-only one switches it off so audio isn't muted.
     const digital = channelHasDigitalDecode(channel)
-    radio.value.tune({
+    listening.value.tune({
       hz: repeaterMhzToHz(mhz),
       mode: REPEATER_SDR_MODE,
       satName: `${station.callsign} ${channel.band} ${side}`,
@@ -144,7 +146,7 @@ export function useRepeaterFrequencyActions(): RepeaterFrequencyActions {
     try {
       // Filed under a REPEATERS group so they stay together in the manager —
       // created on first use if the operator has not made one.
-      const frequencies = requireRadioFrequencies()
+      const frequencies = requireFrequencyManager()
       const groupId = await frequencies.ensureGroup(REPEATER_FREQUENCY_GROUP_NAME)
       await frequencies.save({
         label,
@@ -175,7 +177,7 @@ export function useRepeaterFrequencyActions(): RepeaterFrequencyActions {
     const mhz = channelSideMhz(channel, side)
     const label = frequencyLabel(station, channel, side)
     try {
-      await requireRadioFrequencies().remove(repeaterMhzToHz(mhz))
+      await requireFrequencyManager().remove(repeaterMhzToHz(mhz))
       notificationsStore.add({
         type: 'system',
         title: label,
@@ -191,6 +193,7 @@ export function useRepeaterFrequencyActions(): RepeaterFrequencyActions {
   }
 
   return {
+    canListen,
     radioConnected,
     tuneNotice,
     isFrequencySaved,

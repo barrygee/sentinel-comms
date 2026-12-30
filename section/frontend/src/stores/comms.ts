@@ -381,6 +381,8 @@ export const useCommsStore = defineStore('comms', () => {
   }
   // The KISS TNC connection's state, from the last snapshot (null until one arrives).
   const aprsKiss = ref<AprsKissInfo | null>(null)
+  // Why the chosen APRS SDR couldn't be started, from the last snapshot; null when nothing is wrong.
+  const aprsReceiverError = ref<string | null>(null)
 
   // Which data fields appear on APRS map labels. Persisted locally for instant
   // restore and mirrored to the backend by the Settings control, so the choice
@@ -634,6 +636,7 @@ export const useCommsStore = defineStore('comms', () => {
       aprsStations.value = plottedEntries(data.stations as AprsStationReport[], objects)
       aprsMessages.value = Array.isArray(data.messages) ? (data.messages as AprsMessage[]) : []
       aprsKiss.value = isAprsKissInfo(data.kiss) ? data.kiss : null
+      aprsReceiverError.value = typeof data.receiverError === 'string' ? data.receiverError : null
     } catch {
       /* offline / transient — keep the current list */
     }
@@ -683,6 +686,7 @@ export const useCommsStore = defineStore('comms', () => {
     aprsKissServer,
     setAprsKissServer,
     aprsKiss,
+    aprsReceiverError,
     aprsCategory,
     setAprsCategory,
     aprsShownStations,

@@ -5,8 +5,8 @@ import { createPinia, setActivePinia } from 'pinia'
 
 import AprsSdrSourceControl from './AprsSdrSourceControl.vue'
 import * as settingsApi from '@sentinel/shell-api/services/settingsApi'
-import { provideFakeRadio } from '@sentinel/shell-api/testing/fakeRadio'
-import type { RadioSummary } from '@sentinel/shell-api/shell/radioCapability'
+import { provideFakeReceivers } from '@sentinel/shell-api/testing/fakeRadio'
+import type { RadioSummary } from '@sentinel/shell-api/shell/receiversCapability'
 
 /**
  * Settings › COMMS › APRS SDR. The control only *designates* the
@@ -17,16 +17,16 @@ import type { RadioSummary } from '@sentinel/shell-api/shell/radioCapability'
  * the radio back at once — with a refusal reported rather than swallowed.
  */
 
-// Radios and decoders come from the `radio` capability (F10) — a fake here.
+// Radios and decoders come from the `receivers` capability (F10) — a fake here.
 function radio(overrides: Partial<RadioSummary> = {}): RadioSummary {
   return { id: 1, name: 'Attic Dongle', enabled: true, available: true, ...overrides }
 }
 
-let fakeRadio: ReturnType<typeof provideFakeRadio>
+let fakeReceivers: ReturnType<typeof provideFakeReceivers>
 
 /** Mount with the radios offered and whatever the comms namespace holds, then settle. */
 async function mountControl(radios: RadioSummary[], stored: Record<string, unknown> | null = null) {
-  fakeRadio.listRadios.mockResolvedValue(radios)
+  fakeReceivers.listRadios.mockResolvedValue(radios)
   vi.spyOn(settingsApi, 'getNamespace').mockResolvedValue(stored)
   const wrapper = mount(AprsSdrSourceControl)
   await flushPromises()
@@ -59,12 +59,12 @@ function selectedValue(wrapper: ReturnType<typeof mount>) {
 
 beforeEach(() => {
   setActivePinia(createPinia())
-  fakeRadio = provideFakeRadio()
+  fakeReceivers = provideFakeReceivers()
   vi.spyOn(settingsApi, 'put').mockResolvedValue(undefined)
 })
 
 afterEach(() => {
-  fakeRadio.withdraw()
+  fakeReceivers.withdraw()
   vi.restoreAllMocks()
 })
 
@@ -98,7 +98,7 @@ describe('AprsSdrSourceControl — the radio list', () => {
   })
 
   it('survives a radio list that cannot be fetched', async () => {
-    fakeRadio.listRadios.mockRejectedValue(new Error('offline'))
+    fakeReceivers.listRadios.mockRejectedValue(new Error('offline'))
     vi.spyOn(settingsApi, 'getNamespace').mockResolvedValue(null)
     const wrapper = mount(AprsSdrSourceControl)
     await flushPromises()
@@ -114,7 +114,7 @@ describe('AprsSdrSourceControl — the stored receiver', () => {
       aprsSdrRadioId: 2,
     })
     expect(settingsApi.getNamespace).toHaveBeenCalledWith('comms')
-    expect(fakeRadio.decoders.refresh).toHaveBeenCalledWith('aprs')
+    expect(fakeReceivers.decoders.refresh).toHaveBeenCalledWith('aprs')
     expect(selectedValue(wrapper)).toBe('2')
     expect(wrapper.get('.settings-dropdown-text').text()).toBe('Shed Dongle')
   })
@@ -155,20 +155,20 @@ describe('AprsSdrSourceControl — applying a choice', () => {
     await applyStaged(wrapper)
     expect(settingsApi.put).toHaveBeenCalledWith('comms', 'aprsSdrRadioId', 3)
     // Starting decode is the backend's job, once the setting is saved.
-    expect(fakeRadio.decoders.start).not.toHaveBeenCalled()
-    expect(fakeRadio.decoders.stop).not.toHaveBeenCalled()
+    expect(fakeReceivers.decoders.start).not.toHaveBeenCalled()
+    expect(fakeReceivers.decoders.stop).not.toHaveBeenCalled()
   })
 
   it('does not stop the radio that is decoding when another is picked', async () => {
     // The backend hands decode over itself; stopping first would leave a gap.
-    fakeRadio.state.activeDecoders.aprs = 1
+    fakeReceivers.state.activeDecoders.aprs = 1
     const wrapper = await mountControl([radio({ id: 1 }), radio({ id: 2, name: 'Shed' })], {
       aprsSdrRadioId: 1,
     })
     await pick(wrapper, '2')
     await applyStaged(wrapper)
     expect(settingsApi.put).toHaveBeenCalledWith('comms', 'aprsSdrRadioId', 2)
-    expect(fakeRadio.decoders.stop).not.toHaveBeenCalled()
+    expect(fakeReceivers.decoders.stop).not.toHaveBeenCalled()
   })
 
   it('stages only the latest choice when the operator changes their mind', async () => {
@@ -184,20 +184,20 @@ describe('AprsSdrSourceControl — applying a choice', () => {
 
 describe('AprsSdrSourceControl — clearing the receiver', () => {
   it('writes null and stops the radio that is decoding', async () => {
-    fakeRadio.state.activeDecoders.aprs = 1
+    fakeReceivers.state.activeDecoders.aprs = 1
     const wrapper = await mountControl([radio()], { aprsSdrRadioId: 1 })
 
     await pick(wrapper, '')
     await applyStaged(wrapper)
 
     expect(settingsApi.put).toHaveBeenCalledWith('comms', 'aprsSdrRadioId', null)
-    expect(fakeRadio.decoders.stop).toHaveBeenCalledWith('aprs', 1)
+    expect(fakeReceivers.decoders.stop).toHaveBeenCalledWith('aprs', 1)
   })
 
   it('reports a refusal to stop, so the panel does not claim it saved', async () => {
-    fakeRadio.state.activeDecoders.aprs = 1
+    fakeReceivers.state.activeDecoders.aprs = 1
     const wrapper = await mountControl([radio()], { aprsSdrRadioId: 1 })
-    fakeRadio.decoders.stop.mockResolvedValue(false)
+    fakeReceivers.decoders.stop.mockResolvedValue(false)
 
     await pick(wrapper, '')
     await expect(applyStaged(wrapper)).rejects.toThrow('could not be stopped')
@@ -207,13 +207,13 @@ describe('AprsSdrSourceControl — clearing the receiver', () => {
     const wrapper = await mountControl([radio()], { aprsSdrRadioId: 1 })
     await pick(wrapper, '')
     await applyStaged(wrapper)
-    expect(fakeRadio.decoders.stop).not.toHaveBeenCalled()
+    expect(fakeReceivers.decoders.stop).not.toHaveBeenCalled()
   })
 
-  it('still clears the setting when no section provides a radio', async () => {
+  it('still clears the setting when no radio hub provides receivers', async () => {
     const wrapper = await mountControl([radio()], { aprsSdrRadioId: 1 })
     await pick(wrapper, '')
-    fakeRadio.withdraw()
+    fakeReceivers.withdraw()
 
     await applyStaged(wrapper)
     expect(settingsApi.put).toHaveBeenCalledWith('comms', 'aprsSdrRadioId', null)

@@ -16,6 +16,7 @@ type CellProps = {
   label: string
   mhz: number
   mode: string
+  canListen: boolean
   sdrConnected: boolean
   saved: boolean
   tooltipSide?: 'top' | 'left'
@@ -27,6 +28,7 @@ function mountCell(overrides: Partial<CellProps> = {}) {
       label: 'OUTPUT',
       mhz: 145.675,
       mode: 'NFM',
+      canListen: true,
       sdrConnected: true,
       saved: false,
       ...overrides,

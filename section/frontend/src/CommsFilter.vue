@@ -23,6 +23,7 @@
         <CommsRepeaterDetails
           v-if="repeaterFor(item.key)"
           :station="repeaterFor(item.key)!"
+          :can-listen="canListen"
           :sdr-connected="radioConnected"
           :is-saved="isFrequencySaved"
           :tune-notice="tuneNotice === item.key"
@@ -108,6 +109,7 @@ const {
 } = useCommsFilterResults()
 
 const {
+  canListen,
   radioConnected,
   tuneNotice,
   isFrequencySaved,

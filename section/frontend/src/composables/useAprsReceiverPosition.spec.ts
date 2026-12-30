@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { effectScope, ref, type ComputedRef, type EffectScope } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { provideFakeRadio } from '@sentinel/shell-api/testing/fakeRadio'
-import type { RadioSummary } from '@sentinel/shell-api/shell/radioCapability'
+import { provideFakeReceivers } from '@sentinel/shell-api/testing/fakeRadio'
+import type { RadioSummary } from '@sentinel/shell-api/shell/receiversCapability'
 import type { RadioSite } from '@sentinel/shell-api/shell/radioSitesCapability'
 import { useSdrManagerSitesStore } from '@sentinel/shell-api/stores/sdrManagerSites'
 import { useSettingsStore } from '@sentinel/shell-api/stores/settings'
@@ -49,7 +49,7 @@ describe('useAprsReceiverPosition', () => {
     useSettingsStore().allSettings = { comms: { aprsSdrRadioId: radioId } }
   }
   function offerRadios(...radios: RadioSummary[]) {
-    const fake = provideFakeRadio({ radios })
+    const fake = provideFakeReceivers({ radios })
     withdraw = fake.withdraw
     return fake
   }
