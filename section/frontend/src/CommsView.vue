@@ -4,6 +4,7 @@
     <MapTilesGate domain="comms">
       <CommsSourceNotice
         :kiss="commsStore.aprsKiss"
+        :receiver-error="commsStore.aprsReceiverError"
         :aprs-shown="commsStore.activeLayer === 'aprs'"
         :mesh-shown="meshShown"
         :mesh-status="meshStatus"
