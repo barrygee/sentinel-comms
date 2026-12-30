@@ -1,5 +1,6 @@
 <template>
-  <div class="lrfc">
+  <BaseDataCell v-if="!canListen" :label="`${label} · ${mode}`" :value="frequencyText" />
+  <div v-else class="lrfc">
     <!-- The mode goes in the label rather than after the value: a 4-place
          frequency already fills a three-column cell. -->
     <TuneFrequencyCell
@@ -50,8 +51,11 @@
  * Air pane's airport frequencies do), with a bookmark beside it that saves the
  * frequency to the SDR Frequency Manager; the bookmark fills once the
  * frequency is stored, and clicking it then removes the frequency again.
+ * Without the SDR section (`canListen` false) there is nothing to tune or save
+ * to, so the cell is plain text.
  */
 import { computed } from 'vue'
+import BaseDataCell from '@sentinel/ui/base/BaseDataCell.vue'
 import BaseIconAction from '@sentinel/ui/base/BaseIconAction.vue'
 import TuneFrequencyCell from '@sentinel/ui/base/TuneFrequencyCell.vue'
 import { formatMhz } from './constants/repeaters'
@@ -62,6 +66,8 @@ const props = withDefaults(
     mhz: number
     /** SDR demodulation mode the frequency tunes with. */
     mode: string
+    /** Whether the app has the SDR section, so the frequency can be tuned to and saved. */
+    canListen: boolean
     sdrConnected: boolean
     /** Whether the Frequency Manager already holds this frequency. */
     saved: boolean

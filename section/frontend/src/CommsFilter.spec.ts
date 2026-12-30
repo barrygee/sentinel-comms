@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { enableAutoUnmount, mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { axe } from 'jest-axe'
 import CommsFilter from './CommsFilter.vue'
 import { useCommsStore, type AprsStation } from './stores/comms'
 import { useRepeatersStore } from './stores/repeaters'
-import { provideFakeRadio } from '@sentinel/shell-api/testing/fakeRadio'
+import { provideFakeListening } from '@sentinel/shell-api/testing/fakeRadio'
 import { useNotificationsStore } from '@sentinel/shell-api/stores/notifications'
 import CommsRepeaterDetails from './CommsRepeaterDetails.vue'
 import CommsRepeaterFilters from './CommsRepeaterFilters.vue'
@@ -566,7 +566,7 @@ function repeater(overrides: Partial<RepeaterStation> = {}): RepeaterStation {
 describe('CommsFilter — repeaters', () => {
   let store: ReturnType<typeof useCommsStore>
   let repeatersStore: ReturnType<typeof useRepeatersStore>
-  let radio: ReturnType<typeof provideFakeRadio>
+  let radio: ReturnType<typeof provideFakeListening>
   let notificationsStore: ReturnType<typeof useNotificationsStore>
 
   beforeEach(() => {
@@ -581,9 +581,9 @@ describe('CommsFilter — repeaters', () => {
     store.selectLayer('repeaters')
     repeatersStore = useRepeatersStore()
     repeatersStore.stations = [repeater()]
-    // The SDR is reached through the shell's `radio` capability; a fake
+    // The SDR is reached through the shell's `listening` capability; a fake
     // stands in for the sdr section so these specs never touch its store.
-    radio = provideFakeRadio()
+    radio = provideFakeListening()
     notificationsStore = useNotificationsStore()
   })
   afterEach(() => {
@@ -591,6 +591,9 @@ describe('CommsFilter — repeaters', () => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
+  // Registered last, so it runs before the withdrawal above: a pane still mounted then would
+  // render again, over its own test's store, in the middle of the next test.
+  enableAutoUnmount(afterEach)
 
   it('lists every filtered repeater in view, with the filter chips above them', () => {
     const wrapper = mount(CommsFilter)
@@ -923,41 +926,15 @@ describe('CommsFilter — repeaters', () => {
       expect(radio.frequencies.ensureLoaded).toHaveBeenCalledOnce()
     })
 
-    describe('with no SDR section providing a radio', () => {
-      beforeEach(() => {
-        radio.withdraw()
-      })
-
-      it('shows every bookmark as unsaved', async () => {
-        const wrapper = mount(CommsFilter)
-        await wrapper.find('#comms-filter-row-rpt-GB3NM').trigger('click')
-        expect(
-          wrapper.find('[aria-label="Save 145.6500 NFM to the frequency manager"]').exists(),
-        ).toBe(true)
-      })
-
-      it('says the save could not be filed, as for an unreachable backend', async () => {
-        const wrapper = mount(CommsFilter)
-        await wrapper.find('#comms-filter-row-rpt-GB3NM').trigger('click')
-
-        await wrapper
-          .find('[aria-label="Save 145.6500 NFM to the frequency manager"]')
-          .trigger('click')
-        await flushPromises()
-
-        expect(notificationsStore.items[0]).toMatchObject({
-          detail: 'Could not save the frequency — is the backend reachable?',
-        })
-      })
-
-      it('asks for an SDR instead of tuning', async () => {
-        const wrapper = mount(CommsFilter)
-        await wrapper.find('#comms-filter-row-rpt-GB3NM').trigger('click')
-
-        await wrapper.find('[title="Connect an SDR to tune"]').trigger('click')
-
-        expect(wrapper.find('[role="status"]').text()).toBe('Connect an SDR before tuning')
-      })
+    it('offers no tuning or saving when the app has no SDR section', async () => {
+      radio.withdraw()
+      const wrapper = mount(CommsFilter)
+      await wrapper.find('#comms-filter-row-rpt-GB3NM').trigger('click')
+      const details = wrapper.get('.comms-repeater-details')
+      expect(details.text()).toContain('OUTPUT · NFM')
+      expect(details.text()).toContain('145.6500')
+      expect(details.find('.tune-frequency-cell').exists()).toBe(false)
+      expect(details.find('.lrfc-save').exists()).toBe(false)
     })
   })
 

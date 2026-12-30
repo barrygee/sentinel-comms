@@ -45,6 +45,7 @@
         label="OUTPUT"
         :mhz="channel.txMhz"
         :mode="REPEATER_SDR_MODE"
+        :can-listen="canListen"
         :sdr-connected="sdrConnected"
         :saved="isSaved(channel.txMhz)"
         @tune="emit('tune', channel, 'output')"
@@ -55,6 +56,7 @@
         label="INPUT"
         :mhz="channel.rxMhz"
         :mode="REPEATER_SDR_MODE"
+        :can-listen="canListen"
         :sdr-connected="sdrConnected"
         :saved="isSaved(channel.rxMhz)"
         tooltip-side="left"
@@ -88,6 +90,7 @@
  * frequencies, modes and access details. The output and input frequencies
  * are tune buttons with a save bookmark (`CommsRepeaterFrequencyCell`); the
  * parent does the tuning and saving, as the Sea pane does for port channels.
+ * Without the SDR section they are plain text.
  */
 import BaseDataCell from '@sentinel/ui/base/BaseDataCell.vue'
 import BaseDataGrid from '@sentinel/ui/base/BaseDataGrid.vue'
@@ -106,6 +109,8 @@ export type RepeaterFrequencySide = 'output' | 'input'
 
 defineProps<{
   station: RepeaterStation
+  /** Whether the app has the SDR section, so a frequency can be tuned to and saved. */
+  canListen: boolean
   sdrConnected: boolean
   /** Whether the Frequency Manager already holds a frequency (MHz). */
   isSaved: (mhz: number) => boolean

@@ -4,7 +4,7 @@ import { DEFAULT_MESH_LABEL_FIELDS } from '@sentinel/meshcore/map/meshLabel'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import { provideFakeRadio } from '@sentinel/shell-api/testing/fakeRadio'
+import { provideFakeReceivers } from '@sentinel/shell-api/testing/fakeRadio'
 import { defineComponent, h, nextTick } from 'vue'
 import { axe } from 'jest-axe'
 
@@ -462,10 +462,10 @@ beforeEach(() => {
   )
 })
 
-// Which radio decodes APRS comes from the `radio` capability (F10) — a fake here.
-let fakeRadio: ReturnType<typeof provideFakeRadio>
+// Which radio decodes APRS comes from the `receivers` capability (F10) — a fake here.
+let fakeReceivers: ReturnType<typeof provideFakeReceivers>
 afterEach(() => {
-  fakeRadio.withdraw()
+  fakeReceivers.withdraw()
 })
 
 describe('CommsView', () => {
@@ -475,7 +475,7 @@ describe('CommsView', () => {
     // The APRS layer only runs when an SDR has been chosen as the APRS radio,
     // so the map-control cases start from a configured receiver; the gating
     // itself is exercised in its own cases below.
-    fakeRadio = provideFakeRadio({ activeDecoders: { aprs: 1 } })
+    fakeReceivers = provideFakeReceivers({ activeDecoders: { aprs: 1 } })
     // The repeater filters hydrate from the config database on mount; stub the
     // request so no test depends on a backend (asserted in its own case below).
     vi.spyOn(useRepeatersStore(), 'hydrateFiltersFromDb').mockResolvedValue()
@@ -1130,7 +1130,7 @@ describe('CommsView — APRS with no receiver', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     setMapTiles(true)
-    fakeRadio = provideFakeRadio({ activeDecoders: { aprs: null } })
+    fakeReceivers = provideFakeReceivers({ activeDecoders: { aprs: null } })
     vi.spyOn(useRepeatersStore(), 'hydrateFiltersFromDb').mockResolvedValue()
     // The config names APRS, so the layer should show whatever the receiver.
     const comms = useCommsStore()
@@ -1187,8 +1187,8 @@ describe('CommsView — APRS with no receiver', () => {
 
   it('leaves the radio platform alone: the backend owns decode', () => {
     mountView()
-    expect(fakeRadio.decoders.refresh).not.toHaveBeenCalled()
-    expect(fakeRadio.decoders.start).not.toHaveBeenCalled()
+    expect(fakeReceivers.decoders.refresh).not.toHaveBeenCalled()
+    expect(fakeReceivers.decoders.start).not.toHaveBeenCalled()
   })
 })
 
@@ -1203,7 +1203,7 @@ describe('CommsView — MESH', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     setMapTiles(true)
-    fakeRadio = provideFakeRadio({ activeDecoders: { aprs: 1 } })
+    fakeReceivers = provideFakeReceivers({ activeDecoders: { aprs: 1 } })
     vi.spyOn(useRepeatersStore(), 'hydrateFiltersFromDb').mockResolvedValue()
     vi.spyOn(useCommsStore(), 'hydrateDefaultLayers').mockResolvedValue()
     fetchMock = vi.fn(async () =>

@@ -47,6 +47,7 @@ function station(overrides: Partial<RepeaterStation> = {}): RepeaterStation {
 
 type DetailsProps = {
   station: RepeaterStation
+  canListen: boolean
   sdrConnected: boolean
   isSaved: (mhz: number) => boolean
   tuneNotice: boolean
@@ -56,6 +57,7 @@ function mountDetails(overrides: Partial<DetailsProps> = {}) {
   return mount(CommsRepeaterDetails, {
     props: {
       station: station(),
+      canListen: true,
       sdrConnected: true,
       isSaved: () => false,
       tuneNotice: false,

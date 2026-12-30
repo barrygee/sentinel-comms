@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import { provideFakeRadio } from '@sentinel/shell-api/testing/fakeRadio'
+import { provideFakeListening } from '@sentinel/shell-api/testing/fakeRadio'
 import { useNotificationsStore } from '@sentinel/shell-api/stores/notifications'
 import { useRepeaterFrequencyActions } from './useRepeaterFrequencyActions'
 import { REPEATER_LOCATE_EVENT } from '../controls/repeaters/RepeatersControl'
@@ -71,10 +71,10 @@ describe('useRepeaterFrequencyActions', () => {
   })
 
   describe('with an SDR section providing the radio', () => {
-    let radio: ReturnType<typeof provideFakeRadio>
+    let radio: ReturnType<typeof provideFakeListening>
 
     beforeEach(() => {
-      radio = provideFakeRadio({ connected: true, storedHz: [145_650_000] })
+      radio = provideFakeListening({ connected: true, storedHz: [145_650_000] })
     })
     afterEach(() => {
       radio.withdraw()
