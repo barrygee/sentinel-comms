@@ -19,20 +19,20 @@ import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import sessionmaker
-
 from backend import database as backend_database
 from backend.config import settings
 from sentinel_radio.routers import decode as decode_router
 from sentinel_radio.services import sdr as sdr_svc
 from sentinel_radio.services import sdr_decode
 from sentinel_radio.services.sdr_decode import AprsDecodeBridge
-from sentinel_comms.services import aprs_store
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import sessionmaker
 from tests.backend.service_credentials_test_helpers import (
     accept_callers,
     decoder_header,
 )
+
+from sentinel_comms.services import aprs_store
 
 
 class _FakeBroadcaster:
@@ -59,17 +59,13 @@ def _reset_decode_state(monkeypatch, tmp_path):
 def _patch_store_db(test_engine, monkeypatch):
     """Point the store's (and resume's) AsyncSessionLocal at the test engine so
     ingest writes and comms reads hit the same in-memory DB the requests use."""
-    factory = sessionmaker(
-        bind=test_engine, class_=AsyncSession, expire_on_commit=False
-    )
+    factory = sessionmaker(bind=test_engine, class_=AsyncSession, expire_on_commit=False)
     monkeypatch.setattr(aprs_store, "AsyncSessionLocal", factory)
     monkeypatch.setattr(backend_database, "AsyncSessionLocal", factory)
 
 
 def _add_radio(client, host="h1", port=1234) -> int:
-    created = client.post(
-        "/api/sdr/radios", json={"name": "Test", "host": host, "port": port}
-    ).json()
+    created = client.post("/api/sdr/radios", json={"name": "Test", "host": host, "port": port}).json()
     return created["id"]
 
 
@@ -118,9 +114,7 @@ class TestAprsStart:
             "get_or_create_broadcaster",
             AsyncMock(return_value=_FakeBroadcaster()),
         )
-        monkeypatch.setattr(
-            sdr_decode, "get_or_create_aprs_bridge", AsyncMock(return_value=bridge)
-        )
+        monkeypatch.setattr(sdr_decode, "get_or_create_aprs_bridge", AsyncMock(return_value=bridge))
 
         resp = client.post(
             "/api/sdr/aprs/start",
@@ -167,9 +161,7 @@ class TestAprsStart:
             "get_or_create_broadcaster",
             AsyncMock(return_value=_FakeBroadcaster()),
         )
-        monkeypatch.setattr(
-            sdr_decode, "get_or_create_aprs_bridge", AsyncMock(return_value=bridge)
-        )
+        monkeypatch.setattr(sdr_decode, "get_or_create_aprs_bridge", AsyncMock(return_value=bridge))
         client.post("/api/sdr/aprs/start", json={"radio_id": radio_id})
         bridge.start.assert_awaited_once_with(bw_hz=None)
 
@@ -303,33 +295,19 @@ class TestAprsIngest:
 class TestAprsConfig:
     def test_disabled_when_secret_unresolvable(self, client, monkeypatch):
         monkeypatch.setattr(settings, "accepted_callers_file", "")
-        assert (
-            client.get(
-                "/api/sdr/aprs/config", headers={"X-Decode-Secret": "x"}
-            ).status_code
-            == 503
-        )
+        assert client.get("/api/sdr/aprs/config", headers={"X-Decode-Secret": "x"}).status_code == 503
 
     def test_bad_secret_rejected(self, client):
-        assert (
-            client.get(
-                "/api/sdr/aprs/config", headers={"X-Decode-Secret": "no"}
-            ).status_code
-            == 401
-        )
+        assert client.get("/api/sdr/aprs/config", headers={"X-Decode-Secret": "no"}).status_code == 401
 
     def test_reports_inactive_without_bridge(self, client):
-        body = client.get(
-            "/api/sdr/aprs/config", headers=decoder_header("aprs-decoder")
-        ).json()
+        body = client.get("/api/sdr/aprs/config", headers=decoder_header("aprs-decoder")).json()
         assert body == {"active": False, "pcmFeed": {"host": "127.0.0.1", "port": 7357}}
 
     def test_reports_active_with_running_bridge(self, client):
         bridge = _register_aprs_bridge()
         bridge._running = True
-        body = client.get(
-            "/api/sdr/aprs/config", headers=decoder_header("aprs-decoder")
-        ).json()
+        body = client.get("/api/sdr/aprs/config", headers=decoder_header("aprs-decoder")).json()
         assert body == {"active": True, "pcmFeed": {"host": "127.0.0.1", "port": 7357}}
 
 
@@ -391,9 +369,7 @@ class TestResumePersistedAprs:
             "get_or_create_broadcaster",
             AsyncMock(return_value=_FakeBroadcaster()),
         )
-        monkeypatch.setattr(
-            sdr_decode, "get_or_create_aprs_bridge", AsyncMock(return_value=bridge)
-        )
+        monkeypatch.setattr(sdr_decode, "get_or_create_aprs_bridge", AsyncMock(return_value=bridge))
         await decode_router.resume_persisted_aprs()
         bridge.start.assert_awaited_once()
 
@@ -434,12 +410,8 @@ def _bridge_double() -> MagicMock:
 
 
 def _patch_bridge_factories(monkeypatch, bridge: MagicMock) -> None:
-    monkeypatch.setattr(
-        sdr_svc, "get_or_create_broadcaster", AsyncMock(return_value=_FakeBroadcaster())
-    )
-    monkeypatch.setattr(
-        sdr_decode, "get_or_create_aprs_bridge", AsyncMock(return_value=bridge)
-    )
+    monkeypatch.setattr(sdr_svc, "get_or_create_broadcaster", AsyncMock(return_value=_FakeBroadcaster()))
+    monkeypatch.setattr(sdr_decode, "get_or_create_aprs_bridge", AsyncMock(return_value=bridge))
 
 
 class TestReconcileAprsDecode:
@@ -487,9 +459,7 @@ class TestReconcileAprsDecode:
 
         next_bridge.start.assert_awaited_once()
 
-    async def test_previous_radio_no_longer_configured_is_skipped(
-        self, client, monkeypatch
-    ):
+    async def test_previous_radio_no_longer_configured_is_skipped(self, client, monkeypatch):
         # The upload may have removed the old radio from sdr.radios too; there
         # is then nothing to look up, and that must not stop the new start.
         next_id = _add_radio(client, host="h2", port=2)
@@ -501,9 +471,7 @@ class TestReconcileAprsDecode:
 
         next_bridge.start.assert_awaited_once()
 
-    async def test_next_radio_not_found_is_logged_and_skipped(
-        self, client, monkeypatch
-    ):
+    async def test_next_radio_not_found_is_logged_and_skipped(self, client, monkeypatch):
         start_factory = AsyncMock()
         monkeypatch.setattr(sdr_decode, "get_or_create_aprs_bridge", start_factory)
 

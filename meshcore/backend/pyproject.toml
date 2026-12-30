@@ -1,24 +1,20 @@
-# The MeshCore live map's backend: `sentinel_meshcore` (ADR 0012). It imports nothing from
-# Sentinel, so it runs inside Sentinel's COMMS section (`sentinel_comms.services.mesh`) or on
-# its own (`python -m sentinel_meshcore`). Installed editable into the backend venv as a path
-# dependency of backend/pyproject.toml; its third-party dependencies stay declared there
-# (one venv, one lock) and are listed below for a standalone install.
+# The MeshCore live map's backend: `sentinel_meshcore` (ADR 0012 in the platform repo). It imports
+# nothing from Sentinel, so it runs inside the Comms section (`sentinel_comms.services.mesh`) or on
+# its own (`python -m sentinel_meshcore`). Installed editable into the venv of the app that runs it.
 [project]
 name = "sentinel-meshcore"
 version = "0.1.0"
 description = "MeshCore live map backend: packets, nodes and paths from MeshCore radios and MQTT observers"
 requires-python = ">=3.12"
-dependencies = []
-
-[project.optional-dependencies]
-# What a standalone install needs (Sentinel's backend venv already has these).
-standalone = [
+dependencies = [
     "aiomqtt>=2.5.1",
     "aiosqlite>=0.22.1",
     "certifi>=2024.7.4",
+    # Channel decryption and advert signatures.
     "cryptography>=46",
     "fastapi>=0.135.1",
     "greenlet>=3.3.2",
+    # The operator's companion radio, over Bluetooth, USB or the network. Brings bleak, the Bluetooth library.
     "meshcore>=2.3.25",
     "pydantic-settings>=2.13.1",
     "sqlalchemy>=2.0",
@@ -34,5 +30,5 @@ module-name = "sentinel_meshcore"
 module-root = ""
 
 [tool.ruff]
-# Same rules and line length as the rest of the backend.
-extend = "../../../backend/pyproject.toml"
+# Same rules and line length as the rest of the app.
+extend = "../../pyproject.toml"

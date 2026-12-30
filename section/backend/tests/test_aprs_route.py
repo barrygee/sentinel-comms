@@ -1,8 +1,7 @@
-"""Reading a packet's route from its TNC2 header (``sentinel_comms.aprs_packet.route``)."""
+"""Reading a packet's route from its TNC2 header (``backend.platform.aprs_packet.route``)."""
 
 import pytest
-
-from sentinel_comms.aprs_packet.route import MAX_HOPS, parse_packet_route
+from backend.platform.aprs_packet.route import MAX_HOPS, parse_packet_route
 
 
 def _hops(packet: str) -> list[tuple[str | None, bool]]:

@@ -1,13 +1,16 @@
-# The Comms section's backend: `sentinel_comms` (router, services, models, lifecycle, service entry point).
-# Installed editable into the backend venv as a path dependency of backend/pyproject.toml, so
-# `uv run --project backend …` and the image see it like any other package. Its third-party
-# dependencies stay declared in backend/pyproject.toml for now (one venv, one lock).
+# The Comms section's backend: `sentinel_comms` (router, services, models, lifecycle).
+# Installed editable into the venv of the app that runs it: this repo's, or the suite's.
+# It imports `backend`, the platform's core, which can't be declared here because it is not an
+# installable package; the app's own pyproject.toml brings it.
 [project]
 name = "sentinel-comms"
 version = "0.1.0"
 description = "SENTINEL Comms section backend"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    # The MeshCore live map (meshcore/backend), hosted by services/mesh.py.
+    "sentinel-meshcore",
+]
 
 [build-system]
 requires = ["uv_build>=0.10,<0.11"]
@@ -17,6 +20,9 @@ build-backend = "uv_build"
 module-name = "sentinel_comms"
 module-root = ""
 
+[tool.uv.sources]
+sentinel-meshcore = { path = "../../meshcore/backend", editable = true }
+
 [tool.ruff]
-# Same rules and line length as the rest of the backend.
-extend = "../../../../backend/pyproject.toml"
+# Same rules and line length as the rest of the app.
+extend = "../../pyproject.toml"

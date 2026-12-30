@@ -15,6 +15,7 @@ import logging
 from pathlib import Path
 
 import pytest
+from backend import config as backend_config
 from backend.platform.bus import bus
 from backend.platform.security.access import AccessRules
 from backend.platform.security.policy import GuardPolicy
@@ -25,7 +26,7 @@ from sqlalchemy.orm import sessionmaker
 
 from sentinel_comms.services import mesh
 
-SHIPPED_POLICY = Path(__file__).parents[5] / "backend/security/guard-policy.json"
+SHIPPED_POLICY = Path(backend_config.__file__).parent / "security" / "guard-policy.json"
 BROKER = {"id": "lan", "host": "192.168.1.20", "label": "Shed observer"}
 
 

@@ -16,10 +16,10 @@ from __future__ import annotations
 
 import json
 
+from backend.platform.aprs_packet.route import PacketRoute, parse_packet_route
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sentinel_comms.aprs_packet.route import PacketRoute, parse_packet_route
 from sentinel_comms.models import AprsDigipeater, AprsStation, AprsStationRoute
 
 # How long a digipeater's position is kept after it was last heard.
