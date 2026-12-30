@@ -1177,6 +1177,18 @@ describe('CommsView — APRS with no receiver', () => {
     expect(document.body.dataset.noData).toBeUndefined()
   })
 
+  it('says on the map why the chosen SDR could not be started', async () => {
+    useSettingsStore().setSetting('comms', 'aprsSdrRadioId', 3)
+    const wrapper = mountView()
+    useCommsStore().selectLayer('aprs')
+    useCommsStore().aprsReceiverError = 'The APRS SDR could not be reached'
+    await nextTick()
+
+    expect(wrapper.find('.comms-source-notice').text()).toContain(
+      'The APRS SDR could not be reached',
+    )
+  })
+
   it('shows no card for REPEATERS, which needs no radio or internet', async () => {
     const wrapper = mountView()
     useCommsStore().selectLayer('repeaters')

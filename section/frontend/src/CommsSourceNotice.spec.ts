@@ -161,6 +161,57 @@ describe('CommsSourceNotice', () => {
   })
 })
 
+describe('CommsSourceNotice — an APRS SDR that could not be started', () => {
+  const RECEIVER_ERROR = 'The APRS SDR could not be reached'
+  const RECEIVER_MESSAGE =
+    'The APRS SDR could not be reached. Check it in Settings › SDR. Comms tries again every minute; stations shown may be stale.'
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    resetSettingsRegistryForTests()
+    useSettingsStore().setSetting('comms', 'aprsSdrRadioId', 2)
+  })
+
+  function receiverNotice(
+    receiverError: string | null,
+    props: { kiss?: AprsKissInfo; aprsShown?: boolean } = {},
+  ) {
+    return mount(CommsSourceNotice, { props: { aprsShown: true, receiverError, ...props } })
+  }
+
+  it('says why, where to look and that it is still trying, as a banner not the card', () => {
+    const wrapper = receiverNotice(RECEIVER_ERROR)
+    expect(wrapper.find('.no-url-overlay').exists()).toBe(false)
+    expect(wrapper.find('.comms-source-notice').text()).toContain(RECEIVER_MESSAGE)
+  })
+
+  it('clears once the SDR starts', async () => {
+    const wrapper = receiverNotice(RECEIVER_ERROR)
+    await wrapper.setProps({ receiverError: null })
+    expect(wrapper.text()).toBe('')
+  })
+
+  it('says both when the KISS TNC is down too', () => {
+    const wrapper = receiverNotice(RECEIVER_ERROR, {
+      kiss: kiss({ status: 'reconnecting', error: 'connection refused' }),
+    })
+    expect(wrapper.find('.comms-source-notice').text()).toContain(
+      `${RECEIVER_MESSAGE} Can't reach the KISS TNC at 192.168.1.20:8001 — connection refused. Retrying.`,
+    )
+  })
+
+  it('stays off the map while REPEATERS is on show', () => {
+    expect(receiverNotice(RECEIVER_ERROR, { aprsShown: false }).text()).toBe('')
+  })
+
+  it('has no accessibility violations while showing', async () => {
+    const wrapper = receiverNotice(RECEIVER_ERROR)
+    expect(
+      await axe(wrapper.html(), { rules: { region: { enabled: false } } }),
+    ).toHaveNoViolations()
+  })
+})
+
 describe('CommsSourceNotice — MESH', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
