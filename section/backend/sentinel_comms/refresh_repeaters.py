@@ -3,12 +3,12 @@ Refresh the bundled UK repeater directory snapshot.
 
 Fetches the RSGB ETCC CSV export from ukrepeater.net, normalises it exactly as
 the running backend does (``sentinel_comms.services.repeaters``) and rewrites
-``backend/data/uk_repeaters.json`` — the list the Comms map's
+``sentinel_comms/data/uk_repeaters.json`` — the list the Comms map's
 repeater layer serves until the operator stores their own.
 
-Run from the repo root::
+Run from the app's root::
 
-    uv run --project backend python -m backend.scripts.refresh_repeaters
+    PYTHONPATH=sentinel uv run python -m sentinel_comms.refresh_repeaters
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ import sys
 
 import httpx
 from backend.config import settings
+
 from sentinel_comms.services.repeaters import BUNDLED_JSON_PATH, USER_AGENT, parse_repeater_csv
 
 

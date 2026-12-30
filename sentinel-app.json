@@ -1,0 +1,7 @@
+{
+    "id": "comms",
+    "title": "Sentinel Comms",
+    "portBase": 8140,
+    "components": ["comms", "radio", "sdr-manager-remote", "docs"],
+    "decoders": ["aprs"]
+}

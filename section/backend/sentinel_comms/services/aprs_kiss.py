@@ -9,7 +9,7 @@ SDR designated as its APRS receiver. The address is ``comms.aprsKissServer``
 KISS (https://en.wikipedia.org/wiki/KISS_(amateur_radio_protocol)) carries raw
 AX.25 frames between ``FEND`` bytes. Each data frame is turned back into the
 TNC2 text line Direwolf prints (``SRC>DEST,PATH:info``), so the same
-parser (:mod:`sentinel_comms.aprs_packet.parser`) and store
+parser (:mod:`backend.platform.aprs_packet.parser`) and store
 (:func:`sentinel_comms.services.aprs_store.store_event`) handle it, and everything
 downstream is identical whichever source heard a station.
 
@@ -33,10 +33,10 @@ from typing import Any, Literal
 from backend.cache import now_ms
 from backend.database import AsyncSessionLocal
 from backend.platform.aprs_kiss_server import InvalidAprsKissServer, validated_aprs_kiss_server
+from backend.platform.aprs_packet.parser import parse_aprs_packet
 from backend.platform.bus import bus
 from backend.utils import domain_settings_map
 
-from sentinel_comms.aprs_packet.parser import parse_aprs_packet
 from sentinel_comms.services import aprs_store
 
 logger = logging.getLogger(__name__)

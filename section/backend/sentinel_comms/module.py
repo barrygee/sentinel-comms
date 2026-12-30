@@ -15,7 +15,7 @@ from sentinel_comms.services.aprs_kiss import feed as aprs_kiss_feed
 logger = logging.getLogger(__name__)
 
 _cleanup_task: asyncio.Task[None] | None = None
-_receiver_retry_task: asyncio.Task[None] | None = None
+_receiver_task: asyncio.Task[None] | None = None
 
 
 # Between cleanups, and before retrying one that failed. A failed run is
@@ -25,9 +25,9 @@ _receiver_retry_task: asyncio.Task[None] | None = None
 CLEANUP_INTERVAL_S = 24 * 60 * 60
 CLEANUP_RETRY_S = 60
 
-# Before retrying a startup receiver reconcile that failed: Comms's start can
-# fall while core (which holds the settings) or the radio hub is still starting,
-# or before the broker allows Comms's subjects.
+# How often to try the designated APRS radio again while its last start failed.
+# Its dongle may be unplugged, or its computer still starting, when Comms starts
+# or the setting is saved; nothing else would retry it until the setting changed.
 RECEIVER_RETRY_S = 60
 
 
@@ -43,19 +43,17 @@ async def _daily_cleanup_loop() -> None:
         await asyncio.sleep(CLEANUP_INTERVAL_S)
 
 
-async def _reconcile_receiver_until_done() -> None:
-    """Run the startup receiver reconcile, retrying every `RECEIVER_RETRY_S` until it succeeds once."""
-    if await aprs_receiver.reconcile_now():
-        return
-    logger.info("Comms: retrying the APRS receiver reconcile every %d s until it succeeds", RECEIVER_RETRY_S)
+async def _keep_receiver_decoding() -> None:
+    """Reconcile the receiver now, then again every `RECEIVER_RETRY_S` while its last start failed."""
+    reconciled = await aprs_receiver.reconcile_now()
     while True:
         await asyncio.sleep(RECEIVER_RETRY_S)
-        if await aprs_receiver.reconcile_now():
-            return
+        if not reconciled or aprs_receiver.start_failure() is not None:
+            reconciled = await aprs_receiver.reconcile_now()
 
 
 async def _start() -> None:
-    global _cleanup_task, _receiver_retry_task
+    global _cleanup_task, _receiver_task
     _cleanup_task = asyncio.create_task(_daily_cleanup_loop())
     # A KISS TNC on the network, when one is set (idle otherwise).
     await aprs_kiss_feed.start()
@@ -71,7 +69,7 @@ async def _start() -> None:
     # is first opened. In the background: it waits on the radio hub, and Comms
     # must finish starting (and answer its health check) whether or not the hub
     # answers.
-    _receiver_retry_task = asyncio.create_task(_reconcile_receiver_until_done(), name="comms-aprs-receiver-reconcile")
+    _receiver_task = asyncio.create_task(_keep_receiver_decoding(), name="comms-aprs-receiver-reconcile")
 
 
 async def _cancel(task: asyncio.Task[None] | None) -> None:
@@ -84,10 +82,10 @@ async def _cancel(task: asyncio.Task[None] | None) -> None:
 
 
 async def _stop() -> None:
-    global _cleanup_task, _receiver_retry_task
-    await _cancel(_receiver_retry_task)
+    global _cleanup_task, _receiver_task
+    await _cancel(_receiver_task)
     await _cancel(_cleanup_task)
-    _cleanup_task = _receiver_retry_task = None
+    _cleanup_task = _receiver_task = None
     await aprs_kiss_feed.stop()
     await mesh.container.stop()
 
