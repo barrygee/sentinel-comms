@@ -62,6 +62,15 @@ class TestCommsModule:
         self.feed = feed
         self.reconciles = reconciles
 
+    async def reconciled(self, *, times: int) -> None:
+        """Wait until the background task has reconciled `times` times."""
+
+        async def enough() -> None:
+            while len(self.reconciles) < times:
+                await asyncio.sleep(0)
+
+        await asyncio.wait_for(enough(), timeout=1)
+
     async def test_start_reads_the_meshcore_settings_once_then_takes_edited_choices(self, monkeypatch):
         monkeypatch.setattr(comms.aprs_store, "cleanup_expired", lambda now_ms: asyncio.sleep(0))
         await comms.lifecycle.start()
@@ -114,7 +123,7 @@ class TestCommsModule:
             await comms.lifecycle.start()
         assert "could not read the MeshCore settings" in caplog.text
         assert self.feed.started == 1
-        await asyncio.wait_for(comms._receiver_task, timeout=1)
+        await self.reconciled(times=1)
         assert self.reconciles == [True]
         await comms.lifecycle.stop()
 
@@ -122,9 +131,10 @@ class TestCommsModule:
         monkeypatch.setattr(comms.aprs_store, "cleanup_expired", lambda now_ms: asyncio.sleep(0))
         await comms.lifecycle.start()
         assert self.feed.started == 1
-        # The reconcile runs in the background; one that works ends its task.
-        await asyncio.wait_for(comms._receiver_task, timeout=1)
+        # The reconcile runs in the background, whose task then waits to check again.
+        await self.reconciled(times=1)
         assert self.reconciles == [True]
+        assert not comms._receiver_task.done()
         await comms.lifecycle.stop()
         assert self.feed.stopped == 1
 
@@ -151,9 +161,10 @@ class TestCommsModule:
         retry = comms._receiver_task
         assert retry is not None
         monkeypatch.setattr(comms.asyncio, "sleep", record_sleep)
-        await asyncio.wait_for(retry, timeout=1)
+        # Two more checks after the one that worked: it is not sent again.
+        while sleeps.count(comms.RECEIVER_RETRY_S) < 4 and not retry.done():
+            await real_sleep(0)
         assert self.reconciles == [False, False, True]
-        assert sleeps.count(comms.RECEIVER_RETRY_S) == 2
         await comms.lifecycle.stop()
 
     async def test_stop_cancels_a_pending_receiver_retry(self, monkeypatch):
