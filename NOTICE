@@ -86,6 +86,10 @@ Python libraries
   pmtiles                         BSD-3-Clause       https://github.com/protomaps/PMTiles
   argon2-cffi                     MIT                https://github.com/hynek/argon2-cffi
   cryptography                    Apache-2.0 OR BSD-3-Clause  https://github.com/pyca/cryptography
+  meshcore                        MIT                https://github.com/fdlamotte/meshcore_py
+  Bleak                           MIT                https://github.com/hbldh/bleak
+  aiomqtt                         BSD-3-Clause       https://github.com/empicano/aiomqtt
+  Eclipse Paho MQTT               EPL-2.0 OR BSD-3-Clause  https://github.com/eclipse-paho/paho.mqtt.python
   Jinja2                          BSD-3-Clause       https://github.com/pallets/jinja
   aiofiles                        Apache-2.0         https://github.com/Tinche/aiofiles
   python-multipart                Apache-2.0         https://github.com/Kludex/python-multipart
