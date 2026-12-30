@@ -23,7 +23,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sentinel_comms.services import aprs_store, mesh, repeaters
+from sentinel_comms.services import aprs_receiver, aprs_store, mesh, repeaters
 from sentinel_comms.services.aprs_kiss import feed as aprs_kiss_feed
 
 router = APIRouter(prefix="/api/comms", tags=["comms"])
@@ -39,12 +39,14 @@ async def list_aprs_stations():
     Each is ordered most-recently-heard first, so the map can style or
     prioritise fresh traffic. Expired traffic is excluded (and swept by the
     cleanup loop), so a poller always sees the current picture. ``kiss`` says how
-    the KISS TNC connection is doing.
+    the KISS TNC connection is doing; ``receiverError`` why the chosen APRS SDR
+    couldn't be started, or null (it is tried again every minute).
     """
     return JSONResponse(
         {
             **await aprs_store.get_snapshot(now_ms()),
             "kiss": aprs_kiss_feed.snapshot(),
+            "receiverError": aprs_receiver.start_failure(),
         }
     )
 
@@ -84,7 +86,7 @@ async def refresh_repeaters(db: AsyncSession = Depends(get_db)):
 @router.get("/repeaters/file")
 async def get_repeaters_file(db: AsyncSession = Depends(get_db)):
     """The directory as the JSON document Settings › COMMS › REPEATERS edits — the
-    same shape as the bundled ``backend/data/uk_repeaters.json``."""
+    same shape as the bundled ``sentinel_comms/data/uk_repeaters.json``."""
     try:
         payload, _cache_state = await repeaters.get_repeaters(db)
     except repeaters.RepeaterDataUnavailable as exc:

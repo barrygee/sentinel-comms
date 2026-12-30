@@ -9,6 +9,10 @@ changes, by asking the radio hub to start or stop
 
 The hub persists which radio is actually decoding (``sdr.aprs_radio_id``); this
 module only reads it, to know what to stop.
+
+A start can fail while the setting is right (the dongle is unplugged, or its
+computer is off). The reason is kept for the map (:func:`start_failure`), and
+Comms's lifecycle tries again while there is one.
 """
 
 from __future__ import annotations
@@ -37,6 +41,36 @@ _reconcile_lock = asyncio.Lock()
 # reconcile lock is released and the caller's retry runs, instead of hanging.
 HUB_REQUEST_TIMEOUT_S = 30.0
 
+# The hub's reply names hosts and socket errors; these say it in the operator's terms.
+_FAILURE_MESSAGES = {
+    "connect_failed": "The APRS SDR could not be reached",
+    "unknown_radio": "The APRS SDR is no longer in the list of SDRs",
+}
+_GENERIC_FAILURE_MESSAGE = "The APRS SDR could not be started"
+
+# Why the designated radio's last start failed; None once one succeeds or no receiver is wanted.
+_start_failure: str | None = None
+
+
+def start_failure() -> str | None:
+    """Why the designated radio could not be started, worded for the operator, or None."""
+    return _start_failure
+
+
+def _failure_message(reply: dict[str, Any]) -> str:
+    """The operator's wording for a refused start. ``unavailable`` already carries its own."""
+    if reply.get("reason") == "unavailable" and reply.get("message"):
+        return str(reply["message"]).rstrip(".")
+    return _FAILURE_MESSAGES.get(reply.get("reason", ""), _GENERIC_FAILURE_MESSAGE)
+
+
+def _set_start_failure(message: str | None) -> bool:
+    """Keep the outcome of a start; True when it differs from the last one (worth logging)."""
+    global _start_failure
+    changed = message != _start_failure
+    _start_failure = message
+    return changed
+
 
 def _radio_id(value: object) -> int | None:
     """A stored radio id, or None when unset (bools are not ids)."""
@@ -58,12 +92,20 @@ async def reconcile(db: AsyncSession) -> dict[str, Any] | None:
     """
     wanted = await desired_receiver(db)
     if wanted is not None:
-        reply = await bus.request(
-            "hub.decode.aprs.start", {"radio_id": wanted, "db": db}, timeout=HUB_REQUEST_TIMEOUT_S
-        )
-        if not reply.get("ok"):
+        try:
+            reply = await bus.request(
+                "hub.decode.aprs.start", {"radio_id": wanted, "db": db}, timeout=HUB_REQUEST_TIMEOUT_S
+            )
+        except Exception:
+            _set_start_failure(_GENERIC_FAILURE_MESSAGE)
+            raise
+        if reply.get("ok"):
+            _set_start_failure(None)
+        elif _set_start_failure(_failure_message(reply)):
+            # Logged once per reason: this is retried every minute while the dongle is away.
             logger.warning("Comms: could not start APRS decode on radio %s: %s", wanted, reply.get("message"))
         return reply
+    _set_start_failure(None)
     decoding = _radio_id(await read_setting(db, "sdr", "aprs_radio_id", default=None))
     if decoding is None:
         return None
