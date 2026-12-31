@@ -23,7 +23,7 @@ import RepeaterLabelFieldsControl from './settings/RepeaterLabelFieldsControl.vu
 
 /**
  * COMMS's Settings section (F3), a page for each of its layers in the FILTER rail's order.
- * MESH has a box each for the companion radio, transmitting, the channels' scopes and the MQTT
+ * MESHCORE has a box each for the companion radio, transmitting, the channels' scopes and the MQTT
  * brokers, then one for what is shown and kept. APRS holds its own data sources (the SDR and its channel, or a KISS
  * TNC) beside its labels and retention. REPEATERS has its labels, the one-off list download and
  * the directory file.
@@ -41,7 +41,7 @@ export function registerCommsSettings(): void {
       searchTerms:
         'mesh meshcore companion radio bluetooth ble usb serial heltec lora pin pair t096 node name rename location position latitude longitude coordinates place gps',
       control: { component: CommsMeshCompanionControl, emits: ['stage'], layout: 'full' },
-      page: 'MESH',
+      page: 'MESHCORE',
       // Its box is headed with the same words.
       hideLabel: true,
       groupLabel: 'COMPANION RADIO',
@@ -51,11 +51,11 @@ export function registerCommsSettings(): void {
       sectionLabel: 'COMMS',
       id: 'comms-mesh-sending',
       label: 'Transmit',
-      desc: 'Transmit messages from COMMS › MESH through your companion radio. Off until you set a username and password. Each browser then signs in once',
+      desc: 'Transmit messages from COMMS › MESHCORE through your companion radio. Off until you set a username and password. Each browser then signs in once',
       searchTerms:
         'mesh meshcore send message transmit sending reply login password chat channel direct companion',
       control: { component: CommsMeshSendingControl, layout: 'full' },
-      page: 'MESH',
+      page: 'MESHCORE',
       // Its box is headed with the same words.
       hideLabel: true,
       groupLabel: 'TRANSMIT',
@@ -69,7 +69,7 @@ export function registerCommsSettings(): void {
       searchTerms:
         'mesh meshcore channel scope region repeater flood public default radio transmit companion',
       control: { component: CommsMeshScopesControl, layout: 'full' },
-      page: 'MESH',
+      page: 'MESHCORE',
       // Its box is headed with the same words.
       hideLabel: true,
       groupLabel: 'CHANNELS & SCOPES',
@@ -82,7 +82,7 @@ export function registerCommsSettings(): void {
       desc: 'Brokers that MeshCore observers send their packets to, on your network or the internet. Sentinel only listens and never publishes',
       searchTerms: 'mesh meshcore mqtt broker observer lora packets letsmesh mosquitto tls wss',
       control: { component: CommsMeshBrokersControl, emits: ['stage'], layout: 'full' },
-      page: 'MESH',
+      page: 'MESHCORE',
       // Its box is headed with the same words.
       hideLabel: true,
       groupLabel: 'MQTT BROKERS',
@@ -95,7 +95,7 @@ export function registerCommsSettings(): void {
       desc: 'Live only: packets and links heard since you opened Sentinel. Retained: what was heard before, too. Everything is recorded either way',
       searchTerms: 'mesh meshcore live retained history traffic packets links show',
       control: { component: CommsMeshTrafficControl, emits: ['stage'] },
-      page: 'MESH',
+      page: 'MESHCORE',
       groupLabel: 'MAP & HISTORY',
     },
     {
@@ -107,7 +107,7 @@ export function registerCommsSettings(): void {
       searchTerms:
         'mesh meshcore history retention keep log packets links messages minutes hours days',
       control: { component: CommsMeshRetentionControl, inline: true, emits: ['stage', 'commit'] },
-      page: 'MESH',
+      page: 'MESHCORE',
       groupLabel: 'MAP & HISTORY',
     },
     {
@@ -119,7 +119,7 @@ export function registerCommsSettings(): void {
       searchTerms:
         'mesh meshcore node repeater companion room sensor map persist keep hide age minutes hours days',
       control: { component: CommsMeshNodesShownControl, inline: true, emits: ['stage', 'commit'] },
-      page: 'MESH',
+      page: 'MESHCORE',
       groupLabel: 'MAP & HISTORY',
     },
     {
@@ -127,10 +127,10 @@ export function registerCommsSettings(): void {
       sectionLabel: 'COMMS',
       id: 'comms-mesh-links',
       label: 'Mesh Links',
-      desc: 'Lines joining nodes that have heard each other directly. Not drawn while Mesh Traffic Shown is live only',
+      desc: 'Keeps lines on the map between nodes that have heard each other',
       searchTerms: 'mesh meshcore link line node map show',
       control: { component: CommsMeshLinksControl, emits: ['stage'] },
-      page: 'MESH',
+      page: 'MESHCORE',
       groupLabel: 'MAP & HISTORY',
     },
     {
@@ -138,10 +138,10 @@ export function registerCommsSettings(): void {
       sectionLabel: 'COMMS',
       id: 'comms-mesh-uncertain-hops',
       label: 'Mesh Uncertain Hops',
-      desc: 'Dashed lines where a packet’s route is estimated, or not travelled yet',
+      desc: 'Dashed lines where a packet’s route is estimated',
       searchTerms: 'mesh meshcore hop dashed route path guess map show',
       control: { component: CommsMeshUncertainHopsControl, emits: ['stage'] },
-      page: 'MESH',
+      page: 'MESHCORE',
       groupLabel: 'MAP & HISTORY',
     },
     {
@@ -152,7 +152,7 @@ export function registerCommsSettings(): void {
       desc: 'Fields shown on the labels of mesh nodes',
       searchTerms: 'mesh meshcore node label symbol name role last heard key position map',
       control: { component: MeshLabelFieldsControl, emits: ['stage'], layout: 'half' },
-      page: 'MESH',
+      page: 'MESHCORE',
       groupLabel: 'MAP & HISTORY',
     },
     {

@@ -212,7 +212,7 @@ describe('CommsSourceNotice — an APRS SDR that could not be started', () => {
   })
 })
 
-describe('CommsSourceNotice — MESH', () => {
+describe('CommsSourceNotice — MESHCORE', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     resetSettingsRegistryForTests()
@@ -239,18 +239,18 @@ describe('CommsSourceNotice — MESH', () => {
     const wrapper = meshNotice(meshStatus())
     expect(wrapper.find('.no-url-overlay-title-accent').text()).toBe('COMMS')
     expect(wrapper.find('.no-url-overlay-title-main').text()).toBe('No MeshCore source configured.')
-    expect(wrapper.find('.no-url-overlay-msg').text()).toContain('Settings › COMMS › MESH')
+    expect(wrapper.find('.no-url-overlay-msg').text()).toContain('Settings › COMMS › MESHCORE')
     expect(document.body.dataset.noData).toBeUndefined()
     wrapper.unmount()
   })
 
-  it('opens COMMS’s MESH settings from the MESH card', async () => {
+  it('opens COMMS’s MESHCORE settings from the MESHCORE card', async () => {
     const wrapper = meshNotice(meshStatus())
     await wrapper.find('.no-url-overlay-btn').trigger('click')
     const settingsStore = useSettingsStore()
     expect(settingsStore.open).toBe(true)
     expect(settingsStore.activeSection).toBe('comms')
-    expect(settingsStore.activePage).toBe('MESH')
+    expect(settingsStore.activePage).toBe('MESHCORE')
     wrapper.unmount()
   })
 
@@ -270,12 +270,12 @@ describe('CommsSourceNotice — MESH', () => {
     const wrapper = meshNotice(meshStatus({ configError: 'brokers.0.host: bad host' }))
     expect(wrapper.find('.no-url-overlay').exists()).toBe(false)
     expect(wrapper.find('.comms-source-notice').text()).toContain(
-      "The MeshCore settings can't be used — brokers.0.host: bad host. Check Settings › COMMS › MESH.",
+      "The MeshCore settings can't be used — brokers.0.host: bad host. Check Settings › COMMS › MESHCORE.",
     )
     wrapper.unmount()
   })
 
-  it('keeps MESH news off the map while another layer is on show', () => {
+  it('keeps MESHCORE news off the map while another layer is on show', () => {
     for (const status of [meshStatus(), meshStatus({ configError: 'bad' })]) {
       const wrapper = meshNotice(status, false)
       expect(wrapper.text()).toBe('')
@@ -283,7 +283,7 @@ describe('CommsSourceNotice — MESH', () => {
     }
   })
 
-  it('leaves MESH out when the props are not given', () => {
+  it('leaves MESHCORE out when the props are not given', () => {
     const wrapper = mount(CommsSourceNotice, { props: { aprsShown: false } })
     expect(wrapper.text()).toBe('')
   })

@@ -5,7 +5,7 @@
 </template>
 
 <script setup lang="ts">
-/** The mesh's nodes in the sidebar's FILTER pane, while NODES under MESH is chosen (`commsSidebarFilter`). */
+/** The mesh's nodes in the sidebar's FILTER pane, while NODES under MESHCORE is chosen (`commsSidebarFilter`). */
 import { computed } from 'vue'
 import MeshNodesPane from '@sentinel/meshcore/nodes/MeshNodesPane.vue'
 import { useSidebarPaneTarget } from '@sentinel/shell-api/composables/useSidebarPaneTarget'

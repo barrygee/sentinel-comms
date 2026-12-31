@@ -59,7 +59,7 @@
 
 <script setup lang="ts">
 /**
- * `MeshSourceRow` — one mesh source in Settings › COMMS › MESH, an MQTT broker
+ * `MeshSourceRow` — one mesh source in Settings › COMMS › MESHCORE, an MQTT broker
  * or the companion radio: its name and connection, edit and remove. Its form
  * goes in the default slot, shown while the row is open.
  */

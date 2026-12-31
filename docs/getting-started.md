@@ -87,12 +87,12 @@ If you already run a KISS TNC on your network, such as Direwolf, put its address
 ## 8. Add a MeshCore radio
 
 1. Disconnect the radio from your phone: it talks to one app at a time.
-2. In **Settings**, go to **COMMS**, open **MESH** and then **COMPANION RADIO**.
+2. In **Settings**, go to **COMMS**, open **MESHCORE** and then **COMPANION RADIO**.
 3. Click **+ ADD A COMPANION RADIO**, then **SCAN**, and choose your radio. On Linux, type its **PIN** too: six digits, on the radio's screen.
 4. Click **APPLY CHANGES** and close Settings.
-5. Choose **MESH**, below **FILTER** in the side panel.
+5. Choose **MESHCORE**, below **FILTER** in the side panel.
 
-**You should see:** the mesh's nodes on the map as they are heard. **All Traffic**, **Channels**, **Direct Messages** and **Nodes**, below **MESH**, open lists beside the map.
+**You should see:** the mesh's nodes on the map as they are heard. **All Traffic**, **Channels**, **Direct Messages** and **Nodes**, below **MESHCORE**, open lists beside the map.
 
 [Connecting a MeshCore radio](https://github.com/barrygee/sentinel-platform/blob/main/docs/meshcore-radio.md) covers Bluetooth permissions, USB, and transmitting messages, which is off until you set a login for it. In its commands, type `sentinel-comms` where it says `sentinel`, but keep `sentinel` as the account's name in `usermod`.
 

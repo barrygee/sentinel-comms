@@ -7,7 +7,7 @@ import { useCommsStore } from '../stores/comms'
 import CommsMeshLinksControl from './CommsMeshLinksControl.vue'
 import CommsMeshUncertainHopsControl from './CommsMeshUncertainHopsControl.vue'
 
-/** Settings › COMMS › MESH › Mesh Links and Mesh Uncertain Hops: the map changes on APPLY, not before. */
+/** Settings › COMMS › MESHCORE › Mesh Links and Mesh Uncertain Hops: the map changes on APPLY, not before. */
 
 vi.mock('@sentinel/shell-api/services/settingsApi', () => ({
   put: vi.fn(async () => undefined),

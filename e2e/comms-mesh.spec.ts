@@ -7,7 +7,7 @@ import {
 } from './support/commsApp'
 
 /**
- * Comms MESH: what goes over the MeshCore live map: the key to its symbols, the
+ * Comms MESHCORE: what goes over the MeshCore live map: the key to its symbols, the
  * nodes under it, and the traffic and chat in the sidebar. The map canvas is opaque to Playwright, so its layers are
  * covered by the package's unit specs. This suite is for what only a real browser
  * can tell: that things fit beside the sidebar and on a phone, their contrast and
@@ -124,46 +124,46 @@ const nodes = (page: Page) => page.getByRole('region', { name: 'Mesh nodes' })
 const traffic = (page: Page) => page.getByRole('region', { name: 'Mesh traffic' })
 /** The chat, on whichever kind of conversation is chosen. */
 const chat = (page: Page) => page.getByRole('region', { name: /^Mesh (channels|direct messages)$/ })
-/** A button under MESH in the sidebar's rail. */
+/** A button under MESHCORE in the sidebar's rail. */
 const paneButton = (page: Page, name: 'ALL TRAFFIC' | 'CHANNELS' | 'DIRECT MESSAGES' | 'NODES') =>
   page.getByRole('button', { name, exact: true })
 /** The key's button, among the map rail's layers. */
 const keyButton = (page: Page) => page.getByRole('button', { name: 'Key', exact: true })
 
-/** Open `/comms/` and choose MESH in the FILTER pane, which starts on its traffic beside the map. */
+/** Open `/comms/` and choose MESHCORE in the FILTER pane, which starts on its traffic beside the map. */
 async function openTraffic(page: Page): Promise<void> {
   await page.goto('/comms/')
   await waitForShellHydration(page)
   await page.locator('[data-tab="search"]').click()
-  await page.getByRole('button', { name: 'MESH', exact: true }).click()
+  await page.getByRole('button', { name: 'MESHCORE', exact: true }).click()
   await expect(traffic(page)).toBeVisible({ timeout: 10_000 })
 }
 
-/** `openTraffic`, then shut it, so that MESH has the whole map. */
+/** `openTraffic`, then shut it, so that MESHCORE has the whole map. */
 async function openMesh(page: Page): Promise<void> {
   await openTraffic(page)
   await paneButton(page, 'ALL TRAFFIC').click()
   await expect(traffic(page)).toHaveCount(0)
 }
 
-/** Choose MESH on a phone, where that puts the sidebar over the map away. */
+/** Choose MESHCORE on a phone, where that puts the sidebar over the map away. */
 async function openMeshOnPhone(page: Page): Promise<void> {
   await page.setViewportSize({ width: 375, height: 667 })
   await page.goto('/comms/')
   await waitForShellHydration(page)
   await page.getByRole('button', { name: 'Toggle map sidebar' }).click()
-  await page.getByRole('button', { name: 'MESH', exact: true }).click()
+  await page.getByRole('button', { name: 'MESHCORE', exact: true }).click()
   await expect(page.locator('body')).not.toHaveAttribute('data-sidebar-open')
 }
 
-/** `openMeshOnPhone`, then bring the sidebar back, on the traffic MESH starts with. */
+/** `openMeshOnPhone`, then bring the sidebar back, on the traffic MESHCORE starts with. */
 async function openTrafficOnPhone(page: Page): Promise<void> {
   await openMeshOnPhone(page)
   await page.getByRole('button', { name: 'Toggle map sidebar' }).click()
   await expect(traffic(page)).toBeVisible()
 }
 
-test.describe('Comms MESH key', () => {
+test.describe('Comms MESHCORE key', () => {
   const information = (page: Page) => page.getByRole('region', { name: 'Mesh information' })
 
   test.beforeEach(async ({ page }) => {
@@ -233,12 +233,12 @@ test.describe('Comms MESH key', () => {
       for (const name of ['APRS', 'REPEATERS']) {
         expect(await background(name), `${theme} ${name}`).toBe('rgba(0, 0, 0, 0)')
       }
-      expect(await background('MESH'), theme).not.toBe('rgba(0, 0, 0, 0)')
+      expect(await background('MESHCORE'), theme).not.toBe('rgba(0, 0, 0, 0)')
     }
   })
 })
 
-test.describe('Comms MESH traffic and nodes', () => {
+test.describe('Comms MESHCORE traffic and nodes', () => {
   const packetRow = (page: Page) => traffic(page).getByRole('button', { name: /Alice/ })
   /** What axe finds wrong with the list in the sidebar. */
   const listViolations = async (page: Page) => {
@@ -410,7 +410,7 @@ test.describe('Comms MESH traffic and nodes', () => {
   })
 })
 
-test.describe('Comms MESH messages', () => {
+test.describe('Comms MESHCORE messages', () => {
   const SENT_MESSAGE = {
     id: 2,
     direction: 'out',
@@ -555,6 +555,99 @@ test.describe('Comms MESH messages', () => {
     return found
   }
 
+  /** Three channels, and in the first a message whose packet is known. */
+  async function mockChannels(page: Page): Promise<void> {
+    await page.route(/\/api\/comms\/mesh\/sending$/, (route) =>
+      route.fulfill({
+        json: {
+          loginSet: true,
+          signedIn: false,
+          scopes: [],
+          radio: {
+            defaultScope: '',
+            name: 'Base',
+            channels: ['Public', 'north', 'weather'].map((name, index) => ({
+              index,
+              name,
+              scope: '',
+            })),
+            contacts: [],
+            channelTextBytes: 144,
+            directTextBytes: 150,
+          },
+        },
+      }),
+    )
+    const heard = {
+      ...SENT_MESSAGE,
+      direction: 'in',
+      status: 'received',
+      packetHash: PACKET.hash,
+      channelName: 'Public',
+      peerPublicKey: null,
+      senderName: 'Alice',
+      text: 'Anyone about?',
+    }
+    await page.route(/\/api\/comms\/mesh\/messages(\?|$)/, (route) =>
+      route.fulfill({ json: { messages: [heard] } }),
+    )
+  }
+
+  test('keeps favourites first, and orders channels by dragging or from the keyboard', async ({
+    page,
+  }) => {
+    await mockChannels(page)
+    await openTraffic(page)
+    await paneButton(page, 'CHANNELS').click()
+    const names = chat(page).locator('.mesh-conversation-row-name')
+    await expect(names).toHaveText(['Public', 'north', 'weather'])
+    await chat(page).getByRole('button', { name: 'Favourite weather' }).click()
+    await expect(names).toHaveText(['weather', 'Public', 'north'])
+    await chat(page).getByRole('button', { name: 'Arrange' }).click()
+    expect(await violations(page)).toEqual([])
+
+    const down = chat(page).getByRole('button', { name: 'Move Public down' })
+    await down.press('Enter')
+    await expect(names).toHaveText(['weather', 'north', 'Public'])
+    await expect(down).toBeFocused()
+
+    const grips = chat(page).locator('.mesh-move-buttons-grip')
+    const from = (await grips.nth(1).boundingBox())!
+    const to = (await grips.nth(0).boundingBox())!
+    const saved = page.waitForRequest(/\/api\/settings\/comms\/meshArrangement$/)
+    await page.mouse.move(from.x + 5, from.y + 10)
+    await page.mouse.down()
+    // Past the middle of the row above, whose place it takes.
+    await page.mouse.move(to.x + 5, to.y + 5, { steps: 5 })
+    await page.mouse.up()
+    await expect(names).toHaveText(['weather', 'Public', 'north'])
+    expect((await saved).postDataJSON()).toEqual({
+      value: {
+        favourites: ['channel:weather'],
+        channelOrder: ['channel:Public', 'channel:north'],
+      },
+    })
+  })
+
+  test('shows which repeaters a message came by, from a click or the keyboard', async ({
+    page,
+  }) => {
+    await mockChannels(page)
+    await openTraffic(page)
+    await paneButton(page, 'CHANNELS').click()
+    await chat(page)
+      .getByRole('button', { name: /^Public/ })
+      .click()
+    await chat(page).getByText('Anyone about?').click()
+    await expect(chat(page).getByText('Hilltop')).toBeVisible()
+    await expect(chat(page).getByRole('button', { name: 'Replay on map' })).toBeVisible()
+    expect(await violations(page)).toEqual([])
+    const routeButton = chat(page).getByRole('button', { name: 'Route of the message from Alice' })
+    await routeButton.press('Enter')
+    await expect(chat(page).getByText('Hilltop')).toHaveCount(0)
+    await expect(routeButton).toHaveAttribute('aria-expanded', 'false')
+  })
+
   test('sets a channel’s scope beside its messages, in every theme', async ({ page }) => {
     await openAlice(page)
     await chat(page).getByRole('button', { name: 'Sign in to send' }).press('Enter')
@@ -571,7 +664,8 @@ test.describe('Comms MESH messages', () => {
     await expect(scope).toHaveText('Default')
     const back = (await chat(page).getByRole('button', { name: 'All channels' }).boundingBox())!
     expect((await chat(page).locator('.mesh-conversation-header').boundingBox())!.height).toBe(40)
-    expect((await scope.boundingBox())!.y).toBeCloseTo(back.y, 0)
+    const choice = (await scope.boundingBox())!
+    expect(choice.y + choice.height / 2).toBeCloseTo(back.y + back.height / 2, 0)
     await scope.press('Enter')
     await expect(page.getByRole('option', { name: 'northeast' })).toBeVisible()
     expect(
@@ -723,7 +817,7 @@ test.describe('Comms MESH messages', () => {
   })
 })
 
-test.describe('Comms MESH zoomed area', () => {
+test.describe('Comms MESHCORE zoomed area', () => {
   const zoomedArea = (page: Page) => page.getByRole('region', { name: 'Zoomed area', exact: true })
   const areaButton = (page: Page) => page.getByRole('button', { name: 'Zoom in on area' })
   const layersButton = (page: Page) => page.getByRole('button', { name: 'Map layers' })
@@ -760,8 +854,12 @@ test.describe('Comms MESH zoomed area', () => {
     await expect(areaButton(page)).toBeHidden()
     await layersButton(page).click()
     await areaButton(page).click()
-    await dragBy(page, [400, 200], [200, 130])
+    // On the right of the map, which the window opens over all the same.
+    await dragBy(page, [900, 200], [200, 130])
     await expect(zoomedArea(page)).toBeFocused()
+    const opened = await boxOf(page)
+    const rail = (await layersButton(page).boundingBox())!
+    expect(rail.x - (opened.x + opened.width)).toBeCloseTo(12, 0)
     // Out of sight again, so the keyboard goes to the button it is under.
     await layersButton(page).click()
     await page.getByRole('button', { name: 'Close the zoomed area' }).click()
@@ -823,7 +921,7 @@ test.describe('Comms MESH zoomed area', () => {
     await expect(async () => expect(await boxOf(page)).toEqual(opened)).toPass()
   })
 
-  test('comes back on returning to MESH, its outline shown or not as it was left', async ({
+  test('comes back on returning to MESHCORE, its outline shown or not as it was left', async ({
     page,
   }) => {
     await openZoomedArea(page)
@@ -832,7 +930,7 @@ test.describe('Comms MESH zoomed area', () => {
     await outline.press('Enter')
     await page.getByRole('button', { name: 'REPEATERS', exact: true }).click()
     await expect(zoomedArea(page)).toHaveCount(0)
-    await page.getByRole('button', { name: 'MESH', exact: true }).click()
+    await page.getByRole('button', { name: 'MESHCORE', exact: true }).click()
     await expect(zoomedArea(page)).toBeVisible()
     await expect(outline).toHaveAttribute('aria-pressed', 'true')
   })

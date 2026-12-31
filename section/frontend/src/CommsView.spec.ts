@@ -1204,9 +1204,9 @@ describe('CommsView — APRS with no receiver', () => {
   })
 })
 
-describe('CommsView — MESH', () => {
+describe('CommsView — MESHCORE', () => {
   /**
-   * MESH is the MeshCore live map (ADR 0012). While it is the layer on show the
+   * MESHCORE is the MeshCore live map (ADR 0012). While it is the layer on show the
    * view reads its sources' status from `/api/comms/mesh/status`, for the
    * no-source card and the panel; it stops reading when another layer is chosen.
    */
@@ -1236,7 +1236,7 @@ describe('CommsView — MESH', () => {
   const meshStatusCalls = () =>
     fetchMock.mock.calls.filter(([url]) => String(url) === '/api/comms/mesh/status')
 
-  it('shows MESH when the config names it, and nothing of APRS or REPEATERS', () => {
+  it('shows MESHCORE when the config names it, and nothing of APRS or REPEATERS', () => {
     useCommsStore().defaultLayers = ['mesh']
     mountView()
     shared.emit!('map-created', makeFakeMap())
@@ -1245,7 +1245,7 @@ describe('CommsView — MESH', () => {
     expect(repeatersSpies.setVisible).toHaveBeenCalledWith(false)
   })
 
-  it('leaves Sentinel’s own locations off MESH, and puts them back for APRS', async () => {
+  it('leaves Sentinel’s own locations off MESHCORE, and puts them back for APRS', async () => {
     const comms = useCommsStore()
     comms.defaultLayers = ['mesh']
     markerSpies.addTo.mockClear()
@@ -1259,7 +1259,7 @@ describe('CommsView — MESH', () => {
     expect(markerSpies.addTo).toHaveBeenCalledExactlyOnceWith(map)
   })
 
-  it('follows a later defaultLayers change onto and off MESH', async () => {
+  it('follows a later defaultLayers change onto and off MESHCORE', async () => {
     const comms = useCommsStore()
     mountView()
     shared.emit!('map-created', makeFakeMap())
@@ -1271,7 +1271,7 @@ describe('CommsView — MESH', () => {
     expect(comms.meshLayerVisible).toBe(false)
   })
 
-  it('reads the MeshCore status only while MESH is on show, and shows the no-source card', async () => {
+  it('reads the MeshCore status only while MESHCORE is on show, and shows the no-source card', async () => {
     const wrapper = mountView()
     await flushPromises()
     expect(meshStatusCalls()).toHaveLength(0)
@@ -1312,7 +1312,7 @@ describe('CommsView — MESH', () => {
   describe('live feed', () => {
     const closeStream = vi.fn()
 
-    /** Show MESH with a source set, or not, as the status API says. */
+    /** Show MESHCORE with a source set, or not, as the status API says. */
     async function mountMesh(configured: boolean) {
       fetchMock.mockImplementation(async () =>
         Response.json({ configured, configError: null, sources: [] }),
@@ -1328,7 +1328,7 @@ describe('CommsView — MESH', () => {
       openMeshLiveStream.mockReset().mockReturnValue({ close: closeStream })
     })
 
-    it('listens while MESH has a source, and stops when another layer is chosen', async () => {
+    it('listens while MESHCORE has a source, and stops when another layer is chosen', async () => {
       await mountMesh(true)
       expect(openMeshLiveStream).toHaveBeenCalledExactlyOnceWith(
         '/api/comms/mesh',
@@ -1354,7 +1354,7 @@ describe('CommsView — MESH', () => {
     }
     const optionsGiven = () => meshLayerSpies.use.mock.lastCall![0] as MeshLayerOptions
 
-    it('show while MESH is the layer chosen, in the theme’s ground', async () => {
+    it('show while MESHCORE is the layer chosen, in the theme’s ground', async () => {
       useThemeStore().setMapTheme('light')
       mountView()
       expect(optionsGiven().visible.value).toBe(false)
@@ -1365,7 +1365,7 @@ describe('CommsView — MESH', () => {
       expect(optionsGiven().ground.value).toBe('night')
     })
 
-    it('are told the operator’s own radios, read again by the minute while MESH has a source', async () => {
+    it('are told the operator’s own radios, read again by the minute while MESHCORE has a source', async () => {
       vi.useFakeTimers()
       let publicKeys = ['aa']
       fetchMock.mockImplementation(async (url) =>
@@ -1446,7 +1446,7 @@ describe('CommsView — MESH', () => {
     const panel = (wrapper: ReturnType<typeof mountView>) =>
       wrapper.findComponent(CommsMeshWorkspace)
 
-    it('is there while MESH is on show, except with no source, when a card says so', async () => {
+    it('is there while MESHCORE is on show, except with no source, when a card says so', async () => {
       const wrapper = mountView()
       expect(panel(wrapper).exists()).toBe(false)
       fetchMock.mockImplementation(async () =>
@@ -1500,7 +1500,7 @@ describe('CommsView — MESH', () => {
       useCommsStore().selectLayer('mesh')
       await nextTick()
       expect(onHide).toHaveBeenCalledTimes(times)
-      // Leaving MESH is no reason to.
+      // Leaving MESHCORE is no reason to.
       useCommsStore().selectLayer('repeaters')
       await nextTick()
       expect(onHide).toHaveBeenCalledTimes(times)
@@ -1533,7 +1533,7 @@ describe('CommsView — MESH', () => {
       return wrapper
     }
 
-    it('is drawn from the rail or the map’s own menu, on MESH alone', async () => {
+    it('is drawn from the rail or the map’s own menu, on MESHCORE alone', async () => {
       const wrapper = await showMesh(1280)
       expect(wrapper.findComponent(CommsMeshArea).exists()).toBe(true)
       expect(sideMenuProps).toMatchObject({ hasMeshArea: true, meshAreaDrawing: false })
@@ -1561,7 +1561,7 @@ describe('CommsView — MESH', () => {
     })
   })
 
-  it('names MESH in the map region description', () => {
+  it('names MESHCORE in the map region description', () => {
     const wrapper = mountView()
     expect(wrapper.html()).toContain('MeshCore mesh traffic')
   })

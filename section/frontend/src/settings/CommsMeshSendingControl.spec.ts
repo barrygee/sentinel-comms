@@ -6,7 +6,7 @@ import { useSettingsStore } from '@sentinel/shell-api/stores/settings'
 import CommsMeshSendingControl from './CommsMeshSendingControl.vue'
 
 /**
- * Settings › COMMS › MESH › Transmit, run whole against a fake backend. What
+ * Settings › COMMS › MESHCORE › Transmit, run whole against a fake backend. What
  * matters: sending is only on with a login, a change needs the current password, and a
  * mistake or refusal is told and keeps what was typed.
  */

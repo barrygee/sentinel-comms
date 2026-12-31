@@ -54,7 +54,7 @@
 
 <script setup lang="ts">
 /**
- * Settings › COMMS › MESH › Companion Radio — the operator's own MeshCore radio,
+ * Settings › COMMS › MESHCORE › Companion Radio — the operator's own MeshCore radio,
  * over Bluetooth, USB or the network, with its connection's state. There is at
  * most one in use. Every change waits for APPLY CHANGES (`useMeshCompanionEdits`), but for the
  * radio's name and location, which the radio keeps itself. Radios used before are listed with theirs.

@@ -8,7 +8,7 @@ import { MESH_SETTINGS_STATUS_POLL_MS } from '../constants/meshSettings'
 import CommsMeshCompanionControl from './CommsMeshCompanionControl.vue'
 
 /**
- * The radios' names and locations in Settings › COMMS › MESH › Companion Radio, run whole against a fake
+ * The radios' names and locations in Settings › COMMS › MESHCORE › Companion Radio, run whole against a fake
  * backend. What matters: each radio has its own location, in its own settings; only the connected one can be changed, and
  * only by a signed-in browser; and the regular reads never overwrite what is being typed.
  */

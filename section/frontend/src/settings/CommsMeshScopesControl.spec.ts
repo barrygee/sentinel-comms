@@ -6,7 +6,7 @@ import { useSettingsStore } from '@sentinel/shell-api/stores/settings'
 import CommsMeshScopesControl from './CommsMeshScopesControl.vue'
 
 /**
- * Settings › COMMS › MESH › Channels & Scopes. The scopes' own behaviour is tested in the
+ * Settings › COMMS › MESHCORE › Channels & Scopes. The scopes' own behaviour is tested in the
  * mesh package; what matters here is that they show, and are read only while Settings is open.
  */
 

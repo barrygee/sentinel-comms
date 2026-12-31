@@ -20,7 +20,7 @@ import {
 } from './utils/meshPaneTab'
 
 /**
- * Comms's FILTER rail sub-tabs (F2 — moved out of MapSidebar): MESH (the
+ * Comms's FILTER rail sub-tabs (F2 — moved out of MapSidebar): MESHCORE (the
  * MeshCore live map, ADR 0012), then APRS, then REPEATERS, as three peers. APRS is a parent: choosing it draws the APRS layer
  * with ALL APRS selected and opens its types (ALL APRS, stations, weather,
  * objects, telemetry) beneath it as nested sub-buttons. Any APRS type draws
@@ -28,9 +28,9 @@ import {
  * One layer at a time (each is hundreds of markers), saved as
  * `comms.defaultLayers` at once.
  *
- * MESH is a parent too: ALL TRAFFIC, CHANNELS, DIRECT MESSAGES and NODES beneath it open
+ * MESHCORE is a parent too: ALL TRAFFIC, CHANNELS, DIRECT MESSAGES and NODES beneath it open
  * their lists in the pane, and choosing it starts on ALL TRAFFIC. Choosing the open
- * one again, or MESH itself, shuts it and leaves the whole map.
+ * one again, or MESHCORE itself, shuts it and leaves the whole map.
  *
  * Clicking APRS again while it is the layer on show folds the types away
  * (and once more opens them), as a group header would; the chosen type stays.
@@ -62,14 +62,14 @@ export const commsSidebarFilter: SidebarFilterSubTabs = {
           }))
         : []
     return [
-      { id: 'mesh', label: 'MESH' },
+      { id: 'mesh', label: 'MESHCORE' },
       ...meshPaneTabs,
       { id: APRS_PARENT_TAB_ID, label: 'APRS' },
       ...aprsTypeTabs,
       { id: 'repeaters', label: 'REPEATERS' },
     ]
   },
-  // With none of its lists open, MESH is the whole map.
+  // With none of its lists open, MESHCORE is the whole map.
   hasPane: () => {
     const commsStore = useCommsStore()
     return commsStore.activeLayer !== 'mesh' || useMeshPaneStore().openPane !== null
@@ -82,7 +82,7 @@ export const commsSidebarFilter: SidebarFilterSubTabs = {
     }
     const meshPane = meshPaneOfTab(id)
     if (meshPane !== null) return useMeshPaneStore().openPane === meshPane
-    // MESH, APRS (the parent) and REPEATERS are lit while their layer is drawn.
+    // MESHCORE, APRS (the parent) and REPEATERS are lit while their layer is drawn.
     return commsStore.activeLayer === id
   },
   select(id) {
@@ -94,7 +94,7 @@ export const commsSidebarFilter: SidebarFilterSubTabs = {
       return
     }
     if (id === 'mesh') {
-      // Arriving at MESH, or choosing it with no list open, starts on all the traffic.
+      // Arriving at MESHCORE, or choosing it with no list open, starts on all the traffic.
       const isListOpen = commsStore.activeLayer === 'mesh' && paneStore.openPane !== null
       paneStore.openPane = isListOpen ? null : 'traffic'
     }

@@ -35,7 +35,7 @@
 
 <script setup lang="ts">
 /**
- * Settings › COMMS › MESH › MQTT Brokers — the brokers MeshCore packets are
+ * Settings › COMMS › MESHCORE › MQTT Brokers — the brokers MeshCore packets are
  * read from, each with its connection's state. Nothing is built in (ADR 0011):
  * the list is empty until the operator adds one. Every change waits for APPLY
  * CHANGES (`useMeshBrokerEdits`).

@@ -4,14 +4,14 @@
        and with the rails kept up: REPEATERS, the grid locator, range rings and
        location need no radio or internet, so the rest of COMMS stays usable and
        the operator can switch to it. Anything else is a banner over APRS. -->
-  <!-- MESH with no MeshCore source: the same card, rails kept up. -->
+  <!-- MESHCORE with no MeshCore source: the same card, rails kept up. -->
   <NoDataOverlay
     v-if="meshShown && meshSourceMissing"
     domain="comms"
     keep-map-chrome
     :title="NO_MESH_SOURCE_TITLE"
     :message="NO_MESH_SOURCE_MESSAGE"
-    @open-settings="settingsStore.openPanel('comms', 'MESH')"
+    @open-settings="settingsStore.openPanel('comms', 'MESHCORE')"
   />
   <SettingsLinkedNoticeBanner
     v-else-if="meshShown && meshConfigMessage"
@@ -35,9 +35,9 @@
 
 <script setup lang="ts">
 /**
- * Says why the Comms map's MESH or APRS layer is empty or going stale, when the
- * reason is one the operator can act on. MESH needs a MeshCore source (a
- * companion radio or an MQTT broker); until one is set, choosing MESH shows the
+ * Says why the Comms map's MESHCORE or APRS layer is empty or going stale, when the
+ * reason is one the operator can act on. MESHCORE needs a MeshCore source (a
+ * companion radio or an MQTT broker); until one is set, choosing MESHCORE shows the
  * no-source card, and a refused MeshCore configuration shows a banner. APRS comes from the designated SDR or a KISS
  * TNC; until one is chosen, choosing APRS shows the card AIR and SEA use for
  * the same state, with the rails left up. A chosen SDR that can't be started, or a
@@ -59,7 +59,7 @@ const props = defineProps<{
   receiverError?: string | null
   /** Whether an APRS layer is on show; the notice is hidden otherwise. */
   aprsShown: boolean
-  /** Whether MESH is the layer on show; its notices are hidden otherwise. */
+  /** Whether MESHCORE is the layer on show; its notices are hidden otherwise. */
   meshShown?: boolean
   /** The MeshCore sources' status, or null before the first read. */
   meshStatus?: MeshStatus | null
@@ -69,10 +69,10 @@ const settingsStore = useSettingsStore()
 
 /** The card's wording, matched by AIR's and SEA's missing-receiver cards. */
 const NO_RECEIVER_TITLE = 'No SDR configured.'
-/** MESH's card: the MeshCore sources are a companion radio or brokers the operator adds. */
+/** MESHCORE's card: the MeshCore sources are a companion radio or brokers the operator adds. */
 const NO_MESH_SOURCE_TITLE = 'No MeshCore source configured.'
 const NO_MESH_SOURCE_MESSAGE =
-  'Mesh traffic comes from your MeshCore companion radio or an MQTT broker you add. Set one under Settings › COMMS › MESH to continue.'
+  'Mesh traffic comes from your MeshCore companion radio or an MQTT broker you add. Set one under Settings › COMMS › MESHCORE to continue.'
 const NO_RECEIVER_MESSAGE =
   'Stations come from an SDR Manager device tuned to APRS, or a KISS TNC. Choose one under Settings › COMMS › APRS to continue.'
 
@@ -91,7 +91,7 @@ const meshSourceMissing = computed(
 const meshConfigMessage = computed<string | null>(() => {
   const error = props.meshStatus?.configError
   return error
-    ? `The MeshCore settings can't be used — ${error}. Check Settings › COMMS › MESH.`
+    ? `The MeshCore settings can't be used — ${error}. Check Settings › COMMS › MESHCORE.`
     : null
 })
 

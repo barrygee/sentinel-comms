@@ -7,7 +7,7 @@ export const MESH_STATUS_POLL_MS = 10_000
 
 /**
  * The MeshCore sources' status, re-read every `pollMs` while
- * `active` is true (e.g. while the MESH layer is on show) and once more on
+ * `active` is true (e.g. while the MESHCORE layer is on show) and once more on
  * {@link refresh}. A failed read keeps the last status: the map shouldn't flash
  * the no-source card because one request failed.
  */

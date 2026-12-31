@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Settings-panel control for whether COMMS › MESH draws the links between nodes on the map. */
+/** Settings-panel control for whether COMMS › MESHCORE draws the links between nodes on the map. */
 import { useCommsStore } from '../stores/comms'
 import MeshShownToggle from './MeshShownToggle.vue'
 
