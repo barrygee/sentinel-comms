@@ -8,7 +8,6 @@ import {
   routeStop,
   travelled,
 } from '../testing/meshFixtures'
-import type { ExpectedLeg } from './expectedLegs'
 import { MeshLivePacketsLayer } from './MeshLivePacketsLayer'
 import { MeshTrafficCanvas } from './MeshTrafficCanvas'
 import { MESH_PALETTES } from './meshPalette'
@@ -296,6 +295,70 @@ describe('MeshLivePacketsLayer', () => {
     })
   })
 
+  describe('a packet the operator’s own radio sent', () => {
+    const heardBackBy = (...stops: Parameters<typeof travelled>) =>
+      meshPacket('aa', { route: travelled(...stops), type: 'grp_txt' })
+
+    it('keeps its whole route drawn for 10 seconds once it has arrived, then clears it', () => {
+      const { layer, trails, packets } = drawnLayer()
+      layer.playOwn(heardBackBy(WEST, MIDDLE, EAST), true)
+      vi.advanceTimersByTime(LEG_DURATION_MS / 2)
+      expect(packets().map(({ kind }) => kind)).toEqual(['channel'])
+      vi.advanceTimersByTime(1.5 * LEG_DURATION_MS + 9_900)
+      expect(packets()).toEqual([])
+      expect(trails()).toEqual([
+        { from: [0, 0], to: [1, 0], certain: true, opacity: 0.8 },
+        { from: [1, 0], to: [2, 0], certain: true, opacity: 0.8 },
+      ])
+      vi.advanceTimersByTime(200 + WHOLE_WAY_FADE_MS)
+      expect(trails()).toEqual([])
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('draws all of a later route beside the first, their shared start included', () => {
+      const { layer, trails } = drawnLayer()
+      layer.playOwn(heardBackBy(WEST, MIDDLE), true)
+      vi.advanceTimersByTime(4_000)
+      layer.playOwn(heardBackBy(WEST, MIDDLE, NORTH), true)
+      vi.advanceTimersByTime(3_000)
+      expect(trails().map(({ from, to }) => [from, to])).toEqual([
+        [
+          [0, 0],
+          [1, 0],
+        ],
+        [
+          [0, 0],
+          [1, 0],
+        ],
+        [
+          [1, 0],
+          [1, 1],
+        ],
+      ])
+    })
+
+    it('draws the hops round an unknown repeater only when uncertain ones are wanted', () => {
+      const { layer, trails } = drawnLayer()
+      layer.playOwn(heardBackBy(WEST, NOWHERE, MIDDLE), false)
+      expect(vi.getTimerCount()).toBe(0)
+      layer.playOwn(heardBackBy(WEST, NOWHERE, MIDDLE), true)
+      vi.advanceTimersByTime(1_000)
+      expect(trails().map(({ certain }) => certain)).toEqual([false])
+    })
+
+    it('isn’t drawn while the layer or the page is hidden', () => {
+      const { layer } = drawnLayer()
+      layer.setVisible(false)
+      layer.playOwn(heardBackBy(WEST, MIDDLE), true)
+      expect(vi.getTimerCount()).toBe(0)
+      layer.setVisible(true)
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+      layer.playOwn(heardBackBy(WEST, MIDDLE), true)
+      hidden.mockRestore()
+      expect(vi.getTimerCount()).toBe(0)
+    })
+  })
+
   it('waits for its colours before drawing a packet', () => {
     const layer = new MeshLivePacketsLayer(new FakeMeshMap().asMap)
     layer.play(meshPacket('aa', { route: oneHop }), true)
@@ -325,7 +388,7 @@ describe('MeshLivePacketsLayer', () => {
   describe('a transmission', () => {
     it('spreads rings from where it was sent, then stops drawing', () => {
       const { layer, rings } = drawnLayer()
-      layer.showTransmission('grp_txt', [1, 2], [])
+      layer.showTransmission('grp_txt', [1, 2])
       vi.advanceTimersByTime(RING_DURATION_MS / 2)
       expect(rings().length).toBeGreaterThan(0)
       expect(rings().every(({ kind, at }) => kind === 'channel' && at.join() === '1,2')).toBe(true)
@@ -334,62 +397,18 @@ describe('MeshLivePacketsLayer', () => {
       expect(vi.getTimerCount()).toBe(0)
     })
 
-    describe('along the hops it is expected to make', () => {
-      const expectedLegs = [
-        { step: 0, leg: { from: [0, 0], to: [1, 0], certain: false } },
-        { step: 0, leg: { from: [0, 0], to: [1, 1], certain: false } },
-        { step: 1, leg: { from: [1, 0], to: [2, 0], certain: false } },
-      ] satisfies ExpectedLeg[]
-
-      it('goes step by step, every hop of a step at once', () => {
-        const { layer, packets } = drawnLayer()
-        layer.showTransmission('grp_txt', [0, 0], expectedLegs)
-        vi.advanceTimersByTime(LEG_DURATION_MS / 2)
-        expect(packets()).toHaveLength(2)
-        vi.advanceTimersByTime(LEG_DURATION_MS)
-        expect(packets()).toHaveLength(1)
-        expect(packets()[0]!.kind).toBe('channel')
-        expect(packets()[0]!.at[0]).toBeGreaterThan(1)
-      })
-
-      it('keeps every hop drawn until the last is made and seen, then clears them', () => {
-        const { layer, trails, packets, rings } = drawnLayer()
-        layer.showTransmission('grp_txt', [0, 0], expectedLegs)
-        vi.advanceTimersByTime(2 * LEG_DURATION_MS + 2_400)
-        expect(rings()).toEqual([])
-        expect(packets()).toEqual([])
-        expect(trails().map(({ from, to, opacity }) => [from, to, opacity])).toEqual([
-          [[0, 0], [1, 0], 0.8],
-          [[0, 0], [1, 1], 0.8],
-          [[1, 0], [2, 0], 0.8],
-        ])
-        vi.advanceTimersByTime(200 + WHOLE_WAY_FADE_MS)
-        expect(trails()).toEqual([])
-        expect(vi.getTimerCount()).toBe(0)
-      })
-
-      it('shows them all at once, still, where nothing may move', () => {
-        reducedMotion = true
-        const { layer, trails, packets } = drawnLayer()
-        layer.showTransmission('grp_txt', [0, 0], expectedLegs)
-        vi.advanceTimersByTime(20)
-        expect(trails()).toHaveLength(3)
-        expect(packets()).toEqual([])
-      })
-    })
-
     it('is dropped with the layer, and not drawn while it or the page is hidden', () => {
       const { layer, rings } = drawnLayer()
-      layer.showTransmission('txt_msg', [1, 2], [])
+      layer.showTransmission('txt_msg', [1, 2])
       vi.advanceTimersByTime(100)
       expect(rings()).toHaveLength(1)
       layer.setVisible(false)
       expect(rings()).toEqual([])
-      layer.showTransmission('txt_msg', [1, 2], [])
+      layer.showTransmission('txt_msg', [1, 2])
       expect(vi.getTimerCount()).toBe(0)
       layer.setVisible(true)
       const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
-      layer.showTransmission('txt_msg', [1, 2], [])
+      layer.showTransmission('txt_msg', [1, 2])
       hidden.mockRestore()
       expect(vi.getTimerCount()).toBe(0)
     })

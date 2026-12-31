@@ -118,19 +118,6 @@ export interface MeshTransmission {
   /** The radio's. */
   publicKey: string
   type: MeshPacketType
-  /**
-   * Its likely way, by what has been heard lately: nearest first, and never a record. Nodes
-   * nobody knows may come between the two ends of a hop.
-   */
-  expectedHops: MeshExpectedHop[]
-}
-
-/** One node expected to pass a message to the next. */
-export interface MeshExpectedHop {
-  /** Hops that happen at once share a step; the first is 0. */
-  step: number
-  fromPublicKey: string
-  toPublicKey: string
 }
 
 /** Two nodes, the second of which heard the first (`GET <base>/links`). */

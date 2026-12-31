@@ -449,7 +449,6 @@ describe('useMeshMapLayers', () => {
     const sent: MeshTransmission = {
       publicKey: 'a',
       type: 'grp_txt',
-      expectedHops: [{ step: 0, fromPublicKey: 'a', toPublicKey: 'b' }],
     }
     const ringsDrawn = () => vi.mocked(MeshTrafficCanvas.prototype.draw).mock.lastCall?.[1] ?? []
 
@@ -467,20 +466,52 @@ describe('useMeshMapLayers', () => {
       expect(ringsDrawn()).toEqual([])
     })
 
-    it.each([
-      ['with', true, [[0, 51]]],
-      ['without', false, []],
-    ])('goes on along its expected way only %s uncertain hops', (_label, shown, trailStarts) => {
+    it('shows no way it may go, only where it was sent', () => {
       const { map, store, onStyleLoaded } = runLayers()
       store.setNodes(NODES)
-      store.uncertainHopsShown = shown
+      store.setLinks([meshLink('a', 'b', 1)])
       onStyleLoaded(map.asMap)
       store.receiveTransmission(sent)
+      vi.advanceTimersByTime(1_000)
+      expect(ringsDrawn().length).toBeGreaterThan(0)
+      expect(framesDrawn()).toEqual([])
+    })
+
+    // Any other packet's route is gone within a second of its arrival.
+    it.each([
+      ['stays when a radio here sent it', { publicKey: 'a', ambiguous: false }, 1],
+      ['fades when its sender is only a guess', { publicKey: 'a', ambiguous: true }, 0],
+      ['fades when another node sent it', { publicKey: 'b', ambiguous: false }, 0],
+      ['fades when its sender is unknown', { publicKey: null, ambiguous: false }, 0],
+      ['fades when it names no sender', null, 0],
+    ])('has its route drawn as it is heard, which %s', (_label, sender, routesLeft) => {
+      const { map, store, onStyleLoaded } = runLayers(undefined, { ownKeys: ref(new Set(['a'])) })
+      onStyleLoaded(map.asMap)
+      vi.advanceTimersByTime(1_000)
+      const route = travelled(routeStop('a', [0, 0]), routeStop('b', [1, 0]))
+      store.receivePacket(
+        meshPacket('aa', { route, sender: sender && routeStop(null, null, sender) }),
+      )
       vi.advanceTimersByTime(100)
-      const trails = framesDrawn().flatMap((frame) => frame.trails)
-      expect(trails.map(({ from }) => from)).toEqual(trailStarts)
-      expect(trails.every(({ certain }) => !certain)).toBe(true)
-      expect(ringsDrawn()).toHaveLength(1)
+      expect(framesDrawn()).toHaveLength(1)
+      vi.advanceTimersByTime(5_000)
+      expect(framesDrawn()).toHaveLength(routesLeft)
+    })
+
+    it('has its uncertain hops drawn only while they are wanted', () => {
+      const { map, store, onStyleLoaded } = runLayers(undefined, { ownKeys: ref(new Set(['a'])) })
+      onStyleLoaded(map.asMap)
+      vi.advanceTimersByTime(1_000)
+      const stops = [routeStop('a', [0, 0]), routeStop(null, null), routeStop('b', [1, 0])]
+      const heard = meshPacket('aa', { route: travelled(...stops), sender: stops[0]! })
+      store.uncertainHopsShown = false
+      store.receivePacket(heard)
+      vi.advanceTimersByTime(100)
+      expect(framesDrawn()).toEqual([])
+      store.uncertainHopsShown = true
+      store.receivePacket(heard)
+      vi.advanceTimersByTime(100)
+      expect(framesDrawn()).toHaveLength(1)
     })
 
     it.each([

@@ -119,22 +119,6 @@ class PacketLog:
         found = await self._reader.packet(packet_hash)
         return self.describe(found.packet, list(found.observations)) if found is not None else None
 
-    async def latest_routes_to(self, observer_key: str, packet_limit: int) -> list[ResolvedRoute]:
-        """The routes by which the latest ``packet_limit`` packets one node heard reached it."""
-        routes: list[ResolvedRoute] = []
-        packets_read = 0
-        criteria = PacketCriteria(observer_key=observer_key)
-        page_size = min(_PAGE_SIZE, packet_limit)
-        async with contextlib.aclosing(self._reader.packets(criteria, page_size)) as pages:
-            async for page in pages:
-                for stored in page[: packet_limit - packets_read]:
-                    heard = [seen for seen in stored.observations if seen.observer_key == observer_key]
-                    routes.extend(hearing.route for hearing in self.describe(stored.packet, heard).hearings)
-                packets_read += len(page)
-                if packets_read >= packet_limit:
-                    break
-        return routes
-
     def _is_own_traffic(self, logged: LoggedPacket, criteria: PacketCriteria) -> bool:
         """Whether a packet is what the operator asked for of their own radios' traffic, if they did."""
         if not criteria.outbound_from_keys and not criteria.inbound_to_keys:

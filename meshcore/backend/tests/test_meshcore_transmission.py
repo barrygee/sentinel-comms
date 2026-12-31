@@ -18,7 +18,6 @@ import meshcore_packets as build
 import pytest
 from fastapi import FastAPI
 
-from sentinel_meshcore import packet_log
 from sentinel_meshcore.api.router import create_meshcore_router
 from sentinel_meshcore.config import MeshcoreConfig
 from sentinel_meshcore.container import MeshcoreContainer
@@ -41,7 +40,6 @@ from sentinel_meshcore.sources.supervisor import SourceSupervisor
 from sentinel_meshcore.store.engine import create_mesh_engine
 
 RADIO_KEY, REPEATER_KEY = "ab" * 32, "98bed7" + "11" * 29
-SIDE_REPEATER_KEY = "77" * 32
 ALICE = RadioContact("cc" * 32, "Alice")
 CHANNEL = ChannelTarget(1, ChannelKey("#test", build.OPERATOR_KEY))
 RADIO = ReadyRadio(RADIO_KEY, "Base", RadioSettings(869.618, 62.5, 8, 8), (CHANNEL,), (ALICE,))
@@ -159,48 +157,6 @@ async def echo(container, packet: dict) -> None:
     await container.ingest(PacketObservation("companion", RADIO_KEY, heard_at_ms, raw, 5.0, -80))
 
 
-async def hear(container, observer_key: str, *path: str, text: str, seconds_ago: int = 0) -> None:
-    """An observer hears a channel message that came by ``path``."""
-    payload = build.channel_text(f"Someone: {text}", SENT_AT, key=build.OPERATOR_KEY)
-    raw = build.packet(build.GRP_TXT, payload, path=bytes.fromhex("".join(path)), hash_size=3)
-    heard_at_ms = int(time.time() * 1000) - seconds_ago * 1000
-    assert await container.ingest(PacketObservation("companion", observer_key, heard_at_ms, raw, 5.0, -80)) is not None
-
-
-class TestTheLatestRoutesToARadio:
-    @staticmethod
-    async def paths(container, packet_limit: int) -> list[list[str]]:
-        """The hops of each route found, by the names the packets gave them."""
-        routes = await container.packet_log.latest_routes_to(RADIO_KEY, packet_limit)
-        return [[stop.named_as for stop in route.stops if stop.kind == "hop"] for route in routes]
-
-    async def test_are_all_those_it_heard_a_packet_by_and_no_one_elses(self, container):
-        await hear(container, RADIO_KEY, "98bed7", text="one", seconds_ago=3)
-        await hear(container, SIDE_REPEATER_KEY, "aaaaaa", text="one", seconds_ago=2)
-        await hear(container, RADIO_KEY, "bbbbbb", text="one", seconds_ago=1)
-        await hear(container, SIDE_REPEATER_KEY, "cccccc", text="two")
-        assert await self.paths(container, 10) == [["98bed7"], ["bbbbbb"]]
-
-    @pytest.mark.parametrize(
-        ("packet_limit", "expected"),
-        [(1, ["000001"]), (2, ["000001", "000002"]), (3, ["000001", "000002", "000003"]), (9, None)],
-    )
-    async def test_stop_at_the_limit_across_pages(self, container, monkeypatch, packet_limit, expected):
-        monkeypatch.setattr(packet_log, "_PAGE_SIZE", 2)
-        every_hop = [f"{age:06x}" for age in range(1, 8)]
-        for age, hop in enumerate(every_hop, start=1):
-            await hear(container, RADIO_KEY, hop, text=hop, seconds_ago=age)
-        assert await self.paths(container, packet_limit) == [[hop] for hop in expected or every_hop]
-
-    async def test_packets_only_others_heard_do_not_count_towards_the_limit(self, container):
-        await hear(container, RADIO_KEY, "98bed7", text="one", seconds_ago=1)
-        await hear(container, SIDE_REPEATER_KEY, "aaaaaa", text="two")
-        assert await self.paths(container, 1) == [["98bed7"]]
-
-    async def test_are_none_when_it_heard_nothing(self, container):
-        assert await self.paths(container, 10) == []
-
-
 class TestShowingATransmission:
     async def test_a_channel_message_is_logged_as_sent_and_heard_by_nobody_yet(self, client):
         assert (await send_on_channel(client)).status_code == 200
@@ -247,42 +203,7 @@ class TestShowingATransmission:
         assert (await client.post("/messages", json={"text": "hello", **target})).status_code == 200
         assert [name for name, _ in told] == expected
         packet_type = "grp_txt" if "channelIndex" in target else "txt_msg"
-        assert told[0][1] == {"publicKey": RADIO_KEY, "type": packet_type, "expectedHops": []}
-
-    @pytest.mark.parametrize(
-        ("target", "way"),
-        [
-            ({"channelIndex": 1, "channelName": "#test"}, [REPEATER_KEY, SIDE_REPEATER_KEY]),
-            ({"contactKey": ALICE.public_key}, [REPEATER_KEY, ALICE.public_key]),
-        ],
-    )
-    async def test_open_maps_are_told_the_way_it_is_expected_to_go(self, client, container, monkeypatch, target, way):
-        now_ms = int(time.time() * 1000)
-        await container.learn_nodes([ReportedNode(SIDE_REPEATER_KEY, "Side", "repeater", 54.3, -1.0, 0, now_ms)])
-        links = [(RADIO_KEY, REPEATER_KEY), (REPEATER_KEY, SIDE_REPEATER_KEY), (REPEATER_KEY, ALICE.public_key)]
-        await container._store.count_links(links, now_ms)
-        told = []
-        monkeypatch.setattr(type(container.live), "has_listeners", True)
-        monkeypatch.setattr(container.live, "send", lambda _name, text: told.append(json.loads(text)))
-        assert (await client.post("/messages", json={"text": "hello", **target})).status_code == 200
-        assert told[0]["expectedHops"] == [
-            {"step": 0, "fromPublicKey": RADIO_KEY, "toPublicKey": way[0]},
-            {"step": 1, "fromPublicKey": way[0], "toPublicKey": way[1]},
-        ]
-
-    async def test_the_expected_way_goes_back_along_the_way_a_packet_came(self, client, container, monkeypatch):
-        now_ms = int(time.time() * 1000)
-        await container.learn_nodes([ReportedNode(SIDE_REPEATER_KEY, "Side", "repeater", 54.3, -1.0, 0, now_ms)])
-        await hear(container, RADIO_KEY, "777777", "eeeeee", "98bed7", text="from afar")
-        told = []
-        monkeypatch.setattr(type(container.live), "has_listeners", True)
-        monkeypatch.setattr(container.live, "send", lambda _name, text: told.append(json.loads(text)))
-        assert (await send_on_channel(client)).status_code == 200
-        # Nobody knows the repeater between the two, so there is no link from one to the other.
-        assert told[0]["expectedHops"] == [
-            {"step": 0, "fromPublicKey": RADIO_KEY, "toPublicKey": REPEATER_KEY},
-            {"step": 1, "fromPublicKey": REPEATER_KEY, "toPublicKey": SIDE_REPEATER_KEY},
-        ]
+        assert told[0][1] == {"publicKey": RADIO_KEY, "type": packet_type}
 
     async def test_a_message_the_radio_refused_is_not_shown(self, client, connection):
         connection.failure = RadioRefusedError("no")
