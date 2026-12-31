@@ -6,7 +6,7 @@ export const MESH_PANES: readonly MeshPane[] = ['traffic', 'channels', 'direct',
 export const MESH_PANE_LABELS: Record<MeshPane, string> = {
   traffic: 'ALL TRAFFIC',
   channels: 'CHANNELS',
-  direct: 'DIRECT',
+  direct: 'DIRECT MESSAGES',
   nodes: 'NODES',
 }
 

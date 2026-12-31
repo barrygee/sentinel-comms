@@ -92,7 +92,7 @@ If you already run a KISS TNC on your network, such as Direwolf, put its address
 4. Click **APPLY CHANGES** and close Settings.
 5. Choose **MESH**, below **FILTER** in the side panel.
 
-**You should see:** the mesh's nodes on the map as they are heard. **All Traffic**, **Channels**, **Direct** and **Nodes**, below **MESH**, open lists beside the map.
+**You should see:** the mesh's nodes on the map as they are heard. **All Traffic**, **Channels**, **Direct Messages** and **Nodes**, below **MESH**, open lists beside the map.
 
 [Connecting a MeshCore radio](https://github.com/barrygee/sentinel-platform/blob/main/docs/meshcore-radio.md) covers Bluetooth permissions, USB, and transmitting messages, which is off until you set a login for it. In its commands, type `sentinel-comms` where it says `sentinel`, but keep `sentinel` as the account's name in `usermod`.
 

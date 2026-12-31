@@ -125,7 +125,7 @@ const traffic = (page: Page) => page.getByRole('region', { name: 'Mesh traffic' 
 /** The chat, on whichever kind of conversation is chosen. */
 const chat = (page: Page) => page.getByRole('region', { name: /^Mesh (channels|direct messages)$/ })
 /** A button under MESH in the sidebar's rail. */
-const paneButton = (page: Page, name: 'ALL TRAFFIC' | 'CHANNELS' | 'DIRECT' | 'NODES') =>
+const paneButton = (page: Page, name: 'ALL TRAFFIC' | 'CHANNELS' | 'DIRECT MESSAGES' | 'NODES') =>
   page.getByRole('button', { name, exact: true })
 /** The key's button, among the map rail's layers. */
 const keyButton = (page: Page) => page.getByRole('button', { name: 'Key', exact: true })
@@ -461,7 +461,7 @@ test.describe('Comms MESH messages', () => {
 
   async function openAlice(page: Page): Promise<void> {
     await openMesh(page)
-    await paneButton(page, 'DIRECT').click()
+    await paneButton(page, 'DIRECT MESSAGES').click()
     await chat(page)
       .getByRole('button', { name: /^Alice/ })
       .click()
@@ -614,7 +614,7 @@ test.describe('Comms MESH messages', () => {
 
   for (const { kind, name } of [
     { kind: 'CHANNELS', name: /^Public/ },
-    { kind: 'DIRECT', name: /^Alice/ },
+    { kind: 'DIRECT MESSAGES', name: /^Alice/ },
   ] as const) {
     test(`shows times beside the messages in ${kind}, received left and sent right`, async ({
       page,
@@ -661,7 +661,7 @@ test.describe('Comms MESH messages', () => {
 
   test('fits a phone, where a conversation takes the list’s place', async ({ page }) => {
     await openTrafficOnPhone(page)
-    await paneButton(page, 'DIRECT').click()
+    await paneButton(page, 'DIRECT MESSAGES').click()
     const alice = chat(page).getByRole('button', { name: /^Alice/ })
     await alice.press('Enter')
     await expect(chat(page).getByRole('heading', { name: 'Alice' })).toBeFocused()
@@ -688,7 +688,7 @@ test.describe('Comms MESH messages', () => {
     page,
   }) => {
     await openMesh(page)
-    const [channels, direct] = [paneButton(page, 'CHANNELS'), paneButton(page, 'DIRECT')]
+    const [channels, direct] = [paneButton(page, 'CHANNELS'), paneButton(page, 'DIRECT MESSAGES')]
     await channels.press('Enter')
     await expect(chat(page)).toHaveAccessibleName('Mesh channels')
     const box = (await chat(page).boundingBox())!

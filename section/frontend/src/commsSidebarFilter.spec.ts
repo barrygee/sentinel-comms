@@ -78,7 +78,7 @@ describe('commsSidebarFilter', () => {
         { id: 'mesh', label: 'MESH' },
         { id: 'mesh:traffic', label: 'ALL TRAFFIC', nested: true },
         { id: 'mesh:channels', label: 'CHANNELS', nested: true },
-        { id: 'mesh:direct', label: 'DIRECT', nested: true },
+        { id: 'mesh:direct', label: 'DIRECT MESSAGES', nested: true },
         { id: 'mesh:nodes', label: 'NODES', nested: true },
       ])
       expect(railIds()).toEqual(MESH_RAIL)
