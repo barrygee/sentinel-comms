@@ -54,7 +54,7 @@ from sentinel_meshcore.store.source_passwords import SourcePasswords
 from sentinel_meshcore.store.tables import MeshNode
 from sentinel_meshcore.topology.directory import KnownNode, NodeDirectory
 from sentinel_meshcore.topology.links import LinkCounter
-from sentinel_meshcore.topology.spread import ExpectedHop, expected_hops
+from sentinel_meshcore.topology.spread import ExpectedHop, expected_hops, heard_ways
 from sentinel_meshcore.views import ExpectedHopView, NodeView, PacketView, TransmissionView
 
 logger = logging.getLogger(__name__)
@@ -64,6 +64,8 @@ MIN_PRUNE_INTERVAL_S = 30
 _MS_PER_MINUTE = 60 * 1000
 # The busiest links a sent message is followed along; far more than one radio's surroundings have.
 _MAX_FOLLOWED_LINKS = 2_000
+# The latest packets heard whose ways here a sent message is followed back along.
+_MAX_FOLLOWED_PACKETS = 500
 
 
 def _keyring_for(config: MeshcoreConfig, radio_channels: Sequence[ChannelKey]) -> ChannelKeyring:
@@ -308,14 +310,16 @@ class MeshcoreContainer:
             )
 
     async def _expected_hops(self, radio: ReadyRadio, message: OutgoingMessage) -> list[ExpectedHop]:
-        """The way a message is likely to go, by the links heard lately."""
+        """The way a message is likely to go, by the links and the packets heard lately."""
         links = await self.reader.links(None, _MAX_FOLLOWED_LINKS)
+        routes_here = await self.packet_log.latest_routes_to(radio.public_key, _MAX_FOLLOWED_PACKETS)
         recipient_key = None if isinstance(message.target, ChannelTarget) else message.target.public_key
         return expected_hops(
             radio.public_key,
             [(link.from_public_key, link.to_public_key) for link in links],
             self._directory,
             recipient_key,
+            [way for route in routes_here for way in heard_ways(route)],
         )
 
     def _channel_label(self, channel: ChannelKey) -> str:
