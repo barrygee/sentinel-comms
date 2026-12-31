@@ -1,6 +1,6 @@
 <template>
   <li class="mesh-hearing">
-    <MeshDetailAccordion v-model:open="isOpen" :level="4">
+    <MeshDetailAccordion v-model:open="isOpen" :level="level">
       <template #heading><MeshRouteStopName :stop="hearing.observer" /></template>
       <template #summary>
         <p class="mesh-hearing-reading">
@@ -22,11 +22,16 @@ import MeshRouteSteps from './MeshRouteSteps.vue'
 import MeshRouteStopName from './MeshRouteStopName.vue'
 import { hopsLabel, readingLabel } from './packetText'
 
-const props = defineProps<{
-  hearing: MeshHearing
-  /** Whether its steps are on show to begin with. */
-  opensFirst: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    hearing: MeshHearing
+    /** Whether its steps are on show to begin with. */
+    opensFirst: boolean
+    /** Its heading's level: one below that of what it is in. */
+    level?: 3 | 4
+  }>(),
+  { level: 4 },
+)
 
 const isOpen = ref(props.opensFirst)
 </script>

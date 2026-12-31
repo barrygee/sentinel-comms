@@ -280,7 +280,7 @@ class MeshcoreContainer:
                 sender_name=author.name if author else None,
                 peer_public_key=peer.public_key if peer else message.peer_key_prefix,
             )
-        await self._store.record_message(readable, int(time.time() * 1000))
+        await self._store.record_message(readable, int(time.time() * 1000), message.arrival)
 
     async def message_delivered(self, message_id: int) -> None:
         """Record that a direct message sent from here arrived."""

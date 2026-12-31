@@ -25,7 +25,7 @@ interface MenuProps {
   selectedLabel: string
   disabled: boolean
   asWritten: boolean
-  large: boolean
+  fitsOptions: boolean
 }
 
 function mountMenu(props: Partial<MenuProps> = {}) {
@@ -303,20 +303,19 @@ describe('MeshSelectMenu', () => {
     expect(openOptions()).toEqual([])
   })
 
-  it('takes its looks, closed and open, and grows to its longest option only when large', async () => {
-    const { wrapper, trigger } = mountMenu({ asWritten: true, large: true })
+  it('takes its look, closed and open, and grows to its longest option only when asked to', async () => {
+    const { wrapper, trigger } = mountMenu({ asWritten: true, fitsOptions: true })
     await trigger.trigger('click')
     const popup = document.querySelector<HTMLElement>('.mesh-select-menu-popup')!
-    const looks = ['mesh-select-menu--as-written', 'mesh-select-menu--large']
-    expect(trigger.classes()).toEqual(expect.arrayContaining(looks))
-    expect([...popup.classList]).toEqual(expect.arrayContaining(looks))
+    expect(trigger.classes()).toContain('mesh-select-menu--as-written')
+    expect([...popup.classList]).toContain('mesh-select-menu--as-written')
     expect([popup.style.width, popup.style.minWidth]).toEqual(['', '0px'])
     wrapper.unmount()
 
     const plain = mountMenu()
     await plain.trigger.trigger('click')
     const plainPopup = document.querySelector<HTMLElement>('.mesh-select-menu-popup')!
-    expect(plainPopup.className).not.toMatch(/--large|--as-written/)
+    expect(plainPopup.className).not.toContain('--as-written')
     expect([plainPopup.style.width, plainPopup.style.minWidth]).toEqual(['0px', ''])
   })
 

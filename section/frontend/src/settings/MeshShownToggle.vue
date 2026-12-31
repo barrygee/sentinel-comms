@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** An on/off switch for whether COMMS › MESH draws something, with no caption beside it: the setting's title says what it is. */
+/** An on/off switch for whether COMMS › MESHCORE draws something, with no caption beside it: the setting's title says what it is. */
 import BaseToggleSetting from '@sentinel/shell-api/settings/BaseToggleSetting.vue'
 import { useCommsStore } from '../stores/comms'
 

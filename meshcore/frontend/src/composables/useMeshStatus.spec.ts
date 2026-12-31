@@ -7,7 +7,7 @@ import { MESH_STATUS_POLL_MS, useMeshStatus } from './useMeshStatus'
 
 /**
  * The sources' status poller. What matters: it reads only while wanted (so a
- * hidden MESH layer costs nothing), straight away and then on a fixed beat; a
+ * hidden MESHCORE layer costs nothing), straight away and then on a fixed beat; a
  * failed read keeps the last status rather than blanking it; and it stops when
  * no longer wanted or when its owner goes away.
  */

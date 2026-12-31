@@ -8,6 +8,7 @@ import { fakeElementSize } from '@sentinel/meshcore/testing/elementSize'
 import { meshMessage, meshSending } from '@sentinel/meshcore/testing/meshFixtures'
 import { shownSidebarPane } from '@sentinel/shell-api/composables/shownSidebarPane'
 import CommsMeshChat from './CommsMeshChat.vue'
+import { useCommsStore } from './stores/comms'
 
 /**
  * The mesh's chat in the sidebar's FILTER pane. What matters: it is there only while it can be
@@ -85,5 +86,30 @@ describe('CommsMeshChat', () => {
     chat().vm.$emit('changed')
     await flushPromises()
     expect(messageReads()).toBe(readsBefore + 1)
+  })
+
+  it('gives the chat the operator’s favourites and order, and saves what they change', async () => {
+    const saved = { favourites: ['channel:#b'], channelOrder: [] }
+    useCommsStore().meshArrangement = saved
+    useMeshPaneStore().openPane = 'channels'
+    await flushPromises()
+    expect(useMeshMessagesStore().arrangement).toEqual(saved)
+    const changed = { favourites: [], channelOrder: ['channel:#a'] }
+    chat().vm.$emit('arranged', changed)
+    await flushPromises()
+    expect(useCommsStore().meshArrangement).toEqual(changed)
+    const [url, request] = fetchMock.mock.calls.at(-1)!
+    expect(String(url)).toContain('/api/settings/comms/meshArrangement')
+    expect(JSON.parse(request.body)).toEqual({ value: changed })
+  })
+
+  it('uncovers the map on a phone when a route is asked for on it', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    useMeshPaneStore().openPane = 'channels'
+    await flushPromises()
+    const onHide = vi.fn()
+    document.addEventListener('sentinel:hide-sidebar', onHide, { once: true })
+    chat().vm.$emit('replay')
+    expect(onHide).toHaveBeenCalledOnce()
   })
 })

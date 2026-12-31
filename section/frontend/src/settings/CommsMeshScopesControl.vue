@@ -9,7 +9,7 @@
 
 <script setup lang="ts">
 /**
- * Settings › COMMS › MESH › Channels & Scopes — the scopes there are, which one each of the
+ * Settings › COMMS › MESHCORE › Channels & Scopes — the scopes there are, which one each of the
  * radio's channels uses, and the one the radio falls back on. Saved at once rather than with APPLY
  * CHANGES, because the radio may have gone by then.
  */

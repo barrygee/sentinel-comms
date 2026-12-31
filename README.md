@@ -37,7 +37,7 @@ Open **Settings**, the gear at the bottom right:
 1. **App Settings › NAME & LOCATION:** set your latitude and longitude, then **APPLY CHANGES**.
 2. **App Settings › MAP › Offline Maps:** draw an area, or press **WHOLE WORLD**.
 3. **For APRS:** set up your dongle under **SDR › DEVICES** and press **ADD** beside it ([below](#your-dongle)). Then choose it under **COMMS › APRS › APRS SDR**, and **APPLY CHANGES**. If you have a KISS TNC instead, put its address under **KISS TNC**.
-4. **For Mesh:** add your radio under **COMMS › MESH › Companion Radio** ([below](#your-meshcore-radio)).
+4. **For Mesh:** add your radio under **COMMS › MESHCORE › Companion Radio** ([below](#your-meshcore-radio)).
 
 Outside the UK and Europe, change **COMMS › APRS › APRS Channel** to your own country's.
 

@@ -62,7 +62,7 @@
  *   labels, with its weather, telemetry and messages). Under them, folded
  *   BULLETINS and MESSAGES groups list what was heard (read-only), expanding
  *   to `CommsAprsMessageDetails`.
- * - MESH — nothing here: its key is over the map itself (`CommsMeshWorkspace`),
+ * - MESHCORE — nothing here: its key is over the map itself (`CommsMeshWorkspace`),
  *   and its traffic (`CommsMeshTraffic`), channels and direct messages
  *   (`CommsMeshChat`) and nodes (`CommsMeshNodes`) have the pane to themselves.
  * - REPEATERS — every filtered UK repeater (ukrepeater.net) in the viewport,

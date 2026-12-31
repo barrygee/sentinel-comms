@@ -47,9 +47,14 @@ def contact_frame(key: str = CONTACT_KEY, name: str = "Hill", node_type: int = 2
     )
 
 
-def direct_message_frame(text: str, text_type: int = 0, signature: bytes = b"", key: str = CONTACT_KEY) -> bytes:
-    """A message sent to the radio itself, or posted in a room it is in (type 2)."""
-    head = b"\x10" + bytes([20, 0, 0]) + bytes.fromhex(key)[:6] + bytes([255, text_type])
+def direct_message_frame(
+    text: str, text_type: int = 0, signature: bytes = b"", key: str = CONTACT_KEY, path_length: int = 255
+) -> bytes:
+    """A message sent to the radio itself, or posted in a room it is in (type 2), heard at SNR 6.25 dB.
+
+    ``path_length`` is the packet's own path length byte, or 255 for one that came by a set route.
+    """
+    head = b"\x10" + bytes([25, 0, 0]) + bytes.fromhex(key)[:6] + bytes([path_length, text_type])
     return head + struct.pack("<I", 1_700_000_000) + signature + text.encode()
 
 

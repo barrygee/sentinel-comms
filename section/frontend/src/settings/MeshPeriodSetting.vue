@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A length of time from 1 minute to 14 days, for the MESH settings that need minutes at one end and
+ * A length of time from 1 minute to 14 days, for the MESHCORE settings that need minutes at one end and
  * days at the other: a number and its unit, saved in the COMMS setting `settingKey` as minutes.
  */
 import { computed, ref, watch } from 'vue'

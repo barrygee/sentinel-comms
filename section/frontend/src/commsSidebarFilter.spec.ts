@@ -9,7 +9,7 @@ vi.mock('@sentinel/shell-api/services/settingsApi', () => ({ put: vi.fn(), getNa
 import * as settingsApi from '@sentinel/shell-api/services/settingsApi'
 
 /**
- * Comms's FILTER rail: MESH, APRS and REPEATERS as peers. APRS is a parent whose
+ * Comms's FILTER rail: MESHCORE, APRS and REPEATERS as peers. APRS is a parent whose
  * types (ALL first, as Air, Sea and Space have) open beneath it as nested
  * sub-buttons while APRS is the layer. Choosing APRS starts on ALL APRS;
  * choosing it again folds or opens the types. An APRS type both narrows APRS
@@ -35,10 +35,10 @@ describe('commsSidebarFilter', () => {
     withdrawReceivers = null
   })
 
-  it('shows MESH, APRS with every type nested beneath it, then REPEATERS, while APRS is the layer', () => {
+  it('shows MESHCORE, APRS with every type nested beneath it, then REPEATERS, while APRS is the layer', () => {
     useCommsStore().selectLayer('aprs')
     expect(commsSidebarFilter.tabs()).toEqual([
-      { id: 'mesh', label: 'MESH' },
+      { id: 'mesh', label: 'MESHCORE' },
       { id: 'aprs', label: 'APRS' },
       { id: 'aprs:all', label: 'ALL APRS', nested: true },
       { id: 'aprs:station', label: 'STATIONS', nested: true },
@@ -50,16 +50,16 @@ describe('commsSidebarFilter', () => {
     expect(commsSidebarFilter.icon).toBe(CommsFilterSubTabIcon)
   })
 
-  it('shows only MESH, APRS and REPEATERS, none nested, while REPEATERS is the layer', () => {
+  it('shows only MESHCORE, APRS and REPEATERS, none nested, while REPEATERS is the layer', () => {
     useCommsStore().selectLayer('repeaters')
     expect(commsSidebarFilter.tabs()).toEqual([
-      { id: 'mesh', label: 'MESH' },
+      { id: 'mesh', label: 'MESHCORE' },
       { id: 'aprs', label: 'APRS' },
       { id: 'repeaters', label: 'REPEATERS' },
     ])
   })
 
-  describe('MESH', () => {
+  describe('MESHCORE', () => {
     const MESH_RAIL = [
       'mesh',
       'mesh:traffic',
@@ -75,7 +75,7 @@ describe('commsSidebarFilter', () => {
       commsSidebarFilter.select('mesh')
       expect(useCommsStore().activeLayer).toBe('mesh')
       expect(commsSidebarFilter.tabs().slice(0, 5)).toEqual([
-        { id: 'mesh', label: 'MESH' },
+        { id: 'mesh', label: 'MESHCORE' },
         { id: 'mesh:traffic', label: 'ALL TRAFFIC', nested: true },
         { id: 'mesh:channels', label: 'CHANNELS', nested: true },
         { id: 'mesh:direct', label: 'DIRECT MESSAGES', nested: true },
@@ -106,7 +106,7 @@ describe('commsSidebarFilter', () => {
       expect(litIds()).toEqual(['mesh', 'mesh:traffic'])
     })
 
-    it('shows the whole map when MESH is chosen with a list open, and the traffic when it is chosen again', () => {
+    it('shows the whole map when MESHCORE is chosen with a list open, and the traffic when it is chosen again', () => {
       commsSidebarFilter.select('mesh')
       commsSidebarFilter.select('mesh:channels')
       commsSidebarFilter.select('mesh')

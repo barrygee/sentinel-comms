@@ -23,7 +23,7 @@
 </template>
 
 <script setup lang="ts">
-/** `MeshBrokerRow` — one MQTT broker in Settings › COMMS › MESH, with its form while open. */
+/** `MeshBrokerRow` — one MQTT broker in Settings › COMMS › MESHCORE, with its form while open. */
 import { computed } from 'vue'
 import type { MeshSourceStatus } from '@sentinel/meshcore/api/meshTypes'
 import MeshBrokerForm from './MeshBrokerForm.vue'

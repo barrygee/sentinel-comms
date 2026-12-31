@@ -6,7 +6,7 @@ import AllCategoriesGlyph from '@sentinel/ui/icons/AllCategoriesGlyph.vue'
 
 expect.extend(toHaveNoViolations)
 
-// Every sub-tab this section registers: MESH and its four panes, the APRS parent, each APRS type,
+// Every sub-tab this section registers: MESHCORE and its four panes, the APRS parent, each APRS type,
 // then repeaters. An id it does not know must fall through to the shared fallback glyph.
 const CATEGORIES = [
   'mesh',
@@ -51,7 +51,7 @@ describe('CommsFilterSubTabIcon', () => {
     expect(wrapper.findComponent(AllCategoriesGlyph).exists()).toBe(true)
   })
 
-  it('draws MESH as four nodes joined more than one way', () => {
+  it('draws MESHCORE as four nodes joined more than one way', () => {
     const svg = mount(CommsFilterSubTabIcon, { props: { category: 'mesh' } }).find('svg')
     expect(svg.findAll('circle')).toHaveLength(4)
     expect(svg.findAll('path')).toHaveLength(1)

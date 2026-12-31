@@ -132,7 +132,7 @@ const { ready: searchPaneReady } = useSidebarPaneTarget('search')
 
 const OWN_RADIOS_POLL_MS = 60_000
 
-// The MeshCore live map (ADR 0012): its sources' status is read while MESH is
+// The MeshCore live map (ADR 0012): its sources' status is read while MESHCORE is
 // the layer on show, for the no-source card and the live log.
 const meshShown = computed(() => commsStore.activeLayer === 'mesh')
 const { status: meshStatus } = useMeshStatus(commsMeshApi, meshShown)
@@ -179,7 +179,7 @@ const meshMapLayers = useMeshMapLayers({
 const screenSize = useScreenSize()
 const hasMeshArea = computed(() => hasMeshWorkspace.value && canFloat(screenSize.value))
 const meshArea = useMeshArea({ isShown: hasMeshArea, ground: meshGround })
-// On a phone the rail MESH is chosen from is over the map it brings up.
+// On a phone the rail MESHCORE is chosen from is over the map it brings up.
 watch(meshShown, (isShown) => {
   if (isShown) uncoverMap()
 })
@@ -300,7 +300,7 @@ function onMapCreated(m: Map) {
   // while APRS is chosen; REPEATERS needs no source and shows as usual.
   _aprsControl.setVisible(commsStore.defaultLayers.includes('aprs'))
   _repeatersControl.setVisible(commsStore.defaultLayers.includes('repeaters'))
-  // MESH's layers follow its flag by themselves (useMeshMapLayers).
+  // MESHCORE's layers follow its flag by themselves (useMeshMapLayers).
   commsStore.setMeshLayerVisible(commsStore.defaultLayers.includes('mesh'))
   rangeRingsActive.value = _rangeRingsControl.visible
 

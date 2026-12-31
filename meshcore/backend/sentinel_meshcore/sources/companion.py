@@ -35,6 +35,7 @@ from sentinel_meshcore.sources.bluetooth import BluetoothUnavailableError, descr
 from sentinel_meshcore.sources.radio_link import ANSWER_LIMIT_S, RadioUnavailableError, open_radio
 from sentinel_meshcore.sources.reconnecting import ReconnectingSource, describe_connection_failure, now_ms
 from sentinel_meshcore.status import RadioCondition, SourceStatus
+from sentinel_meshcore.store.direct_match import MessageArrival
 
 if TYPE_CHECKING:
     from meshcore import MeshCore
@@ -71,6 +72,8 @@ _DEFAULT_SCOPE_UNANSWERED = "The companion radio didn’t answer, so its default
 _NO_SCOPE_KEY = bytes(16)
 _PLAIN_TEXT = 0
 _ROOM_POST = 2
+# In place of a path length: the packet came along a set route, not by flooding.
+_BY_SET_ROUTE = 255
 
 
 @dataclass
@@ -609,6 +612,12 @@ class CompanionSource(ReconnectingSource):
             payload["sender_timestamp"],
             peer_key_prefix=payload["pubkey_prefix"],
             author_key_prefix=payload.get("signature"),
+            arrival=MessageArrival(
+                text_bytes=len(payload["text"].encode()),
+                hop_count=None if payload["path_len"] == _BY_SET_ROUTE else payload["path_len"],
+                snr=payload.get("SNR"),
+                is_room_post=text_type == _ROOM_POST,
+            ),
         )
 
     def _describe_failure(self, failure: Exception | None) -> str:

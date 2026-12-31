@@ -15,9 +15,11 @@ from sentinel_meshcore.observation import PacketObservation
 from sentinel_meshcore.packet.advert import AdvertPayload
 from sentinel_meshcore.packet.channels import ChannelMessage, ChannelPayload
 from sentinel_meshcore.packet.decoder import DecodedPacket, Payload
+from sentinel_meshcore.packet.kinds import PayloadType
 from sentinel_meshcore.packet.payloads import AnonymousRequestPayload, DirectPayload
 from sentinel_meshcore.reported_node import ReportedNode
 from sentinel_meshcore.sending.airtime import HOUR_S
+from sentinel_meshcore.store.direct_match import MessageArrival, is_packet_of_arrival, is_packet_passed_on
 from sentinel_meshcore.store.tables import (
     MeshBase,
     MeshChannel,
@@ -35,6 +37,10 @@ MAX_LINKS = 100_000
 # Repeaters advert only every several hours, some once a day or less. Forgetting them
 # with the packets would empty the map and leave paths without names.
 NODE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000
+_PUBLIC_KEY_DIGITS = 64
+# A direct message and the packet it came or went in are recorded this close together: the
+# radio hands one over right after hearing it, and a repeater passes one on within seconds.
+_DIRECT_PACKET_WINDOW_MS = 30_000
 
 
 @dataclass(frozen=True)
@@ -74,6 +80,17 @@ def _packet_ends(payload: Payload) -> tuple[str | None, str | None]:
             return payload.source_hash, payload.destination_hash
         case _:
             return None, None
+
+
+def _tie_direct(message: MeshMessage, packet: MeshPacket, own_key: str) -> None:
+    """Note which packet a direct message was in, and the nodes at its ends, which it names only in part."""
+    message.packet_hash = packet.packet_hash
+    peer_key = message.peer_public_key or ""
+    if len(peer_key) != _PUBLIC_KEY_DIGITS:
+        return
+    is_own = message.direction == "out"
+    packet.source_key = own_key if is_own else peer_key
+    packet.destination_key = peer_key if is_own else own_key
 
 
 # Columns added to a table after its first release: create_all leaves a table that exists alone.
@@ -130,6 +147,10 @@ class MeshStore:
                 # Sources can deliver out of order.
                 packet.first_heard_ms = min(packet.first_heard_ms, observation.received_at_ms)
                 packet.last_heard_ms = max(packet.last_heard_ms, observation.received_at_ms)
+                is_direct_message = decoded.envelope.payload_type is PayloadType.TXT_MSG
+                if is_direct_message and observation.source_id == COMPANION_SOURCE_ID:
+                    # Not only for a new packet: a broker may have passed it on first.
+                    await self._find_message_passed_on(session, packet, observation)
             return RecordedPacket(packet_hash, is_new_packet, is_new_observation, packet, new_observation, node)
 
     async def record_reported_nodes(self, nodes: Sequence[ReportedNode], now_ms: int) -> list[MeshNode]:
@@ -160,7 +181,9 @@ class MeshStore:
                 changed.append(node)
         return changed
 
-    async def record_message(self, message: ReadableMessage, recorded_at_ms: int) -> None:
+    async def record_message(
+        self, message: ReadableMessage, recorded_at_ms: int, arrival: MessageArrival | None = None
+    ) -> None:
         """Store a message that came without its packet, unless it is already stored."""
         async with self._write_lock, self._sessions.begin() as session:
             same_message = select(MeshMessage.id).where(
@@ -172,9 +195,12 @@ class MeshStore:
                 MeshMessage.text == message.text,
             )
             if (await session.scalars(same_message.limit(1))).first() is None:
-                session.add(
-                    MeshMessage(direction="in", status="received", recorded_at_ms=recorded_at_ms, **asdict(message))
+                received = MeshMessage(
+                    direction="in", status="received", recorded_at_ms=recorded_at_ms, **asdict(message)
                 )
+                session.add(received)
+                if arrival is not None:
+                    await self._find_direct_packet(session, received, arrival)
 
     async def add_outgoing(self, message: ReadableMessage, recorded_at_ms: int) -> MeshMessage:
         """Store a message about to be sent."""
@@ -322,6 +348,59 @@ class MeshStore:
             if payload.message is not None:
                 await self._record_channel_message(session, payload.message, observation, decoded.envelope.packet_hash)
         return None
+
+    @staticmethod
+    async def _find_direct_packet(session: AsyncSession, message: MeshMessage, arrival: MessageArrival) -> None:
+        """Tie a direct message the companion radio handed over to the packet it was just heard in.
+
+        Left alone when more than one packet fits: no route is better than another message's.
+        """
+        heard = await session.execute(
+            select(MeshPacket, MeshObservation)
+            .join(MeshObservation, MeshObservation.packet_hash == MeshPacket.packet_hash)
+            .where(
+                MeshPacket.payload_type == PayloadType.TXT_MSG.name.lower(),
+                MeshPacket.source_key == (message.peer_public_key or "")[:2],
+                MeshPacket.destination_key == func.substr(MeshObservation.observer_key, 1, 2),
+                MeshObservation.source_id == COMPANION_SOURCE_ID,
+                MeshObservation.received_at_ms >= message.recorded_at_ms - _DIRECT_PACKET_WINDOW_MS,
+                MeshPacket.packet_hash.not_in(
+                    select(MeshMessage.packet_hash).where(MeshMessage.packet_hash.is_not(None))
+                ),
+            )
+        )
+        fitting = {
+            packet.packet_hash: (packet, observation.observer_key)
+            for packet, observation in heard
+            if is_packet_of_arrival(bytes.fromhex(observation.raw_hex), observation.snr, arrival)
+        }
+        if len(fitting) == 1:
+            [(packet, own_key)] = fitting.values()
+            _tie_direct(message, packet, own_key)
+
+    @staticmethod
+    async def _find_message_passed_on(
+        session: AsyncSession, packet: MeshPacket, observation: PacketObservation
+    ) -> None:
+        """Tie a direct packet the companion radio heard to the message sent from here that it passes on.
+
+        Left alone when more than one message fits, as in :meth:`_find_direct_packet`.
+        """
+        own_key = observation.observer_key
+        already_tied = select(MeshMessage.id).where(MeshMessage.packet_hash == packet.packet_hash)
+        if packet.source_key != own_key[:2] or (await session.scalars(already_tied)).first() is not None:
+            return
+        without_packet = await session.scalars(
+            select(MeshMessage).where(
+                MeshMessage.direction == "out",
+                MeshMessage.packet_hash.is_(None),
+                func.substr(MeshMessage.peer_public_key, 1, 2) == packet.destination_key,
+                MeshMessage.recorded_at_ms >= observation.received_at_ms - _DIRECT_PACKET_WINDOW_MS,
+            )
+        )
+        fitting = [message for message in without_packet if is_packet_passed_on(observation.raw_bytes, message.text)]
+        if len(fitting) == 1:
+            _tie_direct(fitting[0], packet, own_key)
 
     @staticmethod
     async def _record_channel_message(

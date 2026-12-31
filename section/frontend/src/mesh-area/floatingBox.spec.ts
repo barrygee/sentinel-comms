@@ -189,22 +189,12 @@ describe('roomBeside', () => {
 describe('openingBox', () => {
   const LARGE_ROOM = { left: 50, top: 70, width: 1400, height: 800 }
 
-  it('opens at its usual size on the right, or on the left of an area on the right', () => {
-    const size = { width: 510, height: 290 }
-    const right = { left: 940, top: 70, ...size }
-    expect(openingBox({ left: 60, top: 80, width: 200, height: 150 }, LARGE_ROOM)).toEqual(right)
-    expect(openingBox({ left: 700, top: 80, width: 102, height: 90 }, LARGE_ROOM)).toEqual({
-      ...right,
-      left: 50,
-    })
-  })
-
-  it('opens on the right when where the area is isn’t known', () => {
-    expect(openingBox(null, LARGE_ROOM)).toMatchObject({ left: 940, top: 70 })
+  it('opens at its usual size in the top right corner', () => {
+    expect(openingBox(LARGE_ROOM)).toEqual({ left: 940, top: 70, width: 510, height: 290 })
   })
 
   it('leaves the main map in view in a small room', () => {
     const room = { left: 0, top: 0, width: 600, height: 300 }
-    expect(openingBox(null, room)).toEqual({ left: 300, top: 0, width: 300, height: 225 })
+    expect(openingBox(room)).toEqual({ left: 300, top: 0, width: 300, height: 225 })
   })
 })

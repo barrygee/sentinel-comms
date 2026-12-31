@@ -45,7 +45,7 @@
 
 <script setup lang="ts">
 /**
- * Settings › COMMS › MESH › Transmit — the username and password a browser signs in with once before
+ * Settings › COMMS › MESHCORE › Transmit — the username and password a browser signs in with once before
  * it can send messages. Without them, nothing can be sent. Saved at once rather than with APPLY
  * CHANGES, because a change is checked against the current password, which is never shown again.
  */

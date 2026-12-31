@@ -8,7 +8,7 @@ import { useCommsStore } from '../stores/comms'
 import MeshLabelFieldsControl from './MeshLabelFieldsControl.vue'
 
 /**
- * Settings › COMMS › MESH › Mesh Label Fields. What matters: it shows what is saved,
+ * Settings › COMMS › MESHCORE › Mesh Label Fields. What matters: it shows what is saved,
  * the map follows a change at once, and only APPLY CHANGES saves it.
  */
 

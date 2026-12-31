@@ -28,6 +28,7 @@ beforeEach(async () => {
     setChannelScope: vi.fn(),
     addScope: vi.fn(),
     announceRadio: vi.fn(),
+    getPacket: vi.fn(),
   }
   chat = mount(MeshChat, { props: { api, kind: 'channels' }, attachTo: document.body })
   await flushPromises()
@@ -80,6 +81,14 @@ describe('MeshChat', () => {
   it('asks its host to read the messages again', () => {
     chat.getComponent(MeshConversations).vm.$emit('changed')
     expect(chat.emitted('changed')).toHaveLength(1)
+  })
+
+  it('tells its host of a new order to save, and of a route to show on the map', () => {
+    const arrangement = { favourites: ['channel:#test'], channelOrder: [] }
+    chat.getComponent(MeshConversations).vm.$emit('arranged', arrangement)
+    chat.getComponent(MeshConversations).vm.$emit('replay')
+    expect(chat.emitted('arranged')).toEqual([[arrangement]])
+    expect(chat.emitted('replay')).toHaveLength(1)
   })
 
   it('has no accessibility violations, with the list or a conversation', async () => {

@@ -457,6 +457,41 @@ describe('comms store', () => {
       expect(store.meshNodesShownMinutes).toBe(expected)
     })
 
+    describe('the favourites and order of the mesh’s lists', () => {
+      const nothing = { favourites: [], channelOrder: [] }
+      const arrangement = { favourites: ['channel:a'], channelOrder: ['channel:b'] }
+      const answerWith = (meshArrangement: unknown) =>
+        vi.stubGlobal(
+          'fetch',
+          vi.fn().mockResolvedValue({ ok: true, json: async () => ({ meshArrangement }) }),
+        )
+
+      it('are saved for every browser, and kept in this one', async () => {
+        const store = useCommsStore()
+        expect(store.meshArrangement).toEqual(nothing)
+        store.saveMeshArrangement(arrangement)
+        expect(settingsApi.put).toHaveBeenCalledWith('comms', 'meshArrangement', arrangement)
+        await nextTick()
+        setActivePinia(createPinia())
+        expect(useCommsStore().meshArrangement).toEqual(arrangement)
+      })
+
+      it('are taken from the server, unless what it has isn’t an arrangement', async () => {
+        const store = useCommsStore()
+        answerWith(arrangement)
+        await store.hydrateDefaultLayers()
+        expect(store.meshArrangement).toEqual(arrangement)
+        answerWith({ favourites: 'all' })
+        await store.hydrateDefaultLayers()
+        expect(store.meshArrangement).toEqual(arrangement)
+      })
+
+      it('start afresh when this browser kept something else', () => {
+        localStorage.setItem('sentinel_comms_meshArrangement', '{"favourites":"all"}')
+        expect(useCommsStore().meshArrangement).toEqual(nothing)
+      })
+    })
+
     describe('the zoomed area of the mesh', () => {
       const bounds = { west: -3, south: 51, east: -1, north: 52 }
       const box = { left: 0, top: 10, width: 300, height: 250 }
@@ -616,7 +651,7 @@ describe('comms store', () => {
       expect(store.activeLayer).toBe(null)
     })
 
-    it('toggles MESH', () => {
+    it('toggles MESHCORE', () => {
       const store = useCommsStore()
       store.setMeshLayerVisible(true)
       expect(store.meshLayerVisible).toBe(true)
@@ -662,7 +697,7 @@ describe('comms store', () => {
       expect(store.meshLayerVisible).toBe(false)
     })
 
-    it('reports MESH first when it is set with another flag, as it is first in FILTER', () => {
+    it('reports MESHCORE first when it is set with another flag, as it is first in FILTER', () => {
       const store = useCommsStore()
       store.setAprsLayerVisible(true)
       store.setMeshLayerVisible(true)

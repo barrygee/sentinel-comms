@@ -6,7 +6,7 @@ import * as settingsApi from '@sentinel/shell-api/services/settingsApi'
 import { useCommsStore } from '../stores/comms'
 import CommsMeshTrafficControl from './CommsMeshTrafficControl.vue'
 
-/** Settings › COMMS › MESH › Mesh Traffic Shown: the map changes on APPLY, not before. */
+/** Settings › COMMS › MESHCORE › Mesh Traffic Shown: the map changes on APPLY, not before. */
 
 vi.mock('@sentinel/shell-api/services/settingsApi', () => ({
   put: vi.fn(async () => undefined),

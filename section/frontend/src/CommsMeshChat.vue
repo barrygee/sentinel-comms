@@ -5,6 +5,8 @@
       :api="commsMeshApi"
       :kind="shownKind"
       @changed="readMessages"
+      @arranged="commsStore.saveMeshArrangement"
+      @replay="uncoverMap"
     />
   </Teleport>
 </template>
@@ -12,18 +14,33 @@
 <script setup lang="ts">
 /**
  * The mesh's channels or direct messages in the sidebar's FILTER pane, whichever of its sub-tabs
- * under MESH is chosen (`commsSidebarFilter`). It reads the messages with neither chosen too, so
+ * under MESHCORE is chosen (`commsSidebarFilter`). It reads the messages with neither chosen too, so
  * they are there when one is.
  */
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useMeshMessages } from '@sentinel/meshcore/composables/useMeshMessages'
 import MeshChat from '@sentinel/meshcore/messages/MeshChat.vue'
-import type { MeshConversationKind } from '@sentinel/meshcore/stores/meshMessagesStore'
+import {
+  useMeshMessagesStore,
+  type MeshConversationKind,
+} from '@sentinel/meshcore/stores/meshMessagesStore'
 import { useSidebarPaneTarget } from '@sentinel/shell-api/composables/useSidebarPaneTarget'
 import { sidebarPaneSelector } from '@sentinel/shell-api/constants/sidebarPanes'
+import { uncoverMap } from './composables/commsMapCover'
 import { commsMeshApi } from './composables/commsMesh'
 import { useCommsMeshPane } from './composables/useCommsMeshPane'
+import { useCommsStore } from './stores/comms'
 import './commsMeshTheme.css'
+
+const commsStore = useCommsStore()
+const messagesStore = useMeshMessagesStore()
+watch(
+  () => commsStore.meshArrangement,
+  (arrangement) => {
+    messagesStore.arrangement = arrangement
+  },
+  { immediate: true },
+)
 
 const areChannelsShown = useCommsMeshPane('channels')
 const isDirectShown = useCommsMeshPane('direct')

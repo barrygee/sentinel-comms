@@ -1,4 +1,4 @@
-/* The MESH settings' own forms (a broker, the companion radio). Their rows carry
+/* The MESHCORE settings' own forms (a broker, the companion radio). Their rows carry
    segmented buttons, pickers and hints, so they need more room between them than
    the text fields the shared device form is spaced for. */
 .sdr-devices-accordion.mesh-form {

@@ -62,7 +62,7 @@ test.describe('Comms settings', () => {
     ['a desktop', 1280],
     ['a phone', 375],
   ] as const) {
-    test(`the switches of what MESH draws start level with their titles on ${device}`, async ({
+    test(`the switches of what MESHCORE draws start level with their titles on ${device}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 800 })

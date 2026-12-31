@@ -119,11 +119,6 @@ function roomFor(windowBox: FloatingBox): FloatingRoom {
   return roomBeside(windowBox, keyBox(), room.value!)
 }
 
-/** Where the window opens for the area on show: over the main map, beside the area. */
-function boxToOpenIn(openingRoom: FloatingRoom): FloatingBox {
-  return openingBox(framedArea.value && props.area.pageBoxOf(framedArea.value), openingRoom)
-}
-
 /**
  * The window's place: as it was left, wherever that still fits. On the left of the map it goes with
  * the map's left edge, as the side panel opens and closes. Null until it opens, or with no room for it.
@@ -145,7 +140,7 @@ watch(
   [framedArea, room],
   () => {
     if (!framedArea.value || !room.value || commsStore.meshArea.box) return
-    box.value = boxToOpenIn(room.value)
+    box.value = openingBox(room.value)
   },
   { immediate: true },
 )

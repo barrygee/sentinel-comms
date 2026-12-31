@@ -1,5 +1,5 @@
 <template>
-  <li>
+  <li class="mesh-conversation-item" :class="{ 'mesh-conversation-item--open': open }">
     <button
       ref="button"
       type="button"
@@ -16,13 +16,14 @@
       }}</span>
       <span class="mesh-conversation-row-latest">{{ latestText }}</span>
     </button>
+    <slot />
   </li>
 </template>
 
 <script setup lang="ts">
 /**
  * One conversation in the list: who with, its latest message, and how many are unread.
- * A direct one also says when that message was; a channel doesn't.
+ * A direct one also says when that message was; a channel doesn't. The slot is for its buttons.
  */
 import { computed, ref } from 'vue'
 import MeshHiddenText from '../log/MeshHiddenText.vue'
@@ -58,29 +59,37 @@ defineExpose({
 </script>
 
 <style scoped>
+.mesh-conversation-item {
+  position: relative;
+  display: flex;
+  /* Its buttons' symbols end about where the text of other rows does. */
+  padding-right: calc(var(--mesh-panel-gutter, 20px) - 9px);
+}
+
+.mesh-conversation-item:hover {
+  background: var(--mesh-row-highlight, rgb(255 255 255 / 4%));
+}
+
+.mesh-conversation-item--open {
+  background: var(--mesh-selected-bg, rgb(255 255 255 / 20%));
+}
+
 .mesh-conversation-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-content: center;
   align-items: center;
   gap: 4px 14px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   min-height: 60px;
-  padding: 13px var(--mesh-panel-gutter, 20px);
+  padding: 13px 8px 13px var(--mesh-panel-gutter, 20px);
   border: 0;
   background: none;
   color: var(--mesh-ink, #ffffff);
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.mesh-conversation-row:hover {
-  background: var(--mesh-row-highlight, rgb(255 255 255 / 4%));
-}
-
-.mesh-conversation-row[aria-current] {
-  background: var(--mesh-selected-bg, rgb(255 255 255 / 20%));
 }
 
 .mesh-conversation-row:focus-visible {

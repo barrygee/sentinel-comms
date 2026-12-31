@@ -8,7 +8,7 @@ import { radioCondition } from '../testing/radioCondition'
 import CommsMeshCompanionControl from './CommsMeshCompanionControl.vue'
 
 /**
- * Settings › COMMS › MESH › Companion Radio, run whole against a fake backend.
+ * Settings › COMMS › MESHCORE › Companion Radio, run whole against a fake backend.
  * What matters: a radio is found and chosen by scanning, or why not is said;
  * nothing is saved before APPLY CHANGES; a mistake or refusal keeps the edits;
  * and the PIN goes only to its own write-only endpoint.

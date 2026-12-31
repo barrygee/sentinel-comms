@@ -15,6 +15,8 @@
       :search-text="searchTexts[kind]"
       :is-side-by-side="isWide"
       @changed="emit('changed')"
+      @arranged="emit('arranged', $event)"
+      @replay="emit('replay')"
     />
   </section>
 </template>
@@ -29,6 +31,7 @@ import BaseSearchField from '@sentinel/ui/base/BaseSearchField.vue'
 import type { MeshApi } from '../api/meshApi'
 import { useElementSize } from '../composables/useElementSize'
 import { useMeshMessagesStore, type MeshConversationKind } from '../stores/meshMessagesStore'
+import type { MeshArrangement } from './arrangement'
 import MeshConversations from './MeshConversations.vue'
 
 /** From this width there is room for the list and a conversation together. */
@@ -50,7 +53,7 @@ const KINDS: Record<
 const props = defineProps<{
   api: Pick<
     MeshApi,
-    'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope' | 'announceRadio'
+    'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope' | 'announceRadio' | 'getPacket'
   >
   /** Which of the two it has. */
   kind: MeshConversationKind
@@ -58,6 +61,10 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** What the store holds is out of date. */
   changed: []
+  /** The operator changed the favourites or the order, for the host to save. */
+  arranged: [arrangement: MeshArrangement]
+  /** The operator asked to see a message's way on the map. */
+  replay: []
 }>()
 
 const store = useMeshMessagesStore()

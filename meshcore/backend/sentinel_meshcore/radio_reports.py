@@ -9,6 +9,7 @@ from typing import Protocol
 from sentinel_meshcore.observation import PacketObservation
 from sentinel_meshcore.packet.channels import ChannelKey
 from sentinel_meshcore.reported_node import ReportedNode
+from sentinel_meshcore.store.direct_match import MessageArrival
 from sentinel_meshcore.store.mesh_store import RecordedPacket
 
 
@@ -25,6 +26,8 @@ class ReportedMessage:
     peer_key_prefix: str | None = None
     # In a room, the start of the key of whoever wrote it.
     author_key_prefix: str | None = None
+    # How the packet it was in reached the radio, for a direct message.
+    arrival: MessageArrival | None = None
 
 
 @dataclass(frozen=True)

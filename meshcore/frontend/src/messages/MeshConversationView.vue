@@ -47,8 +47,14 @@
               :message="message"
               :is-continued="isContinued"
               :can-reply="canReplyTo(message)"
+              :is-route-shown="message.id === routeOfId"
               @reply="replyTo(message)"
-            />
+              @toggle-route="toggleRoute(message)"
+            >
+              <template #route>
+                <MeshMessageRoute :api="api" :message="message" @replay="replayRoute" />
+              </template>
+            </MeshMessageEntry>
           </template>
         </ol>
       </div>
@@ -71,7 +77,7 @@ import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useDocumentEvent } from '@sentinel/ui/composables/useDocumentEvent'
 import ChevronIcon from '@sentinel/ui/icons/ChevronIcon.vue'
 import type { MeshApi } from '../api/meshApi'
-import type { MeshMessage } from '../api/meshTypes'
+import type { MeshMessage, MeshPacketDetail } from '../api/meshTypes'
 import { useElementSize } from '../composables/useElementSize'
 import MeshPaneNote from '../radio/MeshPaneNote.vue'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
@@ -84,9 +90,10 @@ import MeshLatestButton from './MeshLatestButton.vue'
 import MeshMessageComposer from './MeshMessageComposer.vue'
 import MeshMessageDivider from './MeshMessageDivider.vue'
 import MeshMessageEntry from './MeshMessageEntry.vue'
+import MeshMessageRoute from './MeshMessageRoute.vue'
 
 const props = defineProps<{
-  api: Pick<MeshApi, 'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope'>
+  api: Pick<MeshApi, 'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope' | 'getPacket'>
   conversation: MeshConversation
   /** What the way back is called, when there is one. */
   backLabel?: string | undefined
@@ -95,6 +102,8 @@ const emit = defineEmits<{
   back: []
   /** What the store holds is out of date. */
   changed: []
+  /** The operator asked to see a message's way on the map. */
+  replay: []
 }>()
 
 const mesh = useMeshStore()
@@ -143,6 +152,18 @@ function replyTo({ senderName }: MeshMessage): void {
   const { key } = props.conversation
   store.drafts[key] = replyingTo(senderName!, store.drafts[key] ?? '')
   composer.value?.focus()
+}
+
+/** The message whose route is on show, one at a time. */
+const routeOfId = ref<number | null>(null)
+
+function toggleRoute({ id }: MeshMessage): void {
+  routeOfId.value = routeOfId.value === id ? null : id
+}
+
+function replayRoute(packet: MeshPacketDetail): void {
+  mesh.requestOnMap({ kind: 'replay', packet })
+  emit('replay')
 }
 
 const messagesRef = ref<HTMLElement | null>(null)
@@ -260,21 +281,10 @@ watch(useElementSize(messagesRef).height, showLatest)
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
 
-/* Just the scope's name and its arrow, beside the caption and as wide as they are. */
+/* The conversation's name has the rest of the strip. */
 .mesh-conversation-scope :deep(.mesh-scope-menu-choice) {
-  flex: 0 1 auto;
-  width: auto;
-  margin-right: -8px;
-  background: none;
-}
-
-.mesh-conversation-scope :deep(.mesh-scope-menu-choice .base-select-menu-selected) {
-  gap: 0;
-  padding: 0 8px;
-}
-
-.mesh-conversation-scope :deep(.mesh-scope-menu-choice:hover .base-select-menu-text) {
-  color: var(--mesh-accent-ink, #ffffff);
+  flex: none;
+  width: 132px;
 }
 
 .mesh-conversation-scope :deep(.mesh-scope-menu-choice:focus-visible) {

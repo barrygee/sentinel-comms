@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Settings-panel control for whether COMMS › MESH shows only live traffic, or what was kept too. */
+/** Settings-panel control for whether COMMS › MESHCORE shows only live traffic, or what was kept too. */
 import BaseSegmentedSetting from '@sentinel/ui/base/BaseSegmentedSetting.vue'
 import { useStagedSetting } from '@sentinel/shell-api/settings/useStagedSetting'
 import { useCommsStore, type MeshTraffic } from '../stores/comms'

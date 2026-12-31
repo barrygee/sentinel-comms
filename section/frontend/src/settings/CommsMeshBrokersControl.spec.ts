@@ -8,7 +8,7 @@ import CommsMeshBrokersControl from './CommsMeshBrokersControl.vue'
 import { newMeshBroker, type MeshBroker } from '../constants/meshBrokers'
 
 /**
- * Settings › COMMS › MESH › MQTT Brokers, run whole against a fake backend.
+ * Settings › COMMS › MESHCORE › MQTT Brokers, run whole against a fake backend.
  * What matters: nothing is saved before APPLY CHANGES; a mistake or a refusal
  * is shown and keeps the operator's edits; and a password is sent only to its
  * own write-only endpoint, never in the settings, and never shown again.

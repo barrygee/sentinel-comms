@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Settings-panel control for whether COMMS › MESH draws uncertain hops on the map. */
+/** Settings-panel control for whether COMMS › MESHCORE draws uncertain hops on the map. */
 import { useCommsStore } from '../stores/comms'
 import MeshShownToggle from './MeshShownToggle.vue'
 

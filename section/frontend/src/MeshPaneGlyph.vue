@@ -29,7 +29,7 @@
 </template>
 
 <script setup lang="ts">
-/** The glyph of a sub-tab under MESH. Decorative: its button has the name. */
+/** The glyph of a sub-tab under MESHCORE. Decorative: its button has the name. */
 import AllCategoriesGlyph from '@sentinel/ui/icons/AllCategoriesGlyph.vue'
 import type { MeshPane } from '@sentinel/meshcore/stores/meshPaneStore'
 
