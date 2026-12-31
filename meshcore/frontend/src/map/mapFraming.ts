@@ -11,8 +11,21 @@ export interface MapEdges {
 
 /** The zoom a single place is shown at, unless the map is already closer. */
 const PLACE_ZOOM = 11
+/** A route shorter than this (px) on the map as it is would be lost among its nodes' symbols. */
+const LEAST_ROUTE_PX = 120
 /** The closest a route is framed: two nodes on one hill shouldn't fill the map. */
 const ROUTE_MAX_ZOOM = 12
+
+/** Whether the places are too close together on screen to make out, and the map can go nearer. */
+function areTooClose(map: Map, places: readonly MeshPosition[]): boolean {
+  if (map.getZoom() >= ROUTE_MAX_ZOOM) return false
+  const points = places.map((place) => map.project(place))
+  const farthest = Math.max(
+    ...points.map(({ x, y }) => Math.hypot(x - points[0]!.x, y - points[0]!.y)),
+  )
+  // Places that are all one have no route between them.
+  return farthest > 0 && farthest < LEAST_ROUTE_PX
+}
 
 /** Whether every place is on screen, clear of what covers the map's edges. */
 function areInView(
@@ -28,7 +41,7 @@ function areInView(
 }
 
 /**
- * Move the map so every place can be seen, then call `onFramed`: at once when
+ * Move the map so every place can be seen and told apart, then call `onFramed`: at once when
  * nothing has to move. `padding` is what covers each edge of the map.
  */
 export function framePlaces(
@@ -37,7 +50,7 @@ export function framePlaces(
   padding: MapEdges,
   onFramed: () => void,
 ): void {
-  if (areInView(map, places, padding)) {
+  if (areInView(map, places, padding) && !areTooClose(map, places)) {
     onFramed()
     return
   }

@@ -5,7 +5,7 @@ import type { MeshPosition } from './meshPositions'
 
 /**
  * Bringing a route or a node into view. What matters: the map only moves when
- * something can't be seen, and a replay always starts, once it has moved.
+ * something can't be seen or made out, and a replay always starts, once it has moved.
  */
 
 const PADDING: MapEdges = { top: 10, right: 20, bottom: 30, left: 40 }
@@ -59,6 +59,33 @@ describe('framePlaces', () => {
     expect(onFramed).not.toHaveBeenCalled()
     endMove()
     expect(onFramed).toHaveBeenCalledOnce()
+  })
+
+  describe('with every place in view', () => {
+    const BESIDE: MeshPosition[] = [
+      [100, 100],
+      [100, 219],
+    ]
+    it('goes nearer when they are too close together to make out', () => {
+      const { map, fitBounds, endMove } = fakeMap()
+      const onFramed = vi.fn()
+      framePlaces(map, BESIDE, PADDING, onFramed)
+      expect(fitBounds).toHaveBeenCalledOnce()
+      endMove()
+      expect(onFramed).toHaveBeenCalledOnce()
+    })
+
+    it.each<[string, MeshPosition[], number]>([
+      ['they are far enough apart', [BESIDE[0]!, [100, 220]], 5],
+      ['the map is as near as it goes for a route', BESIDE, 12],
+      ['they are all one place', [BESIDE[0]!, BESIDE[0]!], 5],
+    ])('stays as it is when %s', (_label, places, zoom) => {
+      const { map, fitBounds } = fakeMap({ zoom })
+      const onFramed = vi.fn()
+      framePlaces(map, places, PADDING, onFramed)
+      expect(fitBounds).not.toHaveBeenCalled()
+      expect(onFramed).toHaveBeenCalledOnce()
+    })
   })
 
   it('goes ahead anyway when the map finds no room to move', () => {
