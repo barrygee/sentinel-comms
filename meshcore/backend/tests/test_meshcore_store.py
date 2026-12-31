@@ -23,6 +23,7 @@ from sentinel_meshcore.config import COMPANION_SOURCE_ID, MeshcoreConfig
 from sentinel_meshcore.container import MeshcoreContainer
 from sentinel_meshcore.observation import PacketObservation
 from sentinel_meshcore.store import mesh_store
+from sentinel_meshcore.store.direct_match import MessageArrival
 from sentinel_meshcore.store.engine import create_mesh_engine
 from sentinel_meshcore.store.mesh_store import NODE_RETENTION_MS, MeshStore, ReadableMessage, RecordedPacket
 from sentinel_meshcore.store.tables import (
@@ -210,98 +211,127 @@ class TestDirectMessagePackets:
 
     OWN_KEY = "aa" * 32
     PEER_KEY = "bb" * 32
+    # Another node whose key starts with the same byte.
+    NAMESAKE_KEY = "bb" + "cc" * 31
 
     def text_packet(
-        self, source: int = 0xBB, destination: int = 0xAA, body: bytes = b"first", path: bytes = b""
+        self, text: str = "hello", source: int = 0xBB, destination: int = 0xAA, path: bytes = b"\x01"
     ) -> bytes:
-        return build.packet(build.TXT_MSG, bytes([destination, source]) + body.ljust(18, b"."), path=path)
+        return build.packet(build.TXT_MSG, build.direct_text(text, source, destination), path=path)
+
+    def sent_packet(self, text: str = "hello", path: bytes = b"\x01") -> bytes:
+        return self.text_packet(text, source=0xAA, destination=0xBB, path=path)
 
     async def hear(self, container, raw: bytes, at_ms: int = START_MS, source: str = COMPANION_SOURCE_ID) -> str:
         recorded = await container.ingest(heard(raw, observer=self.OWN_KEY, at_ms=at_ms, source=source))
         return recorded.packet_hash
 
-    def message(self, text: str = "hello", peer: str | None = PEER_KEY) -> ReadableMessage:
+    async def receive(self, engine, text: str = "hello", at_ms: int = START_MS, peer: str = PEER_KEY, **told) -> None:
+        """The radio hands over a message, which came by one hop at the SNR ``heard`` gives."""
+        arrival = MessageArrival(**{"text_bytes": len(text), "hop_count": 1, "snr": -9.25, **told})
+        await MeshStore(engine).record_message(self.message(text, peer), at_ms, arrival)
+
+    async def send(self, engine, text: str = "hello", at_ms: int = START_MS, peer: str = PEER_KEY) -> None:
+        await MeshStore(engine).add_outgoing(self.message(text, peer), at_ms)
+
+    def message(self, text: str = "hello", peer: str = PEER_KEY) -> ReadableMessage:
         return ReadableMessage(text=text, sender_timestamp=1_000, sender_name="Bob", peer_public_key=peer)
 
     async def packet_hashes(self, engine) -> dict[str, str | None]:
         return {message.text: message.packet_hash for message in await rows(engine, MeshMessage)}
 
-    @pytest.mark.parametrize("comes_first", ["packet", "message"])
-    async def test_one_received_is_tied_to_its_packet_whichever_comes_first(self, container, engine, comes_first):
-        store = MeshStore(engine)
-        if comes_first == "message":
-            await store.record_message(self.message(), START_MS)
+    async def test_one_received_is_tied_to_the_packet_it_was_in(self, container, engine):
         packet_hash = await self.hear(container, self.text_packet())
-        if comes_first == "packet":
-            await store.record_message(self.message(), START_MS + 5)
+        await self.receive(engine, at_ms=START_MS + 5)
         assert await self.packet_hashes(engine) == {"hello": packet_hash}
         packet = await only_row(engine, MeshPacket)
         assert (packet.source_key, packet.destination_key) == (self.PEER_KEY, self.OWN_KEY)
 
-    @pytest.mark.parametrize("broker_first", [False, True])
-    async def test_one_sent_is_tied_once_a_repeater_is_heard_passing_it_on(self, container, engine, broker_first):
-        await MeshStore(engine).add_outgoing(self.message(), START_MS)
-        raw = self.text_packet(source=0xAA, destination=0xBB)
-        if broker_first:
-            await container.ingest(heard(raw, observer="cc" * 32, at_ms=START_MS + 1))
-            assert await self.packet_hashes(engine) == {"hello": None}
-        packet_hash = await self.hear(container, raw, START_MS + 2)
+    async def test_two_people_with_the_same_key_start_are_told_apart(self, container, engine):
+        near = await self.hear(container, self.text_packet("near"))
+        far = await self.hear(container, self.text_packet("far!", path=b"\x01\x02"), START_MS + 1)
+        await self.receive(engine, "far!", START_MS + 2, self.NAMESAKE_KEY, hop_count=2)
+        await self.receive(engine, "near", START_MS + 3)
+        assert await self.packet_hashes(engine) == {"near": near, "far!": far}
+
+    async def test_none_is_chosen_when_two_packets_fit(self, container, engine):
+        await self.hear(container, self.text_packet("one"))
+        await self.hear(container, self.text_packet("two"), START_MS + 1)
+        await self.receive(engine, "two", START_MS + 2)
+        assert await self.packet_hashes(engine) == {"two": None}
+
+    async def test_a_packet_heard_twice_is_still_one(self, container, engine):
+        packet_hash = await self.hear(container, self.text_packet(path=b"\x01"))
+        await self.hear(container, self.text_packet(path=b"\x02"), START_MS + 1)
+        await self.receive(engine, at_ms=START_MS + 2)
         assert await self.packet_hashes(engine) == {"hello": packet_hash}
-        packet = await only_row(engine, MeshPacket)
-        assert (packet.source_key, packet.destination_key) == (self.OWN_KEY, self.PEER_KEY)
 
-    async def test_a_packet_heard_again_by_another_way_is_not_given_to_another_message(self, container, engine):
-        store = MeshStore(engine)
-        # Known only by the start of the key, so the packet's own ends stay as they were.
-        await store.add_outgoing(self.message("one", peer="bbbbbbbbbbbb"), START_MS)
-        await store.add_outgoing(self.message("two", peer="bbbbbbbbbbbb"), START_MS + 1)
-        first_way = self.text_packet(source=0xAA, destination=0xBB, path=b"\x01")
-        second_way = self.text_packet(source=0xAA, destination=0xBB, path=b"\x02")
-        packet_hash = await self.hear(container, first_way, START_MS + 2)
-        assert await self.hear(container, second_way, START_MS + 3) == packet_hash
-        assert await self.packet_hashes(engine) == {"one": None, "two": packet_hash}
-        packet = await only_row(engine, MeshPacket)
-        assert (packet.source_key, packet.destination_key) == ("aa", "bb")
-
-    async def test_each_of_two_messages_takes_the_latest_packet_left(self, container, engine):
-        store = MeshStore(engine)
-        first_hash = await self.hear(container, self.text_packet())
-        await store.record_message(self.message("one"), START_MS + 1)
-        second_hash = await self.hear(container, self.text_packet(body=b"second"), START_MS + 2)
-        await store.record_message(self.message("two"), START_MS + 3)
-        assert await self.packet_hashes(engine) == {"one": first_hash, "two": second_hash}
-        # There is no packet left for a third.
-        await store.record_message(self.message("three"), START_MS + 4)
-        assert (await self.packet_hashes(engine))["three"] is None
+    async def test_a_packet_is_given_to_one_message_only(self, container, engine):
+        packet_hash = await self.hear(container, self.text_packet("one"))
+        await self.receive(engine, "one", START_MS + 1)
+        await self.receive(engine, "two", START_MS + 2)
+        assert await self.packet_hashes(engine) == {"one": packet_hash, "two": None}
 
     @pytest.mark.parametrize(
         ("packet", "at_ms", "source"),
         [
             pytest.param({"source": 0xCC}, START_MS, COMPANION_SOURCE_ID, id="from someone else"),
             pytest.param({"destination": 0xCC}, START_MS, COMPANION_SOURCE_ID, id="to someone else"),
+            pytest.param({"text": "a much longer text"}, START_MS, COMPANION_SOURCE_ID, id="of another length"),
             pytest.param({}, START_MS, "mqtt:lan", id="heard only by a broker"),
             pytest.param({}, START_MS - 30_001, COMPANION_SOURCE_ID, id="too long before"),
         ],
     )
     async def test_another_packet_is_not_taken_for_it(self, container, engine, packet, at_ms, source):
         await self.hear(container, self.text_packet(**packet), at_ms, source)
-        await MeshStore(engine).record_message(self.message(), START_MS)
+        await self.receive(engine)
+        assert await self.packet_hashes(engine) == {"hello": None}
+
+    @pytest.mark.parametrize("broker_first", [False, True])
+    async def test_one_sent_is_tied_once_a_repeater_is_heard_passing_it_on(self, container, engine, broker_first):
+        await self.send(engine)
+        if broker_first:
+            await container.ingest(heard(self.sent_packet(), observer="cc" * 32, at_ms=START_MS + 1))
+            assert await self.packet_hashes(engine) == {"hello": None}
+        packet_hash = await self.hear(container, self.sent_packet(), START_MS + 2)
+        assert await self.packet_hashes(engine) == {"hello": packet_hash}
+        packet = await only_row(engine, MeshPacket)
+        assert (packet.source_key, packet.destination_key) == (self.OWN_KEY, self.PEER_KEY)
+
+    async def test_ours_to_two_with_the_same_key_start_are_told_apart_by_length_or_not_at_all(self, container, engine):
+        await self.send(engine, "short")
+        await self.send(engine, "a much longer text", peer=self.NAMESAKE_KEY)
+        long_hash = await self.hear(container, self.sent_packet("a much longer text"))
+        assert await self.packet_hashes(engine) == {"short": None, "a much longer text": long_hash}
+        await self.send(engine, "brief", peer=self.NAMESAKE_KEY)
+        await self.hear(container, self.sent_packet("brief"))
+        hashes = await self.packet_hashes(engine)
+        assert (hashes["short"], hashes["brief"]) == (None, None)
+
+    async def test_ours_heard_again_by_another_way_is_not_given_to_another_message(self, container, engine):
+        # Known only by the start of the key, so the packet's own ends stay as they were.
+        await self.send(engine, "one", peer="bbbbbbbbbbbb")
+        packet_hash = await self.hear(container, self.sent_packet("one"), START_MS + 1)
+        await self.send(engine, "two", START_MS + 2, peer="bbbbbbbbbbbb")
+        assert await self.hear(container, self.sent_packet("one", path=b"\x02"), START_MS + 3) == packet_hash
+        assert await self.packet_hashes(engine) == {"one": packet_hash, "two": None}
+        packet = await only_row(engine, MeshPacket)
+        assert (packet.source_key, packet.destination_key) == ("aa", "bb")
+
+    async def test_another_nodes_packet_heard_straight_from_it_is_not_ours(self, container, engine):
+        await self.send(engine)
+        await self.hear(container, self.sent_packet(path=b""))
         assert await self.packet_hashes(engine) == {"hello": None}
 
     @pytest.mark.parametrize(("later_ms", "is_tied"), [(30_000, True), (30_001, False)])
-    async def test_a_message_waits_half_a_minute_for_its_packet(self, container, engine, later_ms, is_tied):
-        await MeshStore(engine).add_outgoing(self.message(), START_MS)
-        packet_hash = await self.hear(container, self.text_packet(source=0xAA, destination=0xBB), START_MS + later_ms)
+    async def test_ours_waits_half_a_minute_for_its_packet(self, container, engine, later_ms, is_tied):
+        await self.send(engine)
+        packet_hash = await self.hear(container, self.sent_packet(), START_MS + later_ms)
         assert await self.packet_hashes(engine) == {"hello": packet_hash if is_tied else None}
 
     async def test_a_request_between_the_two_is_no_message(self, container, engine):
-        await MeshStore(engine).add_outgoing(self.message(), START_MS)
-        await self.hear(container, build.packet(build.REQ, b"\xbb\xaa" + bytes(18)))
-        assert await self.packet_hashes(engine) == {"hello": None}
-
-    async def test_a_message_with_no_peer_is_stored_without_a_packet(self, container, engine):
-        await self.hear(container, self.text_packet())
-        await MeshStore(engine).record_message(self.message(peer=None), START_MS)
+        await self.send(engine)
+        await self.hear(container, build.packet(build.REQ, self.sent_packet()[3:], path=b"\x01"))
         assert await self.packet_hashes(engine) == {"hello": None}
 
 

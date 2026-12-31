@@ -19,6 +19,7 @@ from sentinel_meshcore.packet.kinds import PayloadType
 from sentinel_meshcore.packet.payloads import AnonymousRequestPayload, DirectPayload
 from sentinel_meshcore.reported_node import ReportedNode
 from sentinel_meshcore.sending.airtime import HOUR_S
+from sentinel_meshcore.store.direct_match import MessageArrival, is_packet_of_arrival, is_packet_passed_on
 from sentinel_meshcore.store.tables import (
     MeshBase,
     MeshChannel,
@@ -149,7 +150,7 @@ class MeshStore:
                 is_direct_message = decoded.envelope.payload_type is PayloadType.TXT_MSG
                 if is_direct_message and observation.source_id == COMPANION_SOURCE_ID:
                     # Not only for a new packet: a broker may have passed it on first.
-                    await self._find_direct_message(session, packet, observation)
+                    await self._find_message_passed_on(session, packet, observation)
             return RecordedPacket(packet_hash, is_new_packet, is_new_observation, packet, new_observation, node)
 
     async def record_reported_nodes(self, nodes: Sequence[ReportedNode], now_ms: int) -> list[MeshNode]:
@@ -180,7 +181,9 @@ class MeshStore:
                 changed.append(node)
         return changed
 
-    async def record_message(self, message: ReadableMessage, recorded_at_ms: int) -> None:
+    async def record_message(
+        self, message: ReadableMessage, recorded_at_ms: int, arrival: MessageArrival | None = None
+    ) -> None:
         """Store a message that came without its packet, unless it is already stored."""
         async with self._write_lock, self._sessions.begin() as session:
             same_message = select(MeshMessage.id).where(
@@ -196,7 +199,8 @@ class MeshStore:
                     direction="in", status="received", recorded_at_ms=recorded_at_ms, **asdict(message)
                 )
                 session.add(received)
-                await self._find_direct_packet(session, received)
+                if arrival is not None:
+                    await self._find_direct_packet(session, received, arrival)
 
     async def add_outgoing(self, message: ReadableMessage, recorded_at_ms: int) -> MeshMessage:
         """Store a message about to be sent."""
@@ -346,66 +350,57 @@ class MeshStore:
         return None
 
     @staticmethod
-    async def _find_direct_packet(session: AsyncSession, message: MeshMessage) -> None:
+    async def _find_direct_packet(session: AsyncSession, message: MeshMessage, arrival: MessageArrival) -> None:
         """Tie a direct message the companion radio handed over to the packet it was just heard in.
 
-        The packet is encrypted and names both nodes only by their key's first byte, so it is
-        found by those and the time. The latest one wins, as a sender tries again under a new hash.
+        Left alone when more than one packet fits: no route is better than another message's.
         """
-        if message.peer_public_key is None:
-            return
         heard = await session.execute(
-            select(MeshPacket, MeshObservation.observer_key)
+            select(MeshPacket, MeshObservation)
             .join(MeshObservation, MeshObservation.packet_hash == MeshPacket.packet_hash)
             .where(
                 MeshPacket.payload_type == PayloadType.TXT_MSG.name.lower(),
-                MeshPacket.source_key == message.peer_public_key[:2],
+                MeshPacket.source_key == (message.peer_public_key or "")[:2],
                 MeshPacket.destination_key == func.substr(MeshObservation.observer_key, 1, 2),
                 MeshObservation.source_id == COMPANION_SOURCE_ID,
-                MeshPacket.first_heard_ms >= message.recorded_at_ms - _DIRECT_PACKET_WINDOW_MS,
+                MeshObservation.received_at_ms >= message.recorded_at_ms - _DIRECT_PACKET_WINDOW_MS,
                 MeshPacket.packet_hash.not_in(
                     select(MeshMessage.packet_hash).where(MeshMessage.packet_hash.is_not(None))
                 ),
             )
-            .order_by(MeshPacket.first_heard_ms.desc())
-            .limit(1)
         )
-        found = heard.first()
-        if found is not None:
-            packet, own_key = found
+        fitting = {
+            packet.packet_hash: (packet, observation.observer_key)
+            for packet, observation in heard
+            if is_packet_of_arrival(bytes.fromhex(observation.raw_hex), observation.snr, arrival)
+        }
+        if len(fitting) == 1:
+            [(packet, own_key)] = fitting.values()
             _tie_direct(message, packet, own_key)
 
     @staticmethod
-    async def _find_direct_message(session: AsyncSession, packet: MeshPacket, observation: PacketObservation) -> None:
-        """Tie a direct packet the companion radio heard to its message, when that is already here.
+    async def _find_message_passed_on(
+        session: AsyncSession, packet: MeshPacket, observation: PacketObservation
+    ) -> None:
+        """Tie a direct packet the companion radio heard to the message sent from here that it passes on.
 
-        That is one sent from here, now passed on by a repeater, or one the radio handed over
-        before its packet was recorded. See :meth:`_find_direct_packet` for how they are matched.
+        Left alone when more than one message fits, as in :meth:`_find_direct_packet`.
         """
-        already_tied = select(MeshMessage.id).where(MeshMessage.packet_hash == packet.packet_hash)
-        if (await session.scalars(already_tied)).first() is not None:
-            return
         own_key = observation.observer_key
-        # Every packet this is called for names both.
-        ends = (packet.source_key or "", packet.destination_key or "")
-        for direction, own_end, peer_end in (("out", *ends), ("in", ends[1], ends[0])):
-            if own_end != own_key[:2]:
-                continue
-            without_packet = await session.scalars(
-                select(MeshMessage)
-                .where(
-                    MeshMessage.direction == direction,
-                    MeshMessage.packet_hash.is_(None),
-                    func.substr(MeshMessage.peer_public_key, 1, 2) == peer_end,
-                    MeshMessage.recorded_at_ms >= observation.received_at_ms - _DIRECT_PACKET_WINDOW_MS,
-                )
-                .order_by(MeshMessage.recorded_at_ms.desc())
-                .limit(1)
+        already_tied = select(MeshMessage.id).where(MeshMessage.packet_hash == packet.packet_hash)
+        if packet.source_key != own_key[:2] or (await session.scalars(already_tied)).first() is not None:
+            return
+        without_packet = await session.scalars(
+            select(MeshMessage).where(
+                MeshMessage.direction == "out",
+                MeshMessage.packet_hash.is_(None),
+                func.substr(MeshMessage.peer_public_key, 1, 2) == packet.destination_key,
+                MeshMessage.recorded_at_ms >= observation.received_at_ms - _DIRECT_PACKET_WINDOW_MS,
             )
-            message = without_packet.first()
-            if message is not None:
-                _tie_direct(message, packet, own_key)
-                return
+        )
+        fitting = [message for message in without_packet if is_packet_passed_on(observation.raw_bytes, message.text)]
+        if len(fitting) == 1:
+            _tie_direct(fitting[0], packet, own_key)
 
     @staticmethod
     async def _record_channel_message(

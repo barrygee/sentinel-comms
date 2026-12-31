@@ -76,3 +76,14 @@ def channel_payload(plaintext: bytes, key: bytes = PUBLIC_KEY) -> bytes:
 def channel_text(text: str, timestamp: int = 1_700_000_000, flags: int = 0, key: bytes = PUBLIC_KEY) -> bytes:
     """A channel text message payload."""
     return channel_payload(timestamp.to_bytes(4, "little") + bytes([flags]) + text.encode(), key)
+
+
+def direct_text(text: str, source: int, destination: int, room_author: bytes = b"", late_attempt: int = 0) -> bytes:
+    """A direct message's payload, which only its two nodes could read: here by a made-up key.
+
+    ``late_attempt`` is the attempt number from the fifth on, which the firmware adds after the text.
+    """
+    plaintext = (1_700_000_000).to_bytes(4, "little") + bytes([(2 if room_author else 0) << 2]) + room_author
+    plaintext += text.encode() + (bytes([0, late_attempt]) if late_attempt else b"")
+    # The payload of a channel is encrypted alike, after one byte that names the channel.
+    return bytes([destination, source]) + channel_payload(plaintext, bytes([source] * 16))[1:]

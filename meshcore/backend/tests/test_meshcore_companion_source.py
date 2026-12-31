@@ -11,12 +11,17 @@ from __future__ import annotations
 import asyncio
 
 import meshcore_companion_radio as radio_frames
+import meshcore_packets as build
 import pytest
 from meshcore_companion_radio import CHANNEL_SECRET, CONTACT_KEY, OWN_KEY, PretendRadio
 from meshcore_packets import REAL_PACKET
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from sentinel_meshcore.config import CompanionConfig
+from sentinel_meshcore.config import CompanionConfig, MeshcoreConfig
+from sentinel_meshcore.container import MeshcoreContainer
 from sentinel_meshcore.packet.channels import ChannelKey
+from sentinel_meshcore.packet.envelope import parse_envelope
 from sentinel_meshcore.radio_reports import ReportedMessage
 from sentinel_meshcore.sources import companion as companion_module
 from sentinel_meshcore.sources import reconnecting
@@ -24,6 +29,9 @@ from sentinel_meshcore.sources.bluetooth import BluetoothUnavailableError
 from sentinel_meshcore.sources.companion import CompanionSource, RadioLostError
 from sentinel_meshcore.sources.radio_link import RadioUnavailableError
 from sentinel_meshcore.status import RadioCondition
+from sentinel_meshcore.store.direct_match import MessageArrival
+from sentinel_meshcore.store.engine import create_mesh_engine
+from sentinel_meshcore.store.tables import MeshMessage
 
 SENT_AT = 1_700_000_000
 # Everything that only asks the radio about itself.
@@ -84,9 +92,9 @@ async def connect(radio, listener, monkeypatch):
     monkeypatch.setattr(reconnecting, "BACKOFF_S", (0.01,))
     sources: list[CompanionSource] = []
 
-    async def start(**fields) -> CompanionSource:
+    async def start(reports_to=listener, **fields) -> CompanionSource:
         config = {"transport": "tcp", "tcpHost": "127.0.0.1", "tcpPort": await radio.start(), **fields}
-        source = CompanionSource(CompanionConfig.model_validate(config), "", listener)
+        source = CompanionSource(CompanionConfig.model_validate(config), "", reports_to)
         sources.append(source)
         source.start()
         await until(lambda: source.status().state == "live")
@@ -224,16 +232,44 @@ class TestMessages:
         await until(lambda: len(listener.messages) == 1)
         radio.waiting = [
             radio_frames.direct_message_frame("just you"),
-            radio_frames.direct_message_frame("in the room", text_type=2, signature=b"\xcc" * 4),
+            radio_frames.direct_message_frame("in the room", 2, b"\xcc" * 4, path_length=0x40 | 2),
         ]
         radio.push(radio_frames.MESSAGES_WAITING)
         await until(lambda: len(listener.messages) == 3)
         peer = CONTACT_KEY[:12]
         assert listener.messages == [
             ReportedMessage("Bob: hello", SENT_AT, channel=ChannelKey("#test", CHANNEL_SECRET)),
-            ReportedMessage("just you", SENT_AT, peer_key_prefix=peer),
-            ReportedMessage("in the room", SENT_AT, peer_key_prefix=peer, author_key_prefix="cccccccc"),
+            ReportedMessage(
+                "just you", SENT_AT, peer_key_prefix=peer, arrival=MessageArrival(8, hop_count=None, snr=6.25)
+            ),
+            ReportedMessage(
+                "in the room",
+                SENT_AT,
+                peer_key_prefix=peer,
+                author_key_prefix="cccccccc",
+                arrival=MessageArrival(11, hop_count=2, snr=6.25, is_room_post=True),
+            ),
         ]
+
+    async def test_a_message_is_stored_with_the_packet_heard_just_before_it(self, radio, connect, tmp_path):
+        engine = create_mesh_engine(tmp_path / "mesh.db")
+        container = MeshcoreContainer(engine, MeshcoreConfig())
+        await container.create_tables()
+
+        async def stored() -> list[MeshMessage]:
+            async with AsyncSession(engine) as session:
+                return list(await session.scalars(select(MeshMessage)))
+
+        await connect(reports_to=container)
+        packet = build.packet(build.TXT_MSG, build.direct_text("over here", 0xBB, 0xAA), path=b"\x01\x02")
+        radio.waiting = [radio_frames.direct_message_frame("over here", path_length=2)]
+        radio.hear(packet)
+        radio.push(radio_frames.MESSAGES_WAITING)
+        async with asyncio.timeout(5):
+            while not (messages := await stored()):
+                await asyncio.sleep(0.005)
+        assert [message.packet_hash for message in messages] == [parse_envelope(packet).packet_hash]
+        await engine.dispose()
 
     async def test_passes_over_what_is_not_text_and_channels_it_does_not_hold(self, radio, connect, listener):
         radio.waiting = [
