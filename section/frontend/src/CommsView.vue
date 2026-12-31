@@ -405,6 +405,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   meshMapLayers.detach()
   meshArea.detach()
+  _aprsRouteLayers?.onRemove()
+  _aprsRouteLayers = null
   if (!_map) return
   const center = _map.getCenter()
   commsStore.saveMapState([center.lng, center.lat], _map.getZoom())
@@ -418,8 +420,6 @@ onUnmounted(() => {
   _gridControl?.onRemove()
   _gridControl = null
   _aprsControl?.onRemove()
-  _aprsRouteLayers?.onRemove()
-  _aprsRouteLayers = null
   _repeatersControl?.onRemove()
   _namesControl?.onRemove()
   _roadsControl?.onRemove()
@@ -444,7 +444,7 @@ function onStyleLoaded(m: Map) {
   // setStyle drops the rings' sources and layers too; rebuild them so they
   // survive a palette change and pick up that palette's stroke.
   _rangeRingsControl?._initRings()
-  // So do the selected APRS station's route layers.
+  // So do the marks on the selected APRS station's route, and the packets' ink.
   _aprsRouteLayers?.initLayers()
   // The grid's layers go with the old style too, and its ink follows the palette.
   _gridControl?.initLayers()

@@ -12,7 +12,7 @@ export type RoutePoint = [longitude: number, latitude: number]
  * Digipeaters repeat a packet within seconds; a station's next beacon is
  * normally at least half a minute away.
  */
-const SAME_TRANSMISSION_MS = 20_000
+export const SAME_TRANSMISSION_MS = 20_000
 
 /** One straight stretch of a drawn route. */
 export interface RouteLeg {

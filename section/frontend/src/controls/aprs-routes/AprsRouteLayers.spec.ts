@@ -1,10 +1,26 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import type * as maplibregl from 'maplibre-gl'
 import { AprsRouteLayers } from './AprsRouteLayers'
 import { useCommsStore } from '../../stores/comms'
 import { aprsHopFixture, aprsRouteFixture, aprsStationFixture } from '../../testing/aprsFixtures'
+
+// The moving packets have specs of their own.
+const animations = vi.hoisted(() => ({
+  created: vi.fn(),
+  applyTheme: vi.fn(),
+  detach: vi.fn(),
+}))
+vi.mock('./AprsPacketAnimations', () => ({
+  AprsPacketAnimations: class {
+    applyTheme = animations.applyTheme
+    detach = animations.detach
+    constructor(...options: unknown[]) {
+      animations.created(...options)
+    }
+  },
+}))
 
 const SOURCE = 'comms-aprs-route'
 
@@ -54,6 +70,7 @@ describe('AprsRouteLayers', () => {
 
   beforeEach(() => {
     localStorage.clear()
+    vi.clearAllMocks()
     setActivePinia(createPinia())
     store = useCommsStore()
     store.setAprsLayerVisible(true)
@@ -69,10 +86,9 @@ describe('AprsRouteLayers', () => {
     delete document.documentElement.dataset.mapTheme
   })
 
-  function features(part: 'leg' | 'relay') {
-    return fake.sources
-      .get(SOURCE)!
-      .data.features.filter((feature) => feature.properties?.part === part)
+  /** The relays marked on the map. */
+  function relays() {
+    return fake.sources.get(SOURCE)!.data.features
   }
   async function select(callsign: string) {
     store.setSearchExpandedCallsign(callsign)
@@ -80,34 +96,18 @@ describe('AprsRouteLayers', () => {
   }
 
   it('draws nothing until a station is selected', () => {
-    expect(fake.sources.get(SOURCE)!.data.features).toEqual([])
+    expect(relays()).toEqual([])
   })
 
-  it('draws every copy of the selected station’s latest packet', async () => {
+  it('marks the relays of the selected station’s latest packet, where they are', async () => {
     await select('M0ABC-9')
-    expect(features('leg').map((leg) => (leg.geometry as GeoJSON.LineString).coordinates)).toEqual([
-      [
-        [-1, 52],
-        [0, 51],
-      ],
-      [
-        [-1, 52],
-        [-0.4, 51.6],
-      ],
-      [
-        [-0.4, 51.6],
-        [0, 51],
-      ],
+    expect(relays()).toEqual([
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [-0.4, 51.6] },
+        properties: { callsign: 'MB7UAA', named: true },
+      },
     ])
-    expect(features('leg').every((leg) => leg.properties!.inferred === false)).toBe(true)
-  })
-
-  it('marks an inferred leg, so it is drawn dashed', async () => {
-    store.aprsStations = [
-      { ...station, routes: [aprsRouteFixture([aprsHopFixture({ gateway: true })])] },
-    ]
-    await select('M0ABC-9')
-    expect(features('leg').map((leg) => leg.properties!.inferred)).toEqual([true, false])
   })
 
   it('marks a shared digipeater once, naming it only when the map does not already', async () => {
@@ -117,46 +117,47 @@ describe('AprsRouteLayers', () => {
       aprsStationFixture({ callsign: 'MB7UBB' }),
     ]
     await select('M0ABC-9')
-    expect(features('relay').map((relay) => relay.properties)).toEqual([
-      { part: 'relay', callsign: 'MB7UAA', named: true },
-      { part: 'relay', callsign: 'MB7UBB', named: false },
+    expect(relays().map((relay) => relay.properties)).toEqual([
+      { callsign: 'MB7UAA', named: true },
+      { callsign: 'MB7UBB', named: false },
     ])
   })
 
-  it('follows the receiver’s position', async () => {
+  it('gives the moving packets the map, the stations and the selected one', async () => {
+    expect(animations.created).toHaveBeenCalledExactlyOnceWith(
+      fake.map,
+      store,
+      expect.any(Function),
+    )
+    const selectedEntry = animations.created.mock.calls[0]![2] as () => unknown
+    expect(selectedEntry()).toBeUndefined()
     await select('M0ABC-9')
-    store.setAprsReceiverPosition(null)
-    await nextTick()
-    expect(features('leg')).toHaveLength(1)
+    expect(selectedEntry()).toEqual(station)
   })
 
   it('clears when the APRS layer is hidden or its type filtered away', async () => {
     await select('M0ABC-9')
     store.setAprsLayerVisible(false)
     await nextTick()
-    expect(features('leg')).toEqual([])
+    expect(relays()).toEqual([])
     store.setAprsLayerVisible(true)
     await nextTick()
-    expect(features('leg')).toHaveLength(3)
+    expect(relays()).toHaveLength(1)
     store.setAprsCategory('weather')
     await nextTick()
-    expect(features('leg')).toEqual([])
+    expect(relays()).toEqual([])
   })
 
   it('redraws the selection in the new theme’s ink when a style loads', async () => {
     await select('M0ABC-9')
-    const lineColor = () => fake.layers.get(`${SOURCE}-line`)!.paint['line-color']
-    const casingOpacity = () => fake.layers.get(`${SOURCE}-casing`)!.paint['line-opacity']
-    expect(lineColor()).toBe('#ffffff')
-    expect(casingOpacity()).toBeGreaterThan(0)
+    const markColour = () => fake.layers.get(`${SOURCE}-relays`)!.paint['circle-stroke-color']
+    expect(markColour()).toBe('#ffffff')
+    expect(animations.applyTheme).toHaveBeenCalledTimes(1)
     document.documentElement.dataset.mapTheme = 'light'
     routeLayers.initLayers()
-    expect(lineColor()).toBe('#000000')
-    expect(features('leg')).toHaveLength(3)
-    document.documentElement.dataset.mapTheme = 'night'
-    routeLayers.initLayers()
-    expect(lineColor()).toBe('#ffffff')
-    expect(casingOpacity()).toBe(0)
+    expect(markColour()).toBe('#000000')
+    expect(animations.applyTheme).toHaveBeenCalledTimes(2)
+    expect(relays()).toHaveLength(1)
   })
 
   it('copes with a selection before the style has loaded', async () => {
@@ -172,8 +173,9 @@ describe('AprsRouteLayers', () => {
 
   it('stops following once removed, and removing twice is harmless', async () => {
     routeLayers.onRemove()
+    expect(animations.detach).toHaveBeenCalledTimes(1)
     await select('M0ABC-9')
-    expect(features('leg')).toEqual([])
+    expect(relays()).toEqual([])
     fake.layers.clear()
     routeLayers.initLayers()
     expect(fake.layers.size).toBe(0)
