@@ -224,6 +224,44 @@ describe('useMeshLogStore', () => {
       expect(useMeshPaneStore().openPane).toBe('traffic')
     })
 
+    it('goes back from a node to the list and filters from before the first one', () => {
+      const log = useMeshLogStore()
+      const pane = useMeshPaneStore()
+      pane.openPane = 'channels'
+      log.toggleKind('trace')
+      log.toggleOwnTraffic('own', 'in')
+      log.showPacketsOf('node', 'alice')
+      log.showPacketsOf('sender', 'bob')
+      log.placeChosenNode('via')
+      expect(log).toMatchObject({ kinds: [], ownTraffic: [] })
+      log.leaveNode()
+      expect(log.chosenNode).toBeNull()
+      expect(log.kinds).toEqual(['trace'])
+      expect(log.ownTraffic).toEqual([{ publicKey: 'own', direction: 'in' }])
+      expect(pane.openPane).toBe('channels')
+    })
+
+    it('goes back to all the traffic when no list was open', () => {
+      const log = useMeshLogStore()
+      log.showPacketsOf('node', 'alice')
+      log.leaveNode()
+      expect(useMeshPaneStore().openPane).toBe('traffic')
+    })
+
+    it('leaves a node chosen among the filters without touching the rest', () => {
+      const log = useMeshLogStore()
+      const pane = useMeshPaneStore()
+      pane.openPane = 'nodes'
+      log.showPacketsOf('node', 'alice')
+      log.toggleKind('trace')
+      log.filterByNode('node', null)
+      log.filterByNode('via', 'bob')
+      log.leaveNode()
+      expect(log.nodeFilters).toEqual({ node: null, sender: null, via: null, receiver: null })
+      expect(log.kinds).toEqual(['trace'])
+      expect(pane.openPane).toBe('traffic')
+    })
+
     it('is for one node only while nothing else is asked of the nodes', () => {
       const log = useMeshLogStore()
       expect(log.chosenNode).toBeNull()

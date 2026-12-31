@@ -17,7 +17,7 @@ import {
   type MeshTrafficDirection,
 } from '../log/packetFilter'
 import { meshPacketTypesOf, type MeshPacketKind } from '../map/meshSymbols'
-import { useMeshPaneStore } from './meshPaneStore'
+import { useMeshPaneStore, type MeshPane } from './meshPaneStore'
 import { useMeshStore } from './meshStore'
 
 /** The most packets read at once (the API's own limit), and the room the log has for live ones. */
@@ -68,6 +68,13 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     const [filter, publicKey] = chosen
     return { filter, publicKey: publicKey! }
   })
+
+  /** What was on show and asked for before a node was chosen, to go back to. */
+  let beforeNode: {
+    pane: MeshPane | null
+    kinds: MeshPacketKind[]
+    ownTraffic: MeshOwnTrafficChoice[]
+  } | null = null
 
   /** Packets that meet the filters, by hash. */
   const packets = shallowRef<ReadonlyMap<string, MeshPacket>>(new Map())
@@ -239,6 +246,8 @@ export const useMeshLogStore = defineStore('meshLog', () => {
 
   /** Ask for packets with this node in this place, or with any node there. */
   function filterByNode(filter: MeshNodeFilter, publicKey: string | null): void {
+    // Chosen here, among the filters, it has nowhere to go back to.
+    beforeNode = null
     nodeFilters.value = { ...nodeFilters.value, [filter]: publicKey }
     applyFilters()
   }
@@ -286,16 +295,39 @@ export const useMeshLogStore = defineStore('meshLog', () => {
   }
 
   function clearFilters(): void {
+    beforeNode = null
     nodeFilters.value = { ...ANY_NODES }
     ownTraffic.value = []
     clearKinds()
   }
 
-  /** List the packets with this node in this place, whatever else was asked for before. */
+  /**
+   * List the packets with this node in this place, whatever else was asked for before.
+   * {@link leaveNode} goes back to that.
+   */
   function showPacketsOf(filter: MeshNodeFilter, publicKey: string): void {
+    const before = { pane: pane.openPane, kinds: kinds.value, ownTraffic: ownTraffic.value }
+    // From one node to another, the way back is still to before the first.
+    const wayBack = (chosenNode.value && beforeNode) ?? before
     clearFilters()
     filterByNode(filter, publicKey)
+    beforeNode = wayBack
     pane.openPane = 'traffic'
+  }
+
+  /**
+   * Ask for no node in particular. After {@link showPacketsOf} that is back to the list and filters
+   * from before; one chosen among the filters leaves the others as they are.
+   */
+  function leaveNode(): void {
+    if (beforeNode !== null) {
+      kinds.value = beforeNode.kinds
+      ownTraffic.value = beforeNode.ownTraffic
+      pane.openPane = beforeNode.pane ?? 'traffic'
+      beforeNode = null
+    }
+    nodeFilters.value = { ...ANY_NODES }
+    applyFilters()
   }
 
   return {
@@ -327,6 +359,7 @@ export const useMeshLogStore = defineStore('meshLog', () => {
     clearKinds,
     clearFilters,
     showPacketsOf,
+    leaveNode,
   }
 })
 

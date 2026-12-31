@@ -83,12 +83,55 @@ describe('MeshChat', () => {
     expect(chat.emitted('changed')).toHaveLength(1)
   })
 
-  it('tells its host of a new order to save, and of a route to show on the map', () => {
+  it('has a button after the search to arrange the list, where there is more than one', async () => {
+    const arrangeButton = () => chat.find('.mesh-chat-arrange')
+    const moveButtons = () => chat.findAll('[aria-label^="Move"]')
+    expect(arrangeButton().exists()).toBe(false)
+    const radio = meshSending().radio!
+    const channels = ['#a', '#b'].map((name, index) => ({ index, name, scope: '' }))
+    const contacts = ['Ann', 'Ben'].map((name, index) => ({
+      name,
+      publicKey: `${index + 1}`.repeat(64),
+    }))
+    const store = useMeshMessagesStore()
+    store.receive([], meshSending({ radio: { ...radio, channels, contacts } }))
+    store.arrangement = {
+      favourites: contacts.map(({ publicKey }) => `node:${publicKey}`),
+      channelOrder: [],
+    }
+    await flushPromises()
+    expect(arrangeButton().attributes()).toMatchObject({
+      'aria-label': 'Arrange channels',
+      'aria-pressed': 'false',
+    })
+    await arrangeButton().trigger('click')
+    expect(arrangeButton().attributes('aria-pressed')).toBe('true')
+    expect(moveButtons()).toHaveLength(4)
+    expect(await axe(chat.element)).toHaveNoViolations()
+    await arrangeButton().trigger('click')
+    expect(moveButtons()).toHaveLength(0)
+
+    // Opening a conversation ends it too: it is no longer arranging on the way back.
+    await arrangeButton().trigger('click')
+    await chat.get('.mesh-conversation-row').trigger('click')
+    await chat.get('[aria-label="All channels"]').trigger('click')
+    expect(arrangeButton().attributes('aria-pressed')).toBe('false')
+
+    // The other list starts as it is read, not as it is arranged.
+    await arrangeButton().trigger('click')
+    await chat.setProps({ kind: 'direct' })
+    await flushPromises()
+    expect(arrangeButton().attributes()).toMatchObject({
+      'aria-label': 'Arrange contacts',
+      'aria-pressed': 'false',
+    })
+    expect(moveButtons()).toHaveLength(0)
+  })
+
+  it('tells its host of a new order to save', () => {
     const arrangement = { favourites: ['channel:#test'], channelOrder: [] }
     chat.getComponent(MeshConversations).vm.$emit('arranged', arrangement)
-    chat.getComponent(MeshConversations).vm.$emit('replay')
     expect(chat.emitted('arranged')).toEqual([[arrangement]])
-    expect(chat.emitted('replay')).toHaveLength(1)
   })
 
   it('has no accessibility violations, with the list or a conversation', async () => {

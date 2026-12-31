@@ -1,29 +1,21 @@
 <template>
-  <div class="mesh-log-node" :class="{ 'mesh-log-node--shown': chosen !== null }">
-    <p class="mesh-log-node-name" role="status">
-      {{ chosen ? nameOf(chosen.publicKey) : '' }}
-    </p>
-    <div v-if="chosen" class="mesh-log-node-parts">
-      <MeshLogButton
-        v-for="(label, filter) in PART_LABELS"
-        :key="filter"
-        :aria-pressed="filter === chosen.filter"
-        @click="log.placeChosenNode(filter)"
-      >
-        {{ label }}
-      </MeshLogButton>
-      <MeshLogButton @click="log.filterByNode(chosen.filter, null)">Show all traffic</MeshLogButton>
-    </div>
+  <div v-if="log.chosenNode" class="mesh-log-node" role="group" aria-label="Which of its packets">
+    <button
+      v-for="(label, filter) in PART_LABELS"
+      :key="filter"
+      type="button"
+      class="mesh-log-node-part"
+      :aria-pressed="filter === log.chosenNode.filter"
+      @click="log.placeChosenNode(filter)"
+    >
+      {{ label }}
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
-/** The one node the log is for, once it is clicked on the map or chosen, what it did, and the way back to all. */
-import { computed } from 'vue'
+/** Which packets of the one node the log is for: all of them, or by what it did with them. */
 import { useMeshLogStore, type MeshNodeFilter } from '../stores/meshLogStore'
-import { useMeshStore } from '../stores/meshStore'
-import MeshLogButton from './MeshLogButton.vue'
-import { nodeLabel } from './packetText'
 
 const PART_LABELS: Record<MeshNodeFilter, string> = {
   node: 'All',
@@ -32,38 +24,50 @@ const PART_LABELS: Record<MeshNodeFilter, string> = {
   receiver: 'Received',
 }
 
-const mesh = useMeshStore()
 const log = useMeshLogStore()
-const chosen = computed(() => log.chosenNode)
-
-function nameOf(publicKey: string): string {
-  return nodeLabel(mesh.nodes.get(publicKey) ?? { name: null, publicKey })
-}
 </script>
 
 <style scoped>
+/* One strip across the pane, so that the choices read as parts of the list under them. */
 .mesh-log-node {
+  display: flex;
   flex: none;
-}
-
-.mesh-log-node--shown {
-  display: grid;
-  gap: 8px;
-  padding: 12px var(--mesh-panel-gutter, 20px);
   background: var(--mesh-row-highlight, rgb(255 255 255 / 4%));
 }
 
-.mesh-log-node-name {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-  font-weight: 600;
+.mesh-log-node-part {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+  font: inherit;
+  font-size: 10px;
   letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.mesh-log-node-parts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.mesh-log-node-part:hover {
+  color: var(--mesh-accent-ink, #ffffff);
+}
+
+.mesh-log-node-part[aria-pressed='true'] {
+  background: var(--mesh-selected-bg, rgb(255 255 255 / 20%));
+  color: var(--mesh-accent-ink, #ffffff);
+}
+
+.mesh-log-node-part:focus-visible {
+  outline: none !important;
+  background: var(--mesh-focus-bg, #ffffff);
+  color: var(--mesh-focus-ink, #000000);
+}
+
+@media (pointer: coarse) {
+  .mesh-log-node-part {
+    min-height: 44px;
+  }
 }
 </style>

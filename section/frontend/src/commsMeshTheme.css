@@ -49,7 +49,7 @@
   .comms-mesh-pane
     :is(
       .mesh-list-pane-header,
-      .mesh-chat-search,
+      .mesh-chat-header,
       .mesh-conversation:first-child .mesh-conversation-header
     ) {
     padding-right: 52px;

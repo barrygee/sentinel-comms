@@ -11,10 +11,6 @@
           :level="3"
         />
       </ol>
-      <MeshLogButton v-if="canReplay" @click="emit('replay', detail!)">
-        <ReplayIcon />
-        Replay on map
-      </MeshLogButton>
     </template>
   </div>
 </template>
@@ -25,12 +21,10 @@
  * that. For one sent from here that is the operator's own radio hearing repeaters repeat it.
  */
 import { computed, onScopeDispose, ref, watch } from 'vue'
-import ReplayIcon from '@sentinel/ui/icons/ReplayIcon.vue'
 import type { MeshApi } from '../api/meshApi'
-import type { MeshMessage, MeshPacketDetail } from '../api/meshTypes'
+import type { MeshMessage } from '../api/meshTypes'
 import { useMeshPacketDetail } from '../composables/useMeshPacketDetail'
 import MeshHearingEntry from '../log/MeshHearingEntry.vue'
-import MeshLogButton from '../log/MeshLogButton.vue'
 import { isTransmission } from '../log/packetFilter'
 import { routeLegs } from '../map/packetAnimation'
 import MeshPaneNote from '../radio/MeshPaneNote.vue'
@@ -40,7 +34,6 @@ const props = defineProps<{
   api: Pick<MeshApi, 'getPacket'>
   message: MeshMessage
 }>()
-const emit = defineEmits<{ replay: [packet: MeshPacketDetail] }>()
 
 const mesh = useMeshStore()
 /** Goes up as more of the packet is heard, to have it read again. */

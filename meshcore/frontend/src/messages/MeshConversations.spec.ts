@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { defineComponent, h, nextTick } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { axe } from 'jest-axe'
@@ -45,7 +45,6 @@ const setChannelScope = vi.fn<MeshApi['setChannelScope']>()
 const listMessages = vi.fn<MeshApi['listMessages']>()
 const getPacket = vi.fn<MeshApi['getPacket']>()
 const onArranged = vi.fn()
-const onReplay = vi.fn()
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -61,7 +60,6 @@ beforeEach(() => {
   listMessages.mockReset().mockImplementation(async () => messages)
   getPacket.mockReset()
   onArranged.mockReset()
-  onReplay.mockReset()
   // jsdom has no layout, so nothing to scroll.
   Element.prototype.scrollIntoView = vi.fn()
 })
@@ -71,7 +69,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** The panel's part in it: reading the messages, again whenever they are out of date. */
+/** The panel's part in it: reading the messages, again when they are out of date, and arranging. */
 const Host = defineComponent({
   props: {
     api: { type: Object, required: true },
@@ -83,17 +81,25 @@ const Host = defineComponent({
     const api = props.api as InstanceType<typeof MeshConversations>['$props']['api'] &
       Parameters<typeof useMeshMessages>[0]
     const { read } = useMeshMessages(api)
+    const isArranging = ref(false)
+    const list = ref<InstanceType<typeof MeshConversations> | null>(null)
     return () =>
-      h(MeshConversations, {
-        key: props.kind,
-        api,
-        kind: props.kind as MeshConversationKind,
-        searchText: props.searchText,
-        isSideBySide: props.isSideBySide,
-        onChanged: () => void read(),
-        onArranged,
-        onReplay,
-      })
+      h('div', [
+        list.value?.canArrange &&
+          h('button', { onClick: () => (isArranging.value = !isArranging.value) }, 'Arrange'),
+        h(MeshConversations, {
+          ref: list,
+          isArranging: isArranging.value,
+          'onUpdate:isArranging': (value: boolean) => (isArranging.value = value),
+          key: props.kind,
+          api,
+          kind: props.kind as MeshConversationKind,
+          searchText: props.searchText,
+          isSideBySide: props.isSideBySide,
+          onChanged: () => void read(),
+          onArranged,
+        }),
+      ])
   },
 })
 
@@ -282,7 +288,7 @@ describe('favourites and order', () => {
     await press('Move #a up')
     await press('Move #c down')
     expect(onArranged).not.toHaveBeenCalled()
-    await press('Done')
+    await press('Arrange')
     expect(wrapper.find('[aria-label^="Move"]').exists()).toBe(false)
     expect(button('Favourite #a').exists()).toBe(true)
   })
@@ -324,13 +330,14 @@ describe('favourites and order', () => {
     await press('Arrange')
     await wrapper.setProps({ searchText: '#' })
     expect(names()).toHaveLength(2)
-    expect(hasButton('Done')).toBe(false)
+    expect(hasButton('Arrange')).toBe(false)
     expect(wrapper.find('[aria-label^="Move"]').exists()).toBe(false)
     await wrapper.setProps({ searchText: '' })
-    expect(hasButton('Done')).toBe(true)
+    expect(wrapper.find('[aria-label^="Move"]').exists()).toBe(true)
     await press('#a')
     await press('All channels')
     expect(hasButton('Arrange')).toBe(true)
+    expect(wrapper.find('[aria-label^="Move"]').exists()).toBe(false)
   })
 
   it('keeps a favourite contact listed with no messages, though the radio doesn’t know them', async () => {
@@ -389,12 +396,7 @@ describe('the route of a message', () => {
     expect(routeButton().attributes('aria-expanded')).toBe('true')
     expect(routeText()).toContain('Hilltop')
     expect(requests).toEqual([{ kind: 'replay', packet: detail }])
-    expect(onReplay).not.toHaveBeenCalled()
     expect(await axe(wrapper.element)).toHaveNoViolations()
-
-    await press('Replay on map')
-    expect(requests).toHaveLength(2)
-    expect(onReplay).toHaveBeenCalledOnce()
   })
 
   it('is read again as more of its own packet is heard, without drawing it again', async () => {
@@ -424,14 +426,13 @@ describe('the route of a message', () => {
     expect(requests).toEqual([])
   })
 
-  it('offers no replay for a route with no known places', async () => {
+  it('draws nothing for a route with no known places', async () => {
     const unplaced = [relay, observer].map((stop) => ({ ...stop, longitude: null, latitude: null }))
     getPacket.mockResolvedValue(meshPacketDetail('p1', { hearings: [heardVia(...unplaced)] }))
     await openWith(meshMessage(1, { packetHash: 'p1' }))
     await routeButton().trigger('click')
     await flushPromises()
     expect(routeText()).toContain('Hilltop')
-    expect(routeText()).not.toContain('Replay')
     expect(requests).toEqual([])
   })
 
