@@ -60,6 +60,7 @@
       :back-label="isSideBySide ? undefined : `All ${KIND_LABELS[kind].toLowerCase()}`"
       @back="goBack"
       @changed="emit('changed')"
+      @replay="emit('replay')"
     />
   </div>
 </template>
@@ -109,6 +110,8 @@ const emit = defineEmits<{
   changed: []
   /** The operator changed the favourites or the order, for the host to save. */
   arranged: [arrangement: MeshArrangement]
+  /** The operator asked to see a message's way on the map. */
+  replay: []
 }>()
 
 /** Whether the rows have what moves them in place of their stars. */

@@ -134,6 +134,12 @@ describe('MeshChat', () => {
     expect(chat.emitted('arranged')).toEqual([[arrangement]])
   })
 
+  it('tells its host when a message’s route is to be seen on the map', () => {
+    expect(chat.emitted('replay')).toBeUndefined()
+    chat.getComponent(MeshConversations).vm.$emit('replay')
+    expect(chat.emitted('replay')).toHaveLength(1)
+  })
+
   it('has no accessibility violations, with the list or a conversation', async () => {
     expect(await axe(chat.element)).toHaveNoViolations()
     await chat.get('.mesh-conversation-row').trigger('click')

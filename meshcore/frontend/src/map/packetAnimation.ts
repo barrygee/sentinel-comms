@@ -20,7 +20,7 @@ export interface PacketAnimation {
   /** How long after that its first hop starts, with nothing drawn until then. */
   delayMs?: number
   /**
-   * For a replay, or a packet sent from here: how long after it set off every hop made stays drawn, before all of them fade
+   * For a replay: how long after it set off every hop made stays drawn, before all of them fade
    * together. Without it each hop fades as soon as it is made.
    */
   trailsKeptForMs?: number

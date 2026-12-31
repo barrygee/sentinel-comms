@@ -102,4 +102,14 @@ describe('CommsMeshChat', () => {
     expect(String(url)).toContain('/api/settings/comms/meshArrangement')
     expect(JSON.parse(request.body)).toEqual({ value: changed })
   })
+
+  it('uncovers the map on a phone when a route is asked for on it', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    useMeshPaneStore().openPane = 'channels'
+    await flushPromises()
+    const onHide = vi.fn()
+    document.addEventListener('sentinel:hide-sidebar', onHide, { once: true })
+    chat().vm.$emit('replay')
+    expect(onHide).toHaveBeenCalledOnce()
+  })
 })
