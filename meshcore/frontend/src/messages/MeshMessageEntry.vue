@@ -32,6 +32,7 @@
         </span>
       </span>
       <button
+        ref="routeButton"
         type="button"
         class="mesh-message-route-button"
         :aria-expanded="isRouteShown"
@@ -58,7 +59,7 @@
  * One message: who wrote it, when, and what became of it if it was sent from here. Choosing it
  * shows the route it took, in the `route` slot.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ReplyIcon from '@sentinel/ui/icons/ReplyIcon.vue'
 import type { MeshMessage } from '../api/meshTypes'
 import { dateAndTime, hoursAndMinutes } from '../log/packetText'
@@ -77,6 +78,15 @@ const props = defineProps<{
 const emit = defineEmits<{ reply: []; toggleRoute: [] }>()
 
 const routeElement = ref<HTMLElement | null>(null)
+const routeButton = ref<HTMLButtonElement | null>(null)
+
+// Hidden from within, the route would take the keyboard's place in the page with it.
+watch(
+  () => props.isRouteShown,
+  () => {
+    if (routeElement.value?.contains(document.activeElement)) routeButton.value!.focus()
+  },
+)
 
 /** Show or hide the route, unless the click was for something else in the message. */
 function toggleByClick({ target }: MouseEvent): void {

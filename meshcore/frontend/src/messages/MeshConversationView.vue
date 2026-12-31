@@ -43,7 +43,12 @@
               @toggle-route="toggleRoute(message)"
             >
               <template #route>
-                <MeshMessageRoute :api="api" :message="message" />
+                <MeshMessageRoute
+                  :api="api"
+                  :message="message"
+                  @replay="replayRoute"
+                  @hide="toggleRoute(message)"
+                />
               </template>
             </MeshMessageEntry>
           </template>
@@ -68,7 +73,7 @@ import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useDocumentEvent } from '@sentinel/ui/composables/useDocumentEvent'
 import MeshBackButton from '../MeshBackButton.vue'
 import type { MeshApi } from '../api/meshApi'
-import type { MeshMessage } from '../api/meshTypes'
+import type { MeshMessage, MeshPacketDetail } from '../api/meshTypes'
 import { useElementSize } from '../composables/useElementSize'
 import MeshPaneNote from '../radio/MeshPaneNote.vue'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
@@ -93,6 +98,8 @@ const emit = defineEmits<{
   back: []
   /** What the store holds is out of date. */
   changed: []
+  /** The operator asked to see a message's way on the map. */
+  replay: []
 }>()
 
 const mesh = useMeshStore()
@@ -148,6 +155,11 @@ const routeOfId = ref<number | null>(null)
 
 function toggleRoute({ id }: MeshMessage): void {
   routeOfId.value = routeOfId.value === id ? null : id
+}
+
+function replayRoute(packet: MeshPacketDetail): void {
+  mesh.requestOnMap({ kind: 'replay', packet })
+  emit('replay')
 }
 
 const messagesRef = ref<HTMLElement | null>(null)

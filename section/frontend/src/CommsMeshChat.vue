@@ -6,6 +6,7 @@
       :kind="shownKind"
       @changed="readMessages"
       @arranged="commsStore.saveMeshArrangement"
+      @replay="uncoverMap"
     />
   </Teleport>
 </template>
@@ -25,6 +26,7 @@ import {
 } from '@sentinel/meshcore/stores/meshMessagesStore'
 import { useSidebarPaneTarget } from '@sentinel/shell-api/composables/useSidebarPaneTarget'
 import { sidebarPaneSelector } from '@sentinel/shell-api/constants/sidebarPanes'
+import { uncoverMap } from './composables/commsMapCover'
 import { commsMeshApi } from './composables/commsMesh'
 import { useCommsMeshPane } from './composables/useCommsMeshPane'
 import { useCommsStore } from './stores/comms'

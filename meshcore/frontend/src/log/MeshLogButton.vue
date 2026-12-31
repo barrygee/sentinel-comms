@@ -2,7 +2,7 @@
   <BaseButton v-if="look === 'settings'" variant="ghost">
     <slot />
   </BaseButton>
-  <button v-else type="button" class="mesh-log-button">
+  <button v-else type="button" class="mesh-log-button" :class="{ 'mesh-log-button--quiet': quiet }">
     <slot />
   </button>
 </template>
@@ -14,6 +14,11 @@
  */
 import BaseButton from '@sentinel/ui/base/BaseButton.vue'
 import { useMeshFormLook } from '../composables/useMeshFormLook'
+
+defineProps<{
+  /** Text alone, for something to do that shouldn't draw the eye. */
+  quiet?: boolean
+}>()
 
 const look = useMeshFormLook()
 </script>
@@ -41,9 +46,23 @@ const look = useMeshFormLook()
     background 0.15s;
 }
 
+.mesh-log-button--quiet {
+  gap: 6px;
+  min-height: 24px;
+  /* Room for the keyboard's fill, with the words still in line with what is above them. */
+  margin: 0 -6px;
+  padding: 0 6px;
+  background: none;
+  letter-spacing: 0.1em;
+}
+
 .mesh-log-button:hover:not(:disabled) {
   background: var(--mesh-control-hover-bg, rgb(255 255 255 / 12%));
   color: var(--mesh-accent-ink, #ffffff);
+}
+
+.mesh-log-button--quiet:hover:not(:disabled) {
+  background: none;
 }
 
 .mesh-log-button[aria-pressed='true'] {

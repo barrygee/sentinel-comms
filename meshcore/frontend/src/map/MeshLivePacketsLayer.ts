@@ -15,11 +15,6 @@ import { ringsOf, type TransmissionAnimation } from './transmissionRing'
 
 /** How long the whole way of a replayed packet stays drawn once it has arrived everywhere. */
 const WHOLE_WAY_HOLD_MS = 2_500
-/**
- * How long each route a packet of the operator's own was heard by stays drawn once it has arrived.
- * Repeats come in over several seconds, so this is long enough to see them together.
- */
-const OWN_ROUTE_HOLD_MS = 10_000
 /** Packets drawn at once; on a busier mesh the oldest makes way. */
 const MAX_ANIMATIONS = 60
 /** Packets whose drawn hops are remembered, for the later observers of the same packet. */
@@ -78,24 +73,8 @@ export class MeshLivePacketsLayer {
   }
 
   /**
-   * Draw one hearing of a packet the operator's own radio sent: the proof of a way it went. All of
-   * it is drawn, though other hearings may share its start, and stays a while.
-   */
-  playOwn(packet: MeshPacket, uncertainHopsShown: boolean): void {
-    if (!this.isShown || document.hidden) return
-    const legs = routeLegs(packet.hearing.route).filter((leg) => leg.certain || uncertainHopsShown)
-    if (legs.length === 0) return
-    this.animateWholeWay(
-      meshPacketKind(packet.type),
-      performance.now(),
-      [{ legs, delayMs: 0 }],
-      OWN_ROUTE_HOLD_MS,
-    )
-  }
-
-  /**
    * Draw a message leaving the operator's own radio, from where it is. Where it goes from there
-   * isn't known until someone is heard passing it on: see {@link playOwn}.
+   * isn't known until someone is heard passing it on, which is drawn as any packet is.
    */
   showTransmission(type: MeshPacketType, from: MeshPosition): void {
     if (!this.isShown || document.hidden) return
@@ -169,10 +148,9 @@ export class MeshLivePacketsLayer {
     kind: MeshPacketKind,
     startedAt: number,
     branches: readonly WayBranch[],
-    holdMs = WHOLE_WAY_HOLD_MS,
   ): void {
     const arrivalsMs = branches.map(({ legs, delayMs }) => delayMs + legs.length * LEG_DURATION_MS)
-    const trailsKeptForMs = Math.max(...arrivalsMs) + holdMs
+    const trailsKeptForMs = Math.max(...arrivalsMs) + WHOLE_WAY_HOLD_MS
     for (const branch of branches) this.animate({ kind, startedAt, trailsKeptForMs, ...branch })
   }
 

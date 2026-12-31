@@ -1,6 +1,6 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
-import type { MeshNode, MeshPacket } from '../api/meshTypes'
+import type { MeshNode } from '../api/meshTypes'
 import { centreOnPlace, framePlaces, type MapEdges } from '../map/mapFraming'
 import { MeshLinksLayer } from '../map/MeshLinksLayer'
 import { MeshLivePacketsLayer } from '../map/MeshLivePacketsLayer'
@@ -206,15 +206,9 @@ export function useMeshMapLayers({
   watch(labelFields, drawAll)
   watch(() => store.links, drawLinks)
   watch([visible, () => store.linksShown, () => store.retainedShown], applyVisibility)
-  /** Whether one of the operator's own radios is known, not guessed, to have sent a packet. */
-  function isSentFromHere({ sender }: MeshPacket): boolean {
-    return !!sender?.publicKey && !sender.ambiguous && ownKeys.value.has(sender.publicKey)
-  }
-
   const stopListening = store.onLivePacket((packet) => {
     if (!log.accepts(packet)) return
-    if (isSentFromHere(packet)) layers?.packets.playOwn(packet, store.uncertainHopsShown)
-    else layers?.packets.play(packet, store.uncertainHopsShown)
+    layers?.packets.play(packet, store.uncertainHopsShown)
   })
   const stopHearingTransmissions = store.onTransmission((transmission) => {
     if (!log.acceptsTransmission(transmission)) return

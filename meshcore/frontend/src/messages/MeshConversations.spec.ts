@@ -45,6 +45,7 @@ const setChannelScope = vi.fn<MeshApi['setChannelScope']>()
 const listMessages = vi.fn<MeshApi['listMessages']>()
 const getPacket = vi.fn<MeshApi['getPacket']>()
 const onArranged = vi.fn()
+const onReplay = vi.fn()
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -60,6 +61,7 @@ beforeEach(() => {
   listMessages.mockReset().mockImplementation(async () => messages)
   getPacket.mockReset()
   onArranged.mockReset()
+  onReplay.mockReset()
   // jsdom has no layout, so nothing to scroll.
   Element.prototype.scrollIntoView = vi.fn()
 })
@@ -98,6 +100,7 @@ const Host = defineComponent({
           isSideBySide: props.isSideBySide,
           onChanged: () => void read(),
           onArranged,
+          onReplay,
         }),
       ])
   },
@@ -367,6 +370,7 @@ describe('the route of a message', () => {
   const routeButton = (name = 'Bob') => button(`Route of the message from ${name}`)
   const isOpen = () => wrapper.find('.mesh-message-route').exists()
   const routeText = () => wrapper.get('.mesh-message-route').text()
+  const noteText = () => wrapper.get('.mesh-message-route [role="status"]').text()
   let requests: MeshMapRequest[]
 
   /** Open #test with these messages, listening for what is asked of the map. */
@@ -389,14 +393,43 @@ describe('the route of a message', () => {
     expect(getPacket).not.toHaveBeenCalled()
     expect(routeButton().attributes('aria-expanded')).toBe('false')
     await wrapper.get('.mesh-message-box').trigger('click')
-    expect(routeText()).toBe('Reading the route…')
+    expect(noteText()).toBe('Reading the route…')
     answer.resolve(detail)
     await flushPromises()
     expect(getPacket.mock.calls[0]![0]).toBe('p1')
     expect(routeButton().attributes('aria-expanded')).toBe('true')
     expect(routeText()).toContain('Hilltop')
     expect(requests).toEqual([{ kind: 'replay', packet: detail }])
+    // Only the button may take someone on a phone from the chat to the map.
+    expect(onReplay).not.toHaveBeenCalled()
     expect(await axe(wrapper.element)).toHaveNoViolations()
+
+    await press('Replay on map')
+    expect(requests).toEqual([1, 2].map(() => ({ kind: 'replay', packet: detail })))
+    expect(onReplay).toHaveBeenCalledOnce()
+    expect(isOpen()).toBe(true)
+  })
+
+  it('is hidden by its own button, which leaves the keyboard on the message', async () => {
+    getPacket.mockResolvedValue(meshPacketDetail('p1', { hearings: [heardVia(relay, observer)] }))
+    await openWith(meshMessage(1, { packetHash: 'p1' }))
+    await routeButton().trigger('click')
+    await flushPromises()
+    button('Hide path').element.focus()
+    await press('Hide path')
+    expect(isOpen()).toBe(false)
+    expect(routeButton().attributes('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(routeButton().element)
+  })
+
+  it('leaves the keyboard where it is when it is hidden from elsewhere', async () => {
+    await openWith(meshMessage(1))
+    await routeButton().trigger('click')
+    const reply = wrapper.get<HTMLElement>('.mesh-message-reply').element
+    reply.focus()
+    await wrapper.get('.mesh-message-box').trigger('click')
+    expect(isOpen()).toBe(false)
+    expect(document.activeElement).toBe(reply)
   })
 
   it('is read again as more of its own packet is heard, without drawing it again', async () => {
@@ -422,17 +455,18 @@ describe('the route of a message', () => {
     await openWith(meshMessage(1, { direction: 'out', status: 'sent', packetHash: 'p1' }))
     await routeButton('You').trigger('click')
     await flushPromises()
-    expect(routeText()).toBe('No repeater was heard passing this on.')
+    expect(noteText()).toBe('No repeater was heard passing this on.')
     expect(requests).toEqual([])
   })
 
-  it('draws nothing for a route with no known places', async () => {
+  it('draws nothing, and offers no replay, for a route with no known places', async () => {
     const unplaced = [relay, observer].map((stop) => ({ ...stop, longitude: null, latitude: null }))
     getPacket.mockResolvedValue(meshPacketDetail('p1', { hearings: [heardVia(...unplaced)] }))
     await openWith(meshMessage(1, { packetHash: 'p1' }))
     await routeButton().trigger('click')
     await flushPromises()
     expect(routeText()).toContain('Hilltop')
+    expect(routeText()).not.toContain('Replay')
     expect(requests).toEqual([])
   })
 
@@ -441,13 +475,13 @@ describe('the route of a message', () => {
     await openWith(meshMessage(2, { packetHash: 'p1', senderName: 'Ann' }), meshMessage(1))
     await routeButton('Ann').trigger('click')
     await flushPromises()
-    expect(routeText()).toBe('This route can’t be read. It may be too old to be kept.')
+    expect(noteText()).toBe('This route can’t be read. It may be too old to be kept.')
     // One at a time: the other shuts.
     await routeButton('Bob').trigger('click')
     await flushPromises()
     expect(wrapper.findAll('.mesh-message-route')).toHaveLength(1)
-    expect(routeText()).toBe('The route of this message isn’t known.')
-    await routeButton('Bob').trigger('click')
+    expect(noteText()).toBe('The route of this message isn’t known.')
+    await press('Hide path')
     expect(isOpen()).toBe(false)
   })
 

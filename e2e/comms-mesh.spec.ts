@@ -642,11 +642,16 @@ test.describe('Comms MESHCORE messages', () => {
       .click()
     await chat(page).getByText('Anyone about?').click()
     await expect(chat(page).getByText('Hilltop')).toBeVisible()
+    await expect(chat(page).getByRole('button', { name: 'Replay on map' })).toBeVisible()
     expect(await violations(page)).toEqual([])
     const routeButton = chat(page).getByRole('button', { name: 'Route of the message from Alice' })
     await routeButton.press('Enter')
     await expect(chat(page).getByText('Hilltop')).toHaveCount(0)
     await expect(routeButton).toHaveAttribute('aria-expanded', 'false')
+    await routeButton.press('Enter')
+    await chat(page).getByRole('button', { name: 'Hide path' }).press('Enter')
+    await expect(chat(page).getByText('Hilltop')).toHaveCount(0)
+    await expect(routeButton).toBeFocused()
   })
 
   test('sets a channel’s scope beside its messages, in every theme', async ({ page }) => {

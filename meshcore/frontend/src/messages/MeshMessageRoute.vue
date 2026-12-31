@@ -12,6 +12,15 @@
         />
       </ol>
     </template>
+    <div class="mesh-message-route-actions">
+      <MeshLogButton v-if="canReplay" quiet @click="emit('replay', detail!)">
+        <ReplayIcon />
+        Replay on map
+      </MeshLogButton>
+      <MeshLogButton quiet class="mesh-message-route-hide" @click="emit('hide')">
+        Hide path
+      </MeshLogButton>
+    </div>
   </div>
 </template>
 
@@ -21,10 +30,12 @@
  * that. For one sent from here that is the operator's own radio hearing repeaters repeat it.
  */
 import { computed, onScopeDispose, ref, watch } from 'vue'
+import ReplayIcon from '@sentinel/ui/icons/ReplayIcon.vue'
 import type { MeshApi } from '../api/meshApi'
-import type { MeshMessage } from '../api/meshTypes'
+import type { MeshMessage, MeshPacketDetail } from '../api/meshTypes'
 import { useMeshPacketDetail } from '../composables/useMeshPacketDetail'
 import MeshHearingEntry from '../log/MeshHearingEntry.vue'
+import MeshLogButton from '../log/MeshLogButton.vue'
 import { isTransmission } from '../log/packetFilter'
 import { routeLegs } from '../map/packetAnimation'
 import MeshPaneNote from '../radio/MeshPaneNote.vue'
@@ -34,6 +45,7 @@ const props = defineProps<{
   api: Pick<MeshApi, 'getPacket'>
   message: MeshMessage
 }>()
+const emit = defineEmits<{ replay: [packet: MeshPacketDetail]; hide: [] }>()
 
 const mesh = useMeshStore()
 /** Goes up as more of the packet is heard, to have it read again. */
@@ -84,17 +96,25 @@ const note = computed(() => {
 <style scoped>
 .mesh-message-route {
   display: grid;
-  gap: 14px;
-  justify-items: start;
+  gap: 10px;
   padding: 10px 0 6px;
 }
 
 .mesh-message-route-hearings {
   display: grid;
   gap: 16px;
-  justify-self: stretch;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.mesh-message-route-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.mesh-message-route-hide {
+  margin-left: auto;
 }
 </style>

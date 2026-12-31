@@ -489,41 +489,21 @@ describe('useMeshMapLayers', () => {
       expect(framesDrawn()).toEqual([])
     })
 
-    // Any other packet's route is gone within a second of its arrival.
-    it.each([
-      ['stays when a radio here sent it', { publicKey: 'a', ambiguous: false }, 1],
-      ['fades when its sender is only a guess', { publicKey: 'a', ambiguous: true }, 0],
-      ['fades when another node sent it', { publicKey: 'b', ambiguous: false }, 0],
-      ['fades when its sender is unknown', { publicKey: null, ambiguous: false }, 0],
-      ['fades when it names no sender', null, 0],
-    ])('has its route drawn as it is heard, which %s', (_label, sender, routesLeft) => {
+    it('has a route it is heard by drawn just as another node’s packet has', () => {
       const { map, store, onStyleLoaded } = runLayers(undefined, { ownKeys: ref(new Set(['a'])) })
       onStyleLoaded(map.asMap)
       vi.advanceTimersByTime(1_000)
-      const route = travelled(routeStop('a', [0, 0]), routeStop('b', [1, 0]))
-      store.receivePacket(
-        meshPacket('aa', { route, sender: sender && routeStop(null, null, sender) }),
-      )
+      const stops = [routeStop('a', [0, 0], { kind: 'sender' }), routeStop('b', [1, 0])] as const
+      const route = travelled(...stops)
+      store.receivePacket(meshPacket('ours', { route, sender: stops[0] }))
+      store.receivePacket(meshPacket('theirs', { route, sender: stops[1] }))
       vi.advanceTimersByTime(100)
-      expect(framesDrawn()).toHaveLength(1)
-      vi.advanceTimersByTime(5_000)
-      expect(framesDrawn()).toHaveLength(routesLeft)
-    })
-
-    it('has its uncertain hops drawn only while they are wanted', () => {
-      const { map, store, onStyleLoaded } = runLayers(undefined, { ownKeys: ref(new Set(['a'])) })
-      onStyleLoaded(map.asMap)
+      const [ours, theirs] = framesDrawn()
+      expect(ours!.trails).toHaveLength(1)
+      expect(ours!.trails).toEqual(theirs!.trails)
+      // No longer than one hop and its fade.
       vi.advanceTimersByTime(1_000)
-      const stops = [routeStop('a', [0, 0]), routeStop(null, null), routeStop('b', [1, 0])]
-      const heard = meshPacket('aa', { route: travelled(...stops), sender: stops[0]! })
-      store.uncertainHopsShown = false
-      store.receivePacket(heard)
-      vi.advanceTimersByTime(100)
       expect(framesDrawn()).toEqual([])
-      store.uncertainHopsShown = true
-      store.receivePacket(heard)
-      vi.advanceTimersByTime(100)
-      expect(framesDrawn()).toHaveLength(1)
     })
 
     it.each([

@@ -28,6 +28,7 @@
       :is-side-by-side="isWide"
       @changed="emit('changed')"
       @arranged="emit('arranged', $event)"
+      @replay="emit('replay')"
     />
   </section>
 </template>
@@ -82,6 +83,8 @@ const emit = defineEmits<{
   changed: []
   /** The operator changed the favourites or the order, for the host to save. */
   arranged: [arrangement: MeshArrangement]
+  /** The operator asked to see a message's way on the map. */
+  replay: []
 }>()
 
 const store = useMeshMessagesStore()
