@@ -1,22 +1,33 @@
 <template>
   <section ref="chat" class="mesh-chat" :aria-label="KINDS[kind].label">
-    <BaseSearchField
-      v-if="isListShown"
-      v-model="searchTexts[kind]"
-      class="mesh-chat-search"
-      variant="panel"
-      :label="KINDS[kind].searchLabel"
-      :placeholder="KINDS[kind].placeholder"
-    />
+    <div v-if="isListShown" class="mesh-chat-header">
+      <BaseSearchField
+        v-model="searchTexts[kind]"
+        class="mesh-chat-search"
+        variant="panel"
+        :label="KINDS[kind].searchLabel"
+        :placeholder="KINDS[kind].placeholder"
+      />
+      <MeshPanelButton
+        v-if="list?.canArrange"
+        class="mesh-chat-arrange"
+        :label="KINDS[kind].arrangeLabel"
+        :aria-pressed="isArranging"
+        @click="isArranging = !isArranging"
+      >
+        <ArrangeIcon />
+      </MeshPanelButton>
+    </div>
     <MeshConversations
       :key="kind"
+      ref="list"
+      v-model:is-arranging="isArranging"
       :api="api"
       :kind="kind"
       :search-text="searchTexts[kind]"
       :is-side-by-side="isWide"
       @changed="emit('changed')"
       @arranged="emit('arranged', $event)"
-      @replay="emit('replay')"
     />
   </section>
 </template>
@@ -26,12 +37,14 @@
  * The channels or the direct messages, as large as its host makes it. The host has the buttons
  * that choose between them, and the ground it is on.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import BaseSearchField from '@sentinel/ui/base/BaseSearchField.vue'
 import type { MeshApi } from '../api/meshApi'
 import { useElementSize } from '../composables/useElementSize'
+import MeshPanelButton from '../panel/MeshPanelButton.vue'
 import { useMeshMessagesStore, type MeshConversationKind } from '../stores/meshMessagesStore'
 import type { MeshArrangement } from './arrangement'
+import ArrangeIcon from './ArrangeIcon.vue'
 import MeshConversations from './MeshConversations.vue'
 
 /** From this width there is room for the list and a conversation together. */
@@ -40,13 +53,19 @@ const WIDE_PX = 640
 /** What each kind is called, and what its search looks through. */
 const KINDS: Record<
   MeshConversationKind,
-  { label: string; searchLabel: string; placeholder: string }
+  { label: string; searchLabel: string; placeholder: string; arrangeLabel: string }
 > = {
-  channels: { label: 'Mesh channels', searchLabel: 'Search channels', placeholder: 'CHANNEL' },
+  channels: {
+    label: 'Mesh channels',
+    searchLabel: 'Search channels',
+    placeholder: 'CHANNEL',
+    arrangeLabel: 'Arrange channels',
+  },
   direct: {
     label: 'Mesh direct messages',
     searchLabel: 'Search contacts',
     placeholder: 'CONTACT',
+    arrangeLabel: 'Arrange contacts',
   },
 }
 
@@ -63,14 +82,20 @@ const emit = defineEmits<{
   changed: []
   /** The operator changed the favourites or the order, for the host to save. */
   arranged: [arrangement: MeshArrangement]
-  /** The operator asked to see a message's way on the map. */
-  replay: []
 }>()
 
 const store = useMeshMessagesStore()
 /** Each kind keeps its own search. */
 const searchTexts = ref<Record<MeshConversationKind, string>>({ channels: '', direct: '' })
 const chat = ref<HTMLElement | null>(null)
+const list = ref<InstanceType<typeof MeshConversations> | null>(null)
+const isArranging = ref(false)
+watch(
+  () => props.kind,
+  () => {
+    isArranging.value = false
+  },
+)
 const { width } = useElementSize(chat)
 const isWide = computed(() => width.value >= WIDE_PX)
 /** A conversation that has taken its list's place leaves nothing to search. */
@@ -91,7 +116,20 @@ const isListShown = computed(
   color: var(--mesh-ink, #ffffff);
 }
 
-.mesh-chat-search {
+.mesh-chat-header {
+  display: flex;
   flex: none;
+  background: var(--mesh-field-bg, #141517);
+}
+
+.mesh-chat-search {
+  flex: 1;
+  min-width: 0;
+  background: none;
+}
+
+.mesh-chat-arrange[aria-pressed='true'] {
+  background: var(--mesh-selected-bg, rgb(255 255 255 / 20%));
+  color: var(--mesh-accent-ink, #ffffff);
 }
 </style>

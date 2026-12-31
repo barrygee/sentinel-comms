@@ -295,8 +295,8 @@ test.describe('Comms MESHCORE traffic and nodes', () => {
     const request = page.waitForRequest(/\/mesh\/packets\?.*node=a{64}/)
     await nodes(page).getByRole('button', { name: 'All', exact: true }).click()
     await request
-    const showAll = traffic(page).getByRole('button', { name: 'Show all traffic' })
-    await expect(showAll).toBeVisible()
+    const back = traffic(page).getByRole('button', { name: 'Unselect Hilltop' })
+    await expect(back).toBeVisible()
     await expect(packetRow(page)).toContainText('Passed on')
     for (const theme of ['dark', 'light', 'night', 'mint']) {
       await page.evaluate((value) => {
@@ -310,8 +310,10 @@ test.describe('Comms MESHCORE traffic and nodes', () => {
       )
       expect(await listViolations(page), theme).toEqual([])
     }
-    await showAll.click()
-    await expect(showAll).toBeHidden()
+    // Back to the list it was chosen from.
+    await back.click()
+    await expect(traffic(page)).toHaveCount(0)
+    await expect(nodes(page).getByRole('button', { name: /^Hilltop/ })).toBeVisible()
   })
 
   test('chooses a node to filter by from the keyboard', async ({ page }) => {
@@ -603,7 +605,7 @@ test.describe('Comms MESHCORE messages', () => {
     await expect(names).toHaveText(['Public', 'north', 'weather'])
     await chat(page).getByRole('button', { name: 'Favourite weather' }).click()
     await expect(names).toHaveText(['weather', 'Public', 'north'])
-    await chat(page).getByRole('button', { name: 'Arrange' }).click()
+    await chat(page).getByRole('button', { name: 'Arrange channels' }).click()
     expect(await violations(page)).toEqual([])
 
     const down = chat(page).getByRole('button', { name: 'Move Public down' })
@@ -640,7 +642,6 @@ test.describe('Comms MESHCORE messages', () => {
       .click()
     await chat(page).getByText('Anyone about?').click()
     await expect(chat(page).getByText('Hilltop')).toBeVisible()
-    await expect(chat(page).getByRole('button', { name: 'Replay on map' })).toBeVisible()
     expect(await violations(page)).toEqual([])
     const routeButton = chat(page).getByRole('button', { name: 'Route of the message from Alice' })
     await routeButton.press('Enter')
@@ -663,7 +664,6 @@ test.describe('Comms MESHCORE messages', () => {
     const scope = chat(page).getByRole('combobox', { name: 'Scope of Public' })
     await expect(scope).toHaveText('Default')
     const back = (await chat(page).getByRole('button', { name: 'All channels' }).boundingBox())!
-    expect((await chat(page).locator('.mesh-conversation-header').boundingBox())!.height).toBe(40)
     const choice = (await scope.boundingBox())!
     expect(choice.y + choice.height / 2).toBeCloseTo(back.y + back.height / 2, 0)
     await scope.press('Enter')

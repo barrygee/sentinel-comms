@@ -1,16 +1,7 @@
 <template>
   <section class="mesh-conversation" :aria-labelledby="nameId">
     <header class="mesh-conversation-header">
-      <button
-        v-if="backLabel"
-        type="button"
-        class="mesh-conversation-back"
-        :aria-label="backLabel"
-        :title="backLabel"
-        @click="emit('back')"
-      >
-        <ChevronIcon />
-      </button>
+      <MeshBackButton v-if="backLabel" :label="backLabel" @click="emit('back')" />
       <h2 :id="nameId" ref="heading" class="mesh-conversation-name" tabindex="-1">
         {{ conversation.label }}
       </h2>
@@ -52,7 +43,7 @@
               @toggle-route="toggleRoute(message)"
             >
               <template #route>
-                <MeshMessageRoute :api="api" :message="message" @replay="replayRoute" />
+                <MeshMessageRoute :api="api" :message="message" />
               </template>
             </MeshMessageEntry>
           </template>
@@ -75,9 +66,9 @@
 /** One conversation, with the box to write in it. What it shows counts as read. */
 import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useDocumentEvent } from '@sentinel/ui/composables/useDocumentEvent'
-import ChevronIcon from '@sentinel/ui/icons/ChevronIcon.vue'
+import MeshBackButton from '../MeshBackButton.vue'
 import type { MeshApi } from '../api/meshApi'
-import type { MeshMessage, MeshPacketDetail } from '../api/meshTypes'
+import type { MeshMessage } from '../api/meshTypes'
 import { useElementSize } from '../composables/useElementSize'
 import MeshPaneNote from '../radio/MeshPaneNote.vue'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
@@ -102,8 +93,6 @@ const emit = defineEmits<{
   back: []
   /** What the store holds is out of date. */
   changed: []
-  /** The operator asked to see a message's way on the map. */
-  replay: []
 }>()
 
 const mesh = useMeshStore()
@@ -161,11 +150,6 @@ function toggleRoute({ id }: MeshMessage): void {
   routeOfId.value = routeOfId.value === id ? null : id
 }
 
-function replayRoute(packet: MeshPacketDetail): void {
-  mesh.requestOnMap({ kind: 'replay', packet })
-  emit('replay')
-}
-
 const messagesRef = ref<HTMLElement | null>(null)
 
 /** Whether the newest message is on screen. Someone reading further up is left where they are. */
@@ -220,37 +204,9 @@ watch(useElementSize(messagesRef).height, showLatest)
   align-items: center;
   gap: 0 6px;
   min-height: 40px;
+  /* Room all round the scope's menu, where there is one. */
   padding: 0 var(--mesh-panel-gutter, 20px);
   background: var(--mesh-field-bg, rgb(0 0 0 / 32%));
-}
-
-.mesh-conversation-back {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 28px;
-  height: 40px;
-  /* The arrow itself starts where the messages do. */
-  margin-left: -9px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
-  cursor: pointer;
-}
-
-.mesh-conversation-back:hover {
-  color: var(--mesh-accent-ink, #ffffff);
-}
-
-.mesh-conversation-back > * {
-  transform: rotate(90deg) scale(1.3);
-}
-
-.mesh-conversation-back:focus-visible {
-  outline: none !important;
-  background: var(--mesh-focus-bg, #ffffff);
-  color: var(--mesh-focus-ink, #000000);
 }
 
 .mesh-conversation-name {
@@ -272,11 +228,14 @@ watch(useElementSize(messagesRef).height, showLatest)
 
 .mesh-conversation-scope {
   flex: 0 1 auto;
-  max-width: 60%;
+  gap: 8px 16px;
+  max-width: 65%;
+  margin: 10px 0;
   justify-content: flex-end;
 }
 
 .mesh-conversation-scope :deep(.mesh-scope-menu-caption) {
+  font-size: 11px;
   font-weight: 500;
   color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
 }
@@ -285,6 +244,12 @@ watch(useElementSize(messagesRef).height, showLatest)
 .mesh-conversation-scope :deep(.mesh-scope-menu-choice) {
   flex: none;
   width: 132px;
+}
+
+/* As large as the conversation's name beside it. */
+.mesh-conversation-scope :deep(.base-select-menu-text) {
+  font-size: 13px;
+  letter-spacing: 0.06em;
 }
 
 .mesh-conversation-scope :deep(.mesh-scope-menu-choice:focus-visible) {

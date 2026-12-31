@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { watch } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import { axe } from 'jest-axe'
 import type { MeshSourceStatus, MeshStatus } from '../api/meshTypes'
 import { useMeshLogStore } from '../stores/meshLogStore'
+import { useMeshPaneStore } from '../stores/meshPaneStore'
 import { useMeshStore } from '../stores/meshStore'
 import {
   meshHearing,
@@ -188,31 +190,67 @@ describe('MeshTrafficPane', () => {
     expect(scroller.scrollTop).toBe(300)
   })
 
-  it('says which node it is for, what it did, and goes back to all', async () => {
+  it('says which node it is for in place of the search, and what it did', async () => {
     useMeshStore().setNodes([meshNode('ab', { name: 'Hilltop' })])
     hear(['aa'])
-    const { pane, button } = mountPane()
-    const chosen = () => pane.get('.mesh-log-node')
-    expect(chosen().text()).toBe('')
+    const { pane, button, packetRows } = mountPane()
+    const search = () => pane.find<HTMLInputElement>('input[type="search"]')
+    const announced = () => pane.get('.mesh-list-pane > [role="status"]').text()
+    await search().setValue('nothing like it')
+    expect(packetRows()).toHaveLength(0)
+    expect(announced()).toBe('')
     useMeshLogStore().showPacketsOf('node', 'ab')
     await flushPromises()
-    expect(chosen().get('[role="status"]').text()).toBe('Hilltop')
+    expect(search().exists()).toBe(false)
+    expect(pane.get('h2').text()).toBe('Hilltop')
+    expect(announced()).toBe('Hilltop')
+    // What was searched for before can't be seen now, so it hides nothing.
+    expect(packetRows()).toHaveLength(1)
     expect(button('All').attributes('aria-pressed')).toBe('true')
     expect(pane.get('.mesh-packet-row-part').text()).toBe('Passed on ·')
     expect(await axe(pane.element)).toHaveNoViolations()
     await button('Sent').trigger('click')
     expect(useMeshLogStore().nodeFilters).toMatchObject({ node: null, sender: 'ab' })
     expect(button('Sent').attributes('aria-pressed')).toBe('true')
-    await button('Show all traffic').trigger('click')
+  })
+
+  it('goes back from the node to what was there, with the keyboard still in the pane', async () => {
+    useMeshStore().setNodes([meshNode('ab', { name: 'Hilltop' })])
+    const { pane, button } = mountPane()
+    await pane.get('input[type="search"]').setValue('alice')
+    useMeshLogStore().showPacketsOf('node', 'ab')
+    await flushPromises()
+    await button('Unselect Hilltop').trigger('click')
+    await flushPromises()
     expect(useMeshLogStore().activeFilterCount).toBe(0)
-    expect(chosen().text()).toBe('')
+    expect(button('Sent')).toBeUndefined()
+    expect(pane.get<HTMLInputElement>('input[type="search"]').element.value).toBe('alice')
+    expect(document.activeElement).toBe(button('Filter traffic').element)
+  })
+
+  it('goes back from the node to another list, which takes its own place', async () => {
+    useMeshPaneStore().openPane = 'nodes'
+    const { pane, button } = mountPane()
+    useMeshLogStore().showPacketsOf('node', '0123456789')
+    await flushPromises()
+    const back = button('Unselect 01234567')
+    // As the host does once another list is open.
+    watch(
+      () => useMeshPaneStore().openPane,
+      () => pane.unmount(),
+      { flush: 'sync' },
+    )
+    await back.trigger('click')
+    await flushPromises()
+    expect(useMeshPaneStore().openPane).toBe('nodes')
+    expect(useMeshLogStore().chosenNode).toBeNull()
   })
 
   it('names a node it doesn’t know by the start of its key', async () => {
     const { pane } = mountPane()
     useMeshLogStore().showPacketsOf('node', '0123456789')
     await flushPromises()
-    expect(pane.get('.mesh-log-node-name').text()).toBe('01234567')
+    expect(pane.get('h2').text()).toBe('01234567')
   })
 
   it('has no accessibility violations with its filters and a packet open', async () => {

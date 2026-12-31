@@ -128,13 +128,17 @@ export function useMeshMapLayers({
     layers?.packets.setVisible(visible.value)
   }
 
+  /** A click on a node asks for its packets, and a second one leaves it again. */
+  function chooseNode(publicKey: string): void {
+    if (log.chosenNode?.publicKey === publicKey) log.leaveNode()
+    else log.showPacketsOf('node', publicKey)
+  }
+
   function onStyleLoaded(map: MapLibreMap): void {
     layers ??= {
       map,
       links: new MeshLinksLayer(map),
-      nodes: new MeshNodesLayer(map, labelFonts, (publicKey) =>
-        log.showPacketsOf('node', publicKey),
-      ),
+      nodes: new MeshNodesLayer(map, labelFonts, chooseNode),
       packets: new MeshLivePacketsLayer(map),
     }
     drawAll()

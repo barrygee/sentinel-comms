@@ -177,6 +177,11 @@ function onKeydown(event: KeyboardEvent): void {
   text-transform: none;
 }
 
+.mesh-select-menu--as-written .base-select-menu-option {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+
 /* The shared muted ink is too faint to read at this size. */
 .mesh-select-menu-popup .base-select-menu-option .base-select-menu-option-detail {
   color: inherit;

@@ -6,11 +6,6 @@
         :api="api"
         @start="choose(store.startWith($event))"
       />
-      <div v-if="canArrange" class="mesh-conversations-arrange">
-        <MeshLogButton :aria-pressed="isArranging" @click="isArranging = !isArranging">
-          {{ isArranging ? 'Done' : 'Arrange' }}
-        </MeshLogButton>
-      </div>
       <MeshPaneNote class="mesh-conversations-note" role="status">{{ note }}</MeshPaneNote>
       <MeshHiddenText role="status">{{ moveOutcome }}</MeshHiddenText>
       <ul v-if="listed.length > 0" class="mesh-conversations-rows" :aria-label="KIND_LABELS[kind]">
@@ -65,7 +60,6 @@
       :back-label="isSideBySide ? undefined : `All ${KIND_LABELS[kind].toLowerCase()}`"
       @back="goBack"
       @changed="emit('changed')"
-      @replay="emit('replay')"
     />
   </div>
 </template>
@@ -115,9 +109,10 @@ const emit = defineEmits<{
   changed: []
   /** The operator changed the favourites or the order, for the host to save. */
   arranged: [arrangement: MeshArrangement]
-  /** The operator asked to see a message's way on the map. */
-  replay: []
 }>()
+
+/** Whether the rows have what moves them in place of their stars. */
+const isArranging = defineModel<boolean>('isArranging', { required: true })
 
 const mesh = useMeshStore()
 const store = useMeshMessagesStore()
@@ -144,7 +139,6 @@ watch(
   { immediate: true },
 )
 
-const isArranging = ref(false)
 const arranged = computed(() => store.arrangedByKind[props.kind])
 /** The conversations this one can be moved among, itself included. */
 const groupOf = (key: string): string[] => movableAmong(arranged.value, props.kind, key)
@@ -152,6 +146,7 @@ const groupOf = (key: string): string[] => movableAmong(arranged.value, props.ki
 const canArrange = computed(
   () => props.searchText.trim() === '' && matches.value.some(({ key }) => groupOf(key).length > 1),
 )
+defineExpose({ canArrange })
 const isFavourite = (key: string): boolean => store.arrangement.favourites.includes(key)
 const moveOutcome = ref('')
 
@@ -252,12 +247,6 @@ async function goBack(): Promise<void> {
 
 .mesh-conversations-note:not(:empty) {
   padding: 18px var(--mesh-panel-gutter, 20px);
-}
-
-.mesh-conversations-arrange {
-  display: flex;
-  justify-content: flex-end;
-  padding: 13px var(--mesh-panel-gutter, 20px) 0;
 }
 
 .mesh-conversations-row--dragged {

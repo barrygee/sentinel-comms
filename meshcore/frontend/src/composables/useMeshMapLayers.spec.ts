@@ -179,6 +179,18 @@ describe('useMeshMapLayers', () => {
       })
     })
 
+    it('is left again by a second click, and another node takes its place', () => {
+      const { map, store, onStyleLoaded } = runLayers()
+      const log = useMeshLogStore()
+      store.setNodes(NODES)
+      onStyleLoaded(map.asMap)
+      click(map, 'a')
+      click(map, 'b')
+      expect(log.chosenNode).toEqual({ filter: 'node', publicKey: 'b' })
+      click(map, 'b')
+      expect(log.chosenNode).toBeNull()
+    })
+
     it('stays on the map past its time for as long as the log is for it', async () => {
       const { map, store, onStyleLoaded } = runLayers(undefined, { nodesShownForMinutes: ref(1) })
       const log = useMeshLogStore()

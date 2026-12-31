@@ -1,13 +1,15 @@
 <template>
   <section class="mesh-list-pane" :aria-label="label">
     <div class="mesh-list-pane-header">
-      <BaseSearchField
-        v-model="searchText"
-        class="mesh-list-pane-search"
-        variant="panel"
-        :label="searchLabel"
-        :placeholder="searchPlaceholder"
-      />
+      <slot name="heading">
+        <BaseSearchField
+          v-model="searchText"
+          class="mesh-list-pane-search"
+          variant="panel"
+          :label="searchLabel"
+          :placeholder="searchPlaceholder"
+        />
+      </slot>
       <slot name="actions" />
     </div>
     <slot />
@@ -15,7 +17,10 @@
 </template>
 
 <script setup lang="ts">
-/** The frame of a list beside the map: its search, any buttons after that, and the list under them. */
+/**
+ * The frame of a list beside the map: its search, or a heading in its place, any buttons after
+ * that, and the list under them.
+ */
 import BaseSearchField from '@sentinel/ui/base/BaseSearchField.vue'
 
 defineProps<{
