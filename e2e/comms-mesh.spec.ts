@@ -140,6 +140,15 @@ async function openTraffic(page: Page): Promise<void> {
 }
 
 /** `openTraffic`, then shut it, so that MESHCORE has the whole map. */
+/** Colours fade from one state or theme to the next, and a scan halfway would measure neither. */
+async function finishTransitions(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const animation of document.getAnimations()) {
+      if (animation instanceof CSSTransition) animation.finish()
+    }
+  })
+}
+
 async function openMesh(page: Page): Promise<void> {
   await openTraffic(page)
   await paneButton(page, 'ALL TRAFFIC').click()
@@ -302,12 +311,7 @@ test.describe('Comms MESHCORE traffic and nodes', () => {
       await page.evaluate((value) => {
         document.documentElement.dataset.mapTheme = value
       }, theme)
-      // Not halfway through a button's fade from the last theme.
-      await page.evaluate(() =>
-        document.getAnimations().forEach((animation) => {
-          if (animation instanceof CSSTransition) animation.finish()
-        }),
-      )
+      await finishTransitions(page)
       expect(await listViolations(page), theme).toEqual([])
     }
     // Back to the list it was chosen from.
@@ -469,6 +473,46 @@ test.describe('Comms MESHCORE messages', () => {
       .click()
   }
 
+  for (const theme of ['black', 'light', 'night', 'mint']) {
+    test(`adds a contact by their key, within WCAG 2.2 AA in the ${theme} theme`, async ({
+      page,
+    }) => {
+      await mockSending(page)
+      const added: unknown[] = []
+      await page.route('**/api/comms/mesh/sending/contacts', (route) => {
+        added.push(route.request().postDataJSON())
+        return route.fulfill({ status: 204 })
+      })
+      await openMesh(page)
+      await page.evaluate((name) => {
+        document.documentElement.dataset.mapTheme = name
+      }, theme)
+      await paneButton(page, 'DIRECT MESSAGES').click()
+      const panel = chat(page)
+      await panel.getByRole('button', { name: 'Add contact' }).click()
+      await panel.getByLabel('Username').fill('barney')
+      await panel.getByLabel('Password').fill('long enough')
+      await finishTransitions(page)
+      expect(await violations(page)).toEqual([])
+      await page.keyboard.press('Enter')
+
+      const key = panel.getByLabel('Public key')
+      await expect(key).toBeFocused()
+      // Written on a line, like the message box: no box of its own.
+      await expect(key).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await key.fill('not a key')
+      await page.keyboard.press('Enter')
+      await expect(panel.getByText('A public key is 64 characters')).toBeVisible()
+      await finishTransitions(page)
+      expect(await violations(page)).toEqual([])
+
+      await key.fill('AB'.repeat(32))
+      await page.keyboard.press('Enter')
+      await expect(panel.getByRole('heading', { name: 'abababab' })).toBeVisible()
+      expect(added).toEqual([{ publicKey: 'ab'.repeat(32), name: '' }])
+    })
+  }
+
   async function violations(page: Page): Promise<string[]> {
     const results = await new AxeBuilder({ page })
       .withTags(WCAG_AA_TAGS)
@@ -540,11 +584,8 @@ test.describe('Comms MESHCORE messages', () => {
     for (const theme of themes) {
       await page.evaluate((value) => {
         document.documentElement.dataset.mapTheme = value
-        // Colours fade from one theme to the next, and a scan halfway would measure neither.
-        for (const animation of document.getAnimations()) {
-          if (animation instanceof CSSTransition) animation.finish()
-        }
       }, theme)
+      await finishTransitions(page)
       const builder = new AxeBuilder({ page }).withTags(WCAG_AA_TAGS)
       for (const selector of included) builder.include(selector)
       const results = await builder.analyze()

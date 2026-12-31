@@ -60,7 +60,8 @@ class FakeConnection(CompanionSource):
         self.names = []
         self.locations = []
         self.default_scopes = []
-        self.announcements = 0
+        self.adverts = 0
+        self.added = []
         self.failure: Exception | None = None
 
     def ready_radio(self):
@@ -86,8 +87,13 @@ class FakeConnection(CompanionSource):
         if self.failure is not None:
             raise self.failure
 
-    async def announce(self):
-        self.announcements += 1
+    async def add_contact(self, contact):
+        self.added.append(contact)
+        if self.failure is not None:
+            raise self.failure
+
+    async def send_advert(self):
+        self.adverts += 1
         if self.failure is not None:
             raise self.failure
 
@@ -353,37 +359,102 @@ class TestSomeoneNotInTheContacts:
         assert ((await send(client, target={"contactKey": key})).status_code, connection.sent) == (409, [])
 
 
-class TestAnnouncing:
+class TestAddingAContact:
+    KEY = "12" * 32
+
+    async def add(self, client, key: str = KEY, **body) -> httpx.Response:
+        return await client.post("/sending/contacts", json={"publicKey": key, **body})
+
+    async def test_only_a_signed_in_browser_can(self, container, client, connection):
+        async with browser(container) as other:
+            assert (await self.add(other)).status_code == 403
+        assert connection.added == []
+        assert (await self.add(client, name="  Dave  ")).status_code == 204
+        assert connection.added == [RadioContact(self.KEY, "Dave")]
+
+    async def test_needs_a_connected_radio(self, container, client, connection):
+        connection.radio = None
+        assert (await self.add(client)).status_code == 409
+        container.apply_config(MeshcoreConfig())
+        assert (await self.add(client)).status_code == 409
+        assert connection.added == []
+
+    @pytest.mark.parametrize("key", ["", "12", "12" * 33, "zz" * 32, "AB" * 32])
+    async def test_refuses_what_is_no_key(self, client, connection, key):
+        assert (await self.add(client, key)).status_code == 422
+        assert connection.added == []
+
+    @pytest.mark.parametrize(("name", "status"), [("é" * 15 + "x", 204), ("é" * 16, 409)])
+    async def test_the_name_must_fit_the_radio(self, client, connection, name, status):
+        # 31 bytes fit, 32 don't.
+        assert (await self.add(client, name=name)).status_code == status
+        assert len(connection.added) == (status == 204)
+
+    async def test_the_radio_itself_is_no_contact(self, client, connection):
+        answer = await self.add(client, RADIO_KEY)
+        assert (answer.status_code, connection.added) == (409, [])
+        assert "own key" in answer.json()["detail"]
+
+    async def test_someone_already_there_is_left_as_they_are(self, client, connection):
+        assert (await self.add(client, ALICE.public_key, name="Someone else")).status_code == 204
+        assert connection.added == []
+
+    async def test_someone_heard_goes_by_their_own_name_unless_given_one(self, container, client, connection):
+        key = await hear_advert(container, 5, "Erin", role=1)
+        await self.add(client, key)
+        await self.add(client, key, name="Erin at work")
+        assert connection.added == [RadioContact(key, "Erin"), RadioContact(key, "Erin at work")]
+
+    async def test_someone_never_heard_can_be_without_a_name(self, client, connection):
+        assert (await self.add(client)).status_code == 204
+        assert connection.added == [RadioContact(self.KEY, None)]
+
+    async def test_a_repeater_can_not_be_one(self, container, client, connection):
+        key = await hear_advert(container, 5, "Hill", role=2)
+        answer = await self.add(client, key)
+        assert (answer.status_code, connection.added) == (409, [])
+        assert "repeater" in answer.json()["detail"]
+
+    @pytest.mark.parametrize(
+        ("failure", "status"), [(RadioRefusedError("full"), 502), (OutcomeUnknownError("silence"), 504)]
+    )
+    async def test_says_why_it_failed(self, client, connection, failure, status):
+        connection.failure = failure
+        answer = await self.add(client)
+        assert (answer.status_code, answer.json()["detail"]) == (status, str(failure))
+
+
+class TestSendingAdverts:
     @staticmethod
-    async def announce(client) -> httpx.Response:
+    async def send_advert(client) -> httpx.Response:
         return await client.post("/sending/announcement", json={})
 
     async def test_only_a_signed_in_browser_can(self, container, client, connection):
         async with browser(container) as other:
-            assert (await self.announce(other)).status_code == 403
-        assert connection.announcements == 0
-        assert (await self.announce(client)).status_code == 204
-        assert connection.announcements == 1
+            assert (await self.send_advert(other)).status_code == 403
+        assert connection.adverts == 0
+        assert (await self.send_advert(client)).status_code == 204
+        assert connection.adverts == 1
 
     async def test_needs_a_connected_radio(self, container, client, connection):
         connection.radio = None
-        assert (await self.announce(client)).status_code == 409
+        assert (await self.send_advert(client)).status_code == 409
         container.apply_config(MeshcoreConfig())
-        assert (await self.announce(client)).status_code == 409
-        assert connection.announcements == 0
+        assert (await self.send_advert(client)).status_code == 409
+        assert connection.adverts == 0
 
     async def test_waits_ten_minutes_between_two(self, client, connection, monkeypatch):
         now = time.time()
         monkeypatch.setattr(message_sender.time, "time", lambda: now)
-        await self.announce(client)
-        too_soon = await self.announce(client)
+        await self.send_advert(client)
+        too_soon = await self.send_advert(client)
         assert (too_soon.status_code, too_soon.headers["Retry-After"]) == (429, "600")
-        assert "just announced" in too_soon.json()["detail"]
+        assert "just sent" in too_soon.json()["detail"]
         monkeypatch.setattr(message_sender.time, "time", lambda: now + 599)
-        assert (await self.announce(client)).status_code == 429
+        assert (await self.send_advert(client)).status_code == 429
         monkeypatch.setattr(message_sender.time, "time", lambda: now + 601)
-        assert (await self.announce(client)).status_code == 204
-        assert connection.announcements == 2
+        assert (await self.send_advert(client)).status_code == 204
+        assert connection.adverts == 2
 
     @pytest.mark.parametrize(
         ("failure", "status", "next_status"),
@@ -396,17 +467,17 @@ class TestAnnouncing:
     )
     async def test_says_why_it_failed(self, client, connection, failure, status, next_status):
         connection.failure = failure
-        answer = await self.announce(client)
+        answer = await self.send_advert(client)
         assert (answer.status_code, answer.json()["detail"]) == (status, str(failure))
         connection.failure = None
-        assert (await self.announce(client)).status_code == next_status
+        assert (await self.send_advert(client)).status_code == next_status
 
     async def test_counts_towards_the_hours_airtime(self, client, connection, monkeypatch):
         monkeypatch.setattr(message_sender, "message_airtime_s", lambda _bytes, _settings: 10.0)
         monkeypatch.setattr(message_sender, "hourly_allowance_s", lambda _settings: 15.0)
         now = time.time()
         monkeypatch.setattr(message_sender.time, "time", lambda: now)
-        await self.announce(client)
+        await self.send_advert(client)
         full = await send(client)
         assert (full.status_code, full.headers["Retry-After"], connection.sent) == (429, "3600", [])
         # An hour later it no longer does.
@@ -415,8 +486,8 @@ class TestAnnouncing:
 
     async def test_is_refused_when_the_hour_is_used_up(self, client, connection, monkeypatch):
         monkeypatch.setattr(message_sender, "hourly_allowance_s", lambda _settings: 0.0)
-        assert (await self.announce(client)).status_code == 429
-        assert connection.announcements == 0
+        assert (await self.send_advert(client)).status_code == 429
+        assert connection.adverts == 0
 
 
 class TestAfterwards:

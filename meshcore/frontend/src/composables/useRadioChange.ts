@@ -1,8 +1,6 @@
 import { ref, type Ref } from 'vue'
-import { MeshApiError } from '../api/meshApi'
+import { MeshApiError, SIGN_IN_NEEDED_STATUS } from '../api/meshApi'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
-
-const SIGN_IN_NEEDED_STATUS = 403
 // Every change has a route, so only a server from before it was added has none.
 const SERVER_OUT_OF_DATE_STATUS = 404
 const SERVER_OUT_OF_DATE =

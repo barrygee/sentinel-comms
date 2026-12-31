@@ -352,21 +352,49 @@ class TestWritingToSomeoneNew:
         assert self.ERIN not in source.ready_radio().contacts
 
 
-class TestAnnouncing:
+class TestAddingAContact:
+    ERIN = RadioContact("ee" * 32, "Erin")
+
+    async def test_the_radio_keeps_them_and_transmits_nothing(self, radio, source):
+        radio.answers[frames.ADD_CONTACT] = lambda _command: [frames.OK]
+        await source.add_contact(self.ERIN)
+        (added,) = sent_commands(radio)
+        assert added[:36] == bytes([frames.ADD_CONTACT]) + b"\xee" * 32 + bytes([1, 0, 255])
+        assert b"Erin\0" in added
+        assert self.ERIN in source.ready_radio().contacts
+
+    @pytest.mark.parametrize(
+        ("answer", "failure", "reason"),
+        [
+            ([frames.ERROR], RadioRefusedError, "Its list may be full"),
+            ([], OutcomeUnknownError, "may or may not have been added"),
+        ],
+    )
+    async def test_says_why_it_did_not(self, radio, source, answer, failure, reason):
+        radio.answers[frames.ADD_CONTACT] = lambda _command: answer
+        with pytest.raises(failure, match=reason):
+            await source.add_contact(self.ERIN)
+        assert self.ERIN not in source.ready_radio().contacts
+
+
+class TestSendingAdverts:
     async def test_goes_out_once_through_every_repeater(self, radio, source):
         radio.answers[frames.SEND_ADVERT] = lambda _command: [frames.OK]
-        await source.announce()
+        await source.send_advert()
         # The 1 asks for a flood: without it, only those in direct reach would hear.
         assert [command for command in radio.commands if command[0] == frames.SEND_ADVERT] == [b"\x07\x01"]
 
     @pytest.mark.parametrize(
         ("answer", "failure", "reason"),
-        [([frames.ERROR], RadioRefusedError, "refused to announce"), ([], OutcomeUnknownError, "may or may not")],
+        [
+            ([frames.ERROR], RadioRefusedError, "refused to send its advert"),
+            ([], OutcomeUnknownError, "may or may not"),
+        ],
     )
     async def test_says_why_it_did_not(self, radio, source, answer, failure, reason):
         radio.answers[frames.SEND_ADVERT] = lambda _command: answer
         with pytest.raises(failure, match=reason):
-            await source.announce()
+            await source.send_advert()
 
 
 class TestScope:

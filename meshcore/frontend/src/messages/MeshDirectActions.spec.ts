@@ -11,17 +11,22 @@ import { clickOption, openOptions, optionLabel } from '../testing/selectMenus'
 import MeshDirectActions from './MeshDirectActions.vue'
 
 /**
- * Writing to someone new, and announcing the radio. What matters: only people are offered, never
- * the operator's own radios, and what came of announcing is said.
+ * Writing to someone new, adding a contact, and sending the radio's advert. What matters: only people
+ * are offered, never the operator's own radios, a key is checked before the radio is asked, and what
+ * came of it all is said.
  */
 
-const announceRadio = vi.fn<MeshApi['announceRadio']>()
+const addContact = vi.fn<MeshApi['addContact']>()
+const sendAdvert = vi.fn<MeshApi['sendAdvert']>()
+const signInToSend = vi.fn<MeshApi['signInToSend']>()
 
 enableAutoUnmount(afterEach)
 beforeEach(() => {
   setActivePinia(createPinia())
   document.body.innerHTML = ''
-  announceRadio.mockReset().mockResolvedValue(undefined)
+  addContact.mockReset().mockResolvedValue(undefined)
+  sendAdvert.mockReset().mockResolvedValue(undefined)
+  signInToSend.mockReset().mockResolvedValue(undefined)
   useMeshMessagesStore().receive([], meshSending())
   useMeshStore().setNodes([
     meshNode('aa', { name: 'Alice', role: 'companion', lastActiveAt: HEARD_AT }),
@@ -34,18 +39,17 @@ beforeEach(() => {
 
 function mountActions() {
   const actions = mount(MeshDirectActions, {
-    props: { api: { announceRadio } },
+    props: { api: { addContact, sendAdvert, signInToSend } },
     attachTo: document.body,
   })
-  const announceButton = () =>
-    actions.findAll('button').find((found) => found.text() === 'Announce')
+  const advertButton = () => actions.findAll('button').find((found) => found.text() === 'Advert')
   return {
     actions,
     picker: () => actions.get('[role="combobox"][aria-label="New message to"]'),
-    announceButton,
+    advertButton,
     outcome: () => actions.get('[aria-live="polite"]').text(),
-    announce: async () => {
-      await announceButton()!.trigger('click')
+    pressAdvert: async () => {
+      await advertButton()!.trigger('click')
       await flushPromises()
     },
   }
@@ -76,39 +80,173 @@ describe('MeshDirectActions', () => {
     expect(openOptions()).toEqual([])
   })
 
-  it('announces the radio, once at a time, and says so', async () => {
+  it('sends the advert, once at a time, and says so', async () => {
     const answer = deferred<void>()
-    announceRadio.mockReturnValueOnce(answer.promise)
-    const { announceButton, announce, outcome } = mountActions()
-    await announce()
-    expect(announceButton()!.attributes('disabled')).toBeDefined()
+    sendAdvert.mockReturnValueOnce(answer.promise)
+    const { advertButton, pressAdvert, outcome } = mountActions()
+    await pressAdvert()
+    expect(advertButton()!.attributes('disabled')).toBeDefined()
     expect(outcome()).toBe('')
     answer.resolve()
     await flushPromises()
-    expect(announceRadio).toHaveBeenCalledOnce()
-    expect(outcome()).toBe('Announced.')
-    expect(announceButton()!.attributes('disabled')).toBeUndefined()
+    expect(sendAdvert).toHaveBeenCalledOnce()
+    expect(outcome()).toBe('Advert sent.')
+    expect(advertButton()!.attributes('disabled')).toBeUndefined()
   })
 
   it.each([
     ['the API’s reason', new MeshApiError(503, 'x', 'The radio is busy.'), 'The radio is busy.'],
-    ['that it failed, with no reason', new Error('down'), 'The radio could not be announced.'],
+    ['that it failed, with no reason', new Error('down'), 'The advert could not be sent.'],
     [
       'that it failed, when the API gives no reason',
       new MeshApiError(500, 'x'),
-      'The radio could not be announced.',
+      'The advert could not be sent.',
     ],
   ])('says %s', async (_label, error, expected) => {
-    announceRadio.mockRejectedValueOnce(error)
-    const { announce, outcome, announceButton } = mountActions()
-    await announce()
+    sendAdvert.mockRejectedValueOnce(error)
+    const { pressAdvert, outcome, advertButton } = mountActions()
+    await pressAdvert()
     expect(outcome()).toBe(expected)
-    expect(announceButton()!.attributes('disabled')).toBeUndefined()
+    expect(advertButton()!.attributes('disabled')).toBeUndefined()
   })
 
-  it('announces only from a browser that has signed in to send', () => {
+  it('sends an advert only from a browser that has signed in to send', () => {
     useMeshMessagesStore().setSignedIn(false)
-    expect(mountActions().announceButton()).toBeUndefined()
+    expect(mountActions().advertButton()).toBeUndefined()
+  })
+
+  describe('adding a contact', () => {
+    const KEY = 'ab'.repeat(32)
+
+    async function openForm() {
+      const { actions, outcome, pressAdvert } = mountActions()
+      const button = (name: string) =>
+        actions.findAll('button').find((found) => found.text() === name)!
+      const field = (label: string) => {
+        const caption = actions.findAll('label').find((found) => found.text() === label)!
+        return actions.get<HTMLInputElement>(`[id="${caption.attributes('for')}"]`)
+      }
+      const submit = async () => {
+        await actions.get('form').trigger('submit')
+        await flushPromises()
+      }
+      await button('Add contact').trigger('click')
+      await flushPromises()
+      return { actions, button, field, submit, outcome, pressAdvert }
+    }
+
+    it('asks for the key, and closes again from either button', async () => {
+      const { actions, button, field } = await openForm()
+      const opener = button('Add contact')
+      for (const closer of ['Cancel', 'Add contact']) {
+        expect(opener.attributes('aria-expanded')).toBe('true')
+        expect(document.activeElement).toBe(field('Public key').element)
+        await button(closer).trigger('click')
+        expect(actions.find('form').exists()).toBe(false)
+        expect(opener.attributes('aria-expanded')).toBe('false')
+        expect(document.activeElement).toBe(opener.element)
+        await opener.trigger('click')
+        await flushPromises()
+      }
+      expect(addContact).not.toHaveBeenCalled()
+    })
+
+    it('takes a key in capitals and broken over lines, and opens their conversation', async () => {
+      const { actions, field, submit } = await openForm()
+      await field('Public key').setValue(` ${'AB'.repeat(16)} ${'ab'.repeat(16)} `)
+      await field('Name (optional)').setValue(' Dave ')
+      await submit()
+      expect(addContact).toHaveBeenCalledExactlyOnceWith(KEY, 'Dave')
+      expect(actions.emitted('start')).toEqual([[KEY]])
+      expect(actions.emitted('changed')).toHaveLength(1)
+      expect(actions.find('form').exists()).toBe(false)
+    })
+
+    it.each([
+      ['too short', KEY.slice(1)],
+      ['too long', `${KEY}a`],
+      ['not hexadecimal', `${KEY.slice(1)}g`],
+    ])('refuses a key that is %s, until it is changed', async (_label, typed) => {
+      const { actions, field, submit } = await openForm()
+      await field('Public key').setValue(typed)
+      await field('Name (optional)').element.focus()
+      await submit()
+      expect(addContact).not.toHaveBeenCalled()
+      expect(actions.text()).toContain('A public key is 64 characters')
+      expect(field('Public key').attributes('aria-invalid')).toBe('true')
+      expect(document.activeElement).toBe(field('Public key').element)
+      await field('Public key').setValue(KEY)
+      expect(actions.text()).not.toContain('A public key is 64 characters')
+    })
+
+    it('needs a key, and asks the radio once at a time', async () => {
+      const answer = deferred<void>()
+      addContact.mockReturnValueOnce(answer.promise)
+      const { button, field, submit } = await openForm()
+      expect(button('Add').attributes('disabled')).toBeDefined()
+      await field('Public key').setValue(KEY)
+      expect(button('Add').attributes('disabled')).toBeUndefined()
+      await submit()
+      await submit()
+      expect(button('Adding…').attributes('disabled')).toBeDefined()
+      expect(addContact).toHaveBeenCalledOnce()
+      answer.resolve()
+    })
+
+    it.each([
+      [
+        'the API’s reason',
+        new MeshApiError(502, 'x', 'Its list may be full.'),
+        'Its list may be full.',
+      ],
+      ['that it failed, with no reason', new Error('down'), 'The contact could not be added.'],
+    ])('says %s, and keeps what was typed', async (_label, error, expected) => {
+      addContact.mockRejectedValueOnce(error)
+      const { actions, button, field, submit } = await openForm()
+      await field('Public key').setValue(KEY)
+      await submit()
+      expect(actions.text()).toContain(expected)
+      expect(field('Public key').element.value).toBe(KEY)
+      expect(button('Add').attributes('disabled')).toBeUndefined()
+      expect(actions.emitted('start')).toBeUndefined()
+    })
+
+    it('asks a browser that hasn’t signed in to do so first', async () => {
+      useMeshMessagesStore().setSignedIn(false)
+      const { actions, field, submit } = await openForm()
+      await field('Username').setValue('barney')
+      await field('Password').setValue('long enough')
+      await submit()
+      expect(signInToSend).toHaveBeenCalledExactlyOnceWith('barney', 'long enough')
+      expect(actions.emitted('changed')).toHaveLength(1)
+      expect(document.activeElement).toBe(field('Public key').element)
+    })
+
+    it('asks to sign in again when the password was changed since', async () => {
+      addContact.mockRejectedValueOnce(new MeshApiError(403, 'x', 'Sign in first.'))
+      const { field, submit } = await openForm()
+      await field('Public key').setValue(KEY)
+      await submit()
+      expect(document.contains(field('Username').element)).toBe(true)
+    })
+
+    it('clears what was said of the last advert', async () => {
+      const { button, outcome, pressAdvert } = await openForm()
+      await button('Cancel').trigger('click')
+      await pressAdvert()
+      expect(outcome()).toBe('Advert sent.')
+      await button('Add contact').trigger('click')
+      expect(outcome()).toBe('')
+    })
+
+    it('is not offered while sending is off', () => {
+      useMeshMessagesStore().sending = meshSending({ loginSet: false })
+      expect(mountActions().actions.text()).not.toContain('Add contact')
+    })
+
+    it('has no accessibility violations', async () => {
+      expect(await axe((await openForm()).actions.element)).toHaveNoViolations()
+    })
   })
 
   it('has no accessibility violations', async () => {

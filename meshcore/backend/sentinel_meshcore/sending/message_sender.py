@@ -40,10 +40,10 @@ logger = logging.getLogger(__name__)
 
 # What fits in one packet with room to spare: the firmware cuts a longer one short, or refuses it.
 MAX_MESSAGE_BYTES = 150
-# Every repeater in reach passes an announcement on, so they are kept this far apart.
-ANNOUNCEMENT_INTERVAL_S = 600
-# The firmware keeps a name in 32 bytes, the last of them a NUL.
-MAX_RADIO_NAME_BYTES = 31
+# Every repeater in reach passes an advert on, so they are kept this far apart.
+ADVERT_INTERVAL_S = 600
+# The firmware keeps a name, its own or a contact's, in 32 bytes, the last of them a NUL.
+MAX_NAME_BYTES = 31
 _NO_RADIO = "The companion radio isn’t connected."
 
 
@@ -65,7 +65,10 @@ class SendingRadio(Protocol):
     async def set_default_scope(self, scope: str) -> None:
         """Have the radio fall back on this scope, or with "" on none; raises a SendingError when it doesn't."""
 
-    async def announce(self) -> None:
+    async def add_contact(self, contact: RadioContact) -> None:
+        """Have the radio keep someone in its contacts; raises a SendingError when it doesn't."""
+
+    async def send_advert(self) -> None:
         """Have the radio tell everyone in reach who it is; raises a SendingError when it doesn't."""
 
 
@@ -79,13 +82,11 @@ def text_limit_bytes(radio: ReadyRadio, *, on_channel: bool) -> int:
     return max(0, MAX_MESSAGE_BYTES - (_name_prefix_bytes(radio) if on_channel else 0))
 
 
-def _clean_radio_name(name: str) -> str:
+def _clean_name(name: str) -> str:
     """The name on one line, without what can't be shown; raises a SendingError when it doesn't fit the radio."""
     cleaned = " ".join(clean_text(name.encode("utf-8", errors="ignore")).split())
-    if not cleaned:
-        raise SendingRefusedError("Enter a name.")
-    if len(cleaned.encode()) > MAX_RADIO_NAME_BYTES:
-        raise SendingRefusedError(f"The name is too long: it can be {MAX_RADIO_NAME_BYTES} bytes.")
+    if len(cleaned.encode()) > MAX_NAME_BYTES:
+        raise SendingRefusedError(f"The name is too long: it can be {MAX_NAME_BYTES} bytes.")
     return cleaned
 
 
@@ -117,8 +118,8 @@ class MessageSender:
         self._choices_changed = choices_changed
         self._transmitted = transmitted
         self._find_node = find_node
-        # When the radio was last announced from here, for this hour's airtime (Unix ms).
-        self._announced_at_ms: list[int] = []
+        # When the radio last sent an advert from here, for this hour's airtime (Unix ms).
+        self._adverts_sent_at_ms: list[int] = []
         # One at a time, so that two sent together can't both fit in the last of the hour's airtime.
         self._sending = asyncio.Lock()
 
@@ -199,7 +200,9 @@ class MessageSender:
             SendingError: when it can't be, as while that radio isn't the one connected.
         """
         await self.login.require(token)
-        cleaned = _clean_radio_name(name)
+        cleaned = _clean_name(name)
+        if not cleaned:
+            raise SendingRefusedError("Enter a name.")
         await self._connection_to(public_key).set_name(cleaned)
 
     async def set_location(self, token: str, public_key: str, location: tuple[float, float] | None) -> None:
@@ -226,11 +229,34 @@ class MessageSender:
         await self._radio_changes.drop(radio.public_key, DEFAULT_SCOPE)
         await connection.set_default_scope(name)
 
-    async def announce(self, token: str) -> None:
+    async def add_contact(self, token: str, public_key: str, name: str) -> None:
+        """Add someone to the radio's contacts by their key, heard or not, so that it can read what they send.
+
+        ``name`` may be "": their own next advert gives it. Someone already there is left as they are.
+
+        Raises:
+            SendingError: when they can't be added, as when the key is known to be a repeater's.
+        """
+        await self.login.require(token)
+        cleaned = _clean_name(name)
+        connection = self._current_radio()
+        radio = connection.ready_radio() if connection is not None else None
+        if connection is None or radio is None:
+            raise SendingRefusedError(_NO_RADIO)
+        if public_key == radio.public_key:
+            raise SendingRefusedError("That is this radio’s own key.")
+        if any(contact.public_key == public_key for contact in radio.contacts):
+            return
+        node = self._find_node(public_key)
+        if node is not None and node.role != NodeRole.COMPANION.name.lower():
+            raise SendingRefusedError("That key belongs to a node that can’t be written to, such as a repeater.")
+        await connection.add_contact(RadioContact(public_key, cleaned or (node.name if node else None)))
+
+    async def send_advert(self, token: str) -> None:
         """Have the radio tell everyone in reach who it is. Only those who have heard that can write to it.
 
         Raises:
-            SendingError: when it isn't announced, or may not have been; its text says why.
+            SendingError: when the advert isn't sent, or may not have been; its text says why.
         """
         await self.login.require(token)
         async with self._sending:
@@ -239,16 +265,16 @@ class MessageSender:
             if connection is None or radio is None:
                 raise SendingRefusedError(_NO_RADIO)
             now_ms = int(time.time() * 1000)
-            wait_s = math.ceil(max(self._announced_at_ms, default=0) / 1000 + ANNOUNCEMENT_INTERVAL_S - now_ms / 1000)
+            wait_s = math.ceil(max(self._adverts_sent_at_ms, default=0) / 1000 + ADVERT_INTERVAL_S - now_ms / 1000)
             if wait_s > 0:
-                raise SendingLimitedError(f"The radio was just announced. {_try_again_in(wait_s)}", wait_s)
+                raise SendingLimitedError(f"An advert was just sent. {_try_again_in(wait_s)}", wait_s)
             await self._check_airtime(radio, MAX_MESSAGE_BYTES)
             try:
-                await connection.announce()
+                await connection.send_advert()
             except OutcomeUnknownError:
-                self._announced_at_ms.append(now_ms)
+                self._adverts_sent_at_ms.append(now_ms)
                 raise
-            self._announced_at_ms.append(now_ms)
+            self._adverts_sent_at_ms.append(now_ms)
 
     async def send(
         self,
@@ -332,14 +358,14 @@ class MessageSender:
         return cleaned
 
     async def _check_airtime(self, radio: ReadyRadio, text_bytes: int) -> None:
-        """Refuse a message, or an announcement, that would take this hour's over what the band allows."""
+        """Refuse a message, or an advert, that would take this hour's over what the band allows."""
         now_ms = int(time.time() * 1000)
         sent = await self._reader.sent_since(now_ms - HOUR_S * 1000)
-        self._announced_at_ms = [at_ms for at_ms in self._announced_at_ms if at_ms > now_ms - HOUR_S * 1000]
-        # An announcement is about as long as the longest message.
+        self._adverts_sent_at_ms = [at_ms for at_ms in self._adverts_sent_at_ms if at_ms > now_ms - HOUR_S * 1000]
+        # An advert is about as long as the longest message.
         used = sorted(
             [(message.recorded_at_ms, _airtime_of(message, radio.settings)) for message in sent]
-            + [(at_ms, message_airtime_s(MAX_MESSAGE_BYTES, radio.settings)) for at_ms in self._announced_at_ms]
+            + [(at_ms, message_airtime_s(MAX_MESSAGE_BYTES, radio.settings)) for at_ms in self._adverts_sent_at_ms]
         )
         over_s = (
             sum(airtime_s for _, airtime_s in used)

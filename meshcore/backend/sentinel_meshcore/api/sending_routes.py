@@ -95,6 +95,13 @@ class RadioNameRequest(_Request):
     name: str = Field(min_length=1, max_length=64)
 
 
+class NewContactRequest(_Request):
+    """Someone to add to the radio's contacts. Without a name, they get one from their own next advert."""
+
+    public_key: str = Field(alias="publicKey", pattern=r"^[0-9a-f]{64}$")
+    name: str = Field(default="", max_length=64)
+
+
 class RadioLocationRequest(_Request):
     """Where a radio is, in degrees. Both null removes its location."""
 
@@ -334,14 +341,26 @@ def create_sending_router(sender: MessageSender) -> APIRouter:
         except SendingError as exc:
             _refuse(exc)
 
+    @router.post("/sending/contacts", status_code=204)
+    async def add_contact(body: NewContactRequest, token: SendingToken = "") -> None:
+        """Add someone to the companion radio's contacts by their public key. Nothing is transmitted.
+
+        409 is a key that can't be written to, or an unfit name. The other errors are those of sending a
+        message, with the reason.
+        """
+        try:
+            await sender.add_contact(token, body.public_key, body.name)
+        except SendingError as exc:
+            _refuse(exc)
+
     @router.post("/sending/announcement", status_code=204)
-    async def announce_radio(token: SendingToken = "") -> None:
+    async def send_advert(token: SendingToken = "") -> None:
         """Have the companion radio tell everyone in reach who it is, once. It can only be written to by those who heard.
 
         The errors are those of sending a message, with the reason; 429 is also one too soon after the last.
         """
         try:
-            await sender.announce(token)
+            await sender.send_advert(token)
         except SendingError as exc:
             _refuse(exc)
 
