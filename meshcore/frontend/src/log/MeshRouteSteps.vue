@@ -4,8 +4,8 @@
     <ol class="mesh-route-steps-list">
       <li v-for="(step, index) in steps" :key="index" class="mesh-route-step">
         <span class="mesh-route-step-number" aria-hidden="true">{{ index + 1 }}</span>
-        <span class="mesh-route-step-part">{{ step.part }}</span>
         <div class="mesh-route-step-text">
+          <span class="mesh-route-step-part">{{ step.part }}</span>
           <strong class="mesh-route-step-name"><MeshRouteStopName :stop="step.stop" /></strong>
           <span v-if="step.known" class="mesh-route-step-detail">{{ step.known }}</span>
           <span v-if="step.uncertainty" class="mesh-route-step-detail">{{ step.uncertainty }}</span>
@@ -57,12 +57,16 @@ function knownOf(stop: MeshRouteStop): string | null {
   if (stop.publicKey === null) return null
   const node = mesh.nodes.get(stop.publicKey)
   const position = nodePosition(stop)
-  return [
-    ...(node ? [MESH_NODE_SYMBOLS[node.role].label] : []),
-    `key ${shortKey(stop.publicKey)}`,
-    // Kept on one line: half a position reads as something else.
-    position ? positionLabel(position).replace(' ', '\u00a0') : 'position not known',
-  ].join(' · ')
+  return (
+    [
+      ...(node ? [MESH_NODE_SYMBOLS[node.role].label] : []),
+      `key ${shortKey(stop.publicKey)}`,
+      position ? positionLabel(position) : 'position not known',
+    ]
+      // Where it takes two lines it breaks between facts, never within one or before a dot.
+      .map((fact) => fact.replaceAll(' ', '\u00a0'))
+      .join('\u00a0· ')
+  )
 }
 
 function uncertaintyOf({ namedAs, candidates }: MeshRouteStop): string {
@@ -98,18 +102,18 @@ function uncertaintyOf({ namedAs, candidates }: MeshRouteStop): string {
 .mesh-route-step {
   position: relative;
   display: grid;
-  grid-template-columns: 18px 92px minmax(0, 1fr);
+  grid-template-columns: 18px minmax(0, 1fr);
   align-items: baseline;
   gap: 10px;
-  padding-bottom: 24px;
+  padding-bottom: 16px;
 }
 
 /* The way on to the next step. */
 .mesh-route-step:not(:last-child)::before {
   content: '';
   position: absolute;
-  top: 26px;
-  bottom: 6px;
+  top: 24px;
+  bottom: 4px;
   left: 8px;
   width: 1px;
   background: currentcolor;
@@ -127,7 +131,6 @@ function uncertaintyOf({ namedAs, candidates }: MeshRouteStop): string {
 
 .mesh-route-step-text {
   display: grid;
-  gap: 4px;
   overflow-wrap: anywhere;
 }
 
