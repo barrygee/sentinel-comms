@@ -7,11 +7,13 @@
       :aria-current="open || undefined"
       @click="emit('choose')"
     >
-      <span class="mesh-conversation-row-name">{{ conversation.label }}</span>
-      <span v-if="unread > 0" class="mesh-conversation-row-unread"
-        >{{ unread }}<MeshHiddenText> unread</MeshHiddenText></span
-      >
-      <span v-else-if="latest && !conversation.isChannel" class="mesh-conversation-row-time">{{
+      <span class="mesh-conversation-row-title">
+        <span class="mesh-conversation-row-name">{{ conversation.label }}</span>
+        <span v-if="unread > 0" class="mesh-conversation-row-unread"
+          >{{ unread }}<MeshHiddenText> unread</MeshHiddenText></span
+        >
+      </span>
+      <span v-if="latest && !conversation.isChannel" class="mesh-conversation-row-time">{{
         logTime(latest.recordedAt, now)
       }}</span>
       <span class="mesh-conversation-row-latest">{{ latestText }}</span>
@@ -98,6 +100,13 @@ defineExpose({
   color: var(--mesh-focus-ink, #000000);
 }
 
+.mesh-conversation-row-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
 /* The type of a row in the FILTER panes of the host's other sections: 13px, then 10px. */
 .mesh-conversation-row-name,
 .mesh-conversation-row-latest {
@@ -124,24 +133,19 @@ defineExpose({
   grid-column: 1 / -1;
 }
 
+/* Plain text after the name it counts for, in the accent the list marks things with. */
 .mesh-conversation-row-unread {
   position: relative;
-  min-width: 18px;
-  padding: 1px 5px;
-  box-sizing: border-box;
-  background: var(--mesh-focus-bg, #ffffff);
-  color: var(--mesh-focus-ink, #000000);
-  font-size: 10px;
-  font-weight: 700;
-  text-align: center;
+  flex: none;
+  color: var(--mesh-accent-ink, #ffffff);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
 }
 
-.mesh-conversation-row:focus-visible > * {
-  color: inherit;
-}
-
+.mesh-conversation-row:focus-visible > *,
 .mesh-conversation-row:focus-visible .mesh-conversation-row-unread {
-  background: var(--mesh-focus-ink, #000000);
-  color: var(--mesh-focus-bg, #ffffff);
+  color: inherit;
 }
 </style>

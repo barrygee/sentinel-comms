@@ -179,12 +179,11 @@ describe('the list', () => {
     expect(rows()).toEqual(['#testBob: latest'])
     await wrapper.setProps({ kind: 'direct' })
     expect(rows()).toEqual(['AliceNo messages yet'])
-    useMeshMessagesStore().messages = [
-      meshMessage(4, { ...alice, text: 'hi' }),
-      meshMessage(3, { senderName: null }),
-    ]
+    const unread = meshMessage(4, { ...alice, text: 'hi' })
+    useMeshMessagesStore().messages = [unread, meshMessage(3, { senderName: null })]
     await nextTick()
-    expect(rows()).toEqual(['Alice1 unreadhi'])
+    expect(wrapper.get('.mesh-conversation-row-title').text()).toBe('Alice1 unread')
+    expect(rows()).toEqual([`Alice1 unread${logTime(unread.recordedAt, Date.now())}hi`])
     await wrapper.setProps({ kind: 'channels' })
     expect(rows()).toEqual(['#test1 unreadmessage 3'])
     useMeshMessagesStore().messages = [meshMessage(5, { ...alice, direction: 'out', text: 'yo' })]
