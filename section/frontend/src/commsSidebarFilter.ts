@@ -28,7 +28,7 @@ import {
  * One layer at a time (each is hundreds of markers), saved as
  * `comms.defaultLayers` at once.
  *
- * MESH is a parent too: ALL TRAFFIC, CHANNELS, DIRECT and NODES beneath it open
+ * MESH is a parent too: ALL TRAFFIC, CHANNELS, DIRECT MESSAGES and NODES beneath it open
  * their lists in the pane, and choosing it starts on ALL TRAFFIC. Choosing the open
  * one again, or MESH itself, shuts it and leaves the whole map.
  *
