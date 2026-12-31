@@ -175,14 +175,13 @@ export function boxShapedAs(
   )
 }
 
-/** Where a window opens for an area `drawn` in the same room: on the side the area isn't. */
-export function openingBox(drawn: FloatingBox | null, room: FloatingRoom): FloatingBox {
+/** Where a window opens in its room: the top right corner. */
+export function openingBox(room: FloatingRoom): FloatingBox {
   const width = Math.min(OPENING_WIDTH_PX, room.width * OPENING_WIDTH_SHARE)
   const height = Math.min(OPENING_HEIGHT_PX, room.height * OPENING_HEIGHT_SHARE)
-  const isDrawnOnRight = drawn !== null && drawn.left + drawn.width / 2 > room.left + room.width / 2
   return fitInRoom(
     {
-      left: isDrawnOnRight ? room.left : room.left + room.width - width,
+      left: room.left + room.width - width,
       top: room.top,
       width,
       height,
