@@ -12,7 +12,7 @@ import type { ExpectedLeg } from './expectedLegs'
 import { MeshLivePacketsLayer } from './MeshLivePacketsLayer'
 import { MeshTrafficCanvas } from './MeshTrafficCanvas'
 import { MESH_PALETTES } from './meshPalette'
-import { LEG_DURATION_MS, WHOLE_WAY_FADE_MS, TRAIL_FADE_MS } from './packetAnimation'
+import { LEG_DURATION_MS, WHOLE_WAY_FADE_MS, TRAIL_FADE_MS, type RouteLeg } from './packetAnimation'
 import { RING_COUNT, RING_DURATION_MS, RING_INTERVAL_MS } from './transmissionRing'
 
 /**
@@ -109,6 +109,20 @@ describe('MeshLivePacketsLayer', () => {
     layer.play(meshPacket('bb', { route: oneHop }), true)
     vi.advanceTimersByTime(LEG_DURATION_MS / 2)
     expect(packets()).toHaveLength(2)
+  })
+
+  it('moves a host’s own packet along legs already worked out, each once', () => {
+    const { layer, trails, packets } = drawnLayer()
+    const first = { from: [0, 0], to: [1, 0], certain: true } as RouteLeg
+    const second = { from: [1, 0], to: [2, 0], certain: false } as RouteLeg
+    layer.playLegs('host packet', 'other', [first])
+    layer.playLegs('host packet', 'other', [first, second])
+    vi.advanceTimersByTime(LEG_DURATION_MS / 2)
+    expect(packets().map(({ kind }) => kind)).toEqual(['other', 'other'])
+    expect(trails().map(({ from, certain }) => [from, certain])).toEqual([
+      [[0, 0], true],
+      [[1, 0], false],
+    ])
   })
 
   it('draws uncertain hops only when they are wanted', () => {
@@ -215,6 +229,22 @@ describe('MeshLivePacketsLayer', () => {
       const places = packets().map(({ at }) => at)
       expect(places).toHaveLength(2)
       expect(places.filter(([, latitude]) => latitude! > 0.1)).toHaveLength(1)
+    })
+
+    it('draws a host’s own routes the same way, keeping each hop until all are made', () => {
+      const { layer, trails } = drawnLayer()
+      layer.replayLegs('other', [
+        [{ from: [0, 0], to: [1, 0], certain: true }],
+        [
+          { from: [0, 0], to: [1, 0], certain: true },
+          { from: [1, 0], to: [2, 0], certain: true },
+        ],
+      ])
+      vi.advanceTimersByTime(2 * LEG_DURATION_MS + 1_000)
+      expect(trails().map(({ from, opacity }) => [from, opacity])).toEqual([
+        [[0, 0], 0.8],
+        [[1, 0], 0.8],
+      ])
     })
 
     it('keeps the whole way on the map until it has arrived everywhere, then clears it', () => {

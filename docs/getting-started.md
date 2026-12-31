@@ -82,7 +82,7 @@ If you already run a KISS TNC on your network, such as Direwolf, put its address
 1. Click a station on the map, or pick it from the list. The buttons under **APRS** show one kind at a time, such as weather.
 2. Look under **ROUTE** in its details.
 
-**You should see:** a line on the map from the station, through each digipeater that passed it on, to you. A dashed line means part of the way isn't known.
+**You should see:** the packet's way drawn on the map from the station, through each digipeater that passed it on, to you, then fading. Packets also move across the map like this as they are heard. A dashed line means part of the way isn't known.
 
 ## 8. Add a MeshCore radio
 

@@ -55,15 +55,22 @@ export class MeshLivePacketsLayer {
    * of its route, so only the hops not drawn for it yet are drawn.
    */
   play(packet: MeshPacket, uncertainHopsShown: boolean): void {
+    const legs = routeLegs(packet.hearing.route).filter((leg) => leg.certain || uncertainHopsShown)
+    this.playLegs(packet.hash, meshPacketKind(packet.type), legs)
+  }
+
+  /**
+   * As {@link play}, for a route already worked out, so that a host's other packets can move
+   * just as the mesh's do. Legs already drawn for the packet called `packetKey` are left out.
+   */
+  playLegs(packetKey: string, kind: MeshPacketKind, routeOfPacket: readonly RouteLeg[]): void {
     // A hidden page draws no frames, so its packets would all set off together on return.
     if (!this.isShown || document.hidden) return
-    const drawn = this.hopsDrawnFor(packet.hash)
-    const legs = routeLegs(packet.hearing.route).filter(
-      (leg) => (leg.certain || uncertainHopsShown) && !drawn.has(legKey(leg)),
-    )
+    const drawn = this.hopsDrawnFor(packetKey)
+    const legs = routeOfPacket.filter((leg) => !drawn.has(legKey(leg)))
     if (legs.length === 0) return
     for (const leg of legs) drawn.add(legKey(leg))
-    this.animate({ kind: meshPacketKind(packet.type), legs, startedAt: performance.now() })
+    this.animate({ kind, legs, startedAt: performance.now() })
   }
 
   /**
@@ -94,13 +101,19 @@ export class MeshLivePacketsLayer {
    * seen. Uncertain hops are always drawn: the operator asked for all of it.
    */
   replay({ type, hearings }: MeshPacketDetail): void {
+    this.replayLegs(
+      meshPacketKind(type),
+      hearings.map(({ route }) => routeLegs(route)),
+    )
+  }
+
+  /** As {@link replay}, for routes already worked out. */
+  replayLegs(kind: MeshPacketKind, routes: readonly RouteLeg[][]): void {
     if (!this.isShown) return
-    const kind = meshPacketKind(type)
     const startedAt = performance.now()
     const drawn = new Set<string>()
     const branches: WayBranch[] = []
-    for (const { route } of hearings) {
-      const allLegs = routeLegs(route)
+    for (const allLegs of routes) {
       // Observers share the start of a flooded packet's route: draw it once, and
       // set off along the rest when the packet gets there.
       const firstNew = allLegs.findIndex((leg) => !drawn.has(legKey(leg)))
