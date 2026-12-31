@@ -125,34 +125,42 @@ const traffic = (page: Page) => page.getByRole('region', { name: 'Mesh traffic' 
 /** The chat, on whichever kind of conversation is chosen. */
 const chat = (page: Page) => page.getByRole('region', { name: /^Mesh (channels|direct messages)$/ })
 /** A button under MESH in the sidebar's rail. */
-const paneButton = (page: Page, name: 'TRAFFIC' | 'CHANNELS' | 'DIRECT' | 'NODES') =>
+const paneButton = (page: Page, name: 'ALL TRAFFIC' | 'CHANNELS' | 'DIRECT' | 'NODES') =>
   page.getByRole('button', { name, exact: true })
 /** The key's button, among the map rail's layers. */
 const keyButton = (page: Page) => page.getByRole('button', { name: 'Key', exact: true })
 
-/** Open `/comms/`, choose MESH in the FILTER pane, and wait for the buttons under it. */
-async function openMesh(page: Page): Promise<void> {
+/** Open `/comms/` and choose MESH in the FILTER pane, which starts on its traffic beside the map. */
+async function openTraffic(page: Page): Promise<void> {
   await page.goto('/comms/')
   await waitForShellHydration(page)
   await page.locator('[data-tab="search"]').click()
   await page.getByRole('button', { name: 'MESH', exact: true }).click()
-  await expect(paneButton(page, 'NODES')).toBeVisible({ timeout: 10_000 })
+  await expect(traffic(page)).toBeVisible({ timeout: 10_000 })
 }
 
-/** Open the traffic beside the map. */
-async function openTraffic(page: Page): Promise<void> {
-  await openMesh(page)
-  await paneButton(page, 'TRAFFIC').click()
-  await expect(traffic(page)).toBeVisible()
+/** `openTraffic`, then shut it, so that MESH has the whole map. */
+async function openMesh(page: Page): Promise<void> {
+  await openTraffic(page)
+  await paneButton(page, 'ALL TRAFFIC').click()
+  await expect(traffic(page)).toHaveCount(0)
 }
 
-/** `openMesh` on a phone, where the sidebar MESH is chosen in covers the map. */
+/** Choose MESH on a phone, where that puts the sidebar over the map away. */
 async function openMeshOnPhone(page: Page): Promise<void> {
   await page.setViewportSize({ width: 375, height: 667 })
   await page.goto('/comms/')
   await waitForShellHydration(page)
   await page.getByRole('button', { name: 'Toggle map sidebar' }).click()
   await page.getByRole('button', { name: 'MESH', exact: true }).click()
+  await expect(page.locator('body')).not.toHaveAttribute('data-sidebar-open')
+}
+
+/** `openMeshOnPhone`, then bring the sidebar back, on the traffic MESH starts with. */
+async function openTrafficOnPhone(page: Page): Promise<void> {
+  await openMeshOnPhone(page)
+  await page.getByRole('button', { name: 'Toggle map sidebar' }).click()
+  await expect(traffic(page)).toBeVisible()
 }
 
 test.describe('Comms MESH key', () => {
@@ -363,8 +371,7 @@ test.describe('Comms MESH traffic and nodes', () => {
   })
 
   test('the nodes fit a phone, and make way for one shown on the map', async ({ page }) => {
-    await openMeshOnPhone(page)
-    await page.getByRole('button', { name: 'Toggle map sidebar' }).click()
+    await openTrafficOnPhone(page)
     await paneButton(page, 'NODES').click()
     await nodes(page)
       .getByRole('button', { name: /^Hilltop/ })
@@ -386,9 +393,7 @@ test.describe('Comms MESH traffic and nodes', () => {
   })
 
   test('the traffic fits a phone, and makes way for a replay on the map', async ({ page }) => {
-    await openMeshOnPhone(page)
-    await page.getByRole('button', { name: 'Toggle map sidebar' }).click()
-    await paneButton(page, 'TRAFFIC').click()
+    await openTrafficOnPhone(page)
     await packetRow(page).click()
     const replay = traffic(page).getByRole('button', { name: 'Replay on map', exact: true })
     await expect(replay).toBeVisible()
@@ -655,9 +660,7 @@ test.describe('Comms MESH messages', () => {
   }
 
   test('fits a phone, where a conversation takes the list’s place', async ({ page }) => {
-    await openMeshOnPhone(page)
-    // Choosing MESH there put the sidebar away.
-    await page.getByRole('button', { name: 'Toggle map sidebar' }).click()
+    await openTrafficOnPhone(page)
     await paneButton(page, 'DIRECT').click()
     const alice = chat(page).getByRole('button', { name: /^Alice/ })
     await alice.press('Enter')

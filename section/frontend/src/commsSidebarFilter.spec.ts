@@ -71,25 +71,23 @@ describe('commsSidebarFilter', () => {
     ]
     const litIds = () => railIds().filter((id) => commsSidebarFilter.isActive(id))
 
-    it('has its panes nested beneath it while it is the layer, with none of them open', () => {
+    it('has its panes nested beneath it while it is the layer, and starts on ALL TRAFFIC', () => {
       commsSidebarFilter.select('mesh')
       expect(useCommsStore().activeLayer).toBe('mesh')
       expect(commsSidebarFilter.tabs().slice(0, 5)).toEqual([
         { id: 'mesh', label: 'MESH' },
-        { id: 'mesh:traffic', label: 'TRAFFIC', nested: true },
+        { id: 'mesh:traffic', label: 'ALL TRAFFIC', nested: true },
         { id: 'mesh:channels', label: 'CHANNELS', nested: true },
         { id: 'mesh:direct', label: 'DIRECT', nested: true },
         { id: 'mesh:nodes', label: 'NODES', nested: true },
       ])
       expect(railIds()).toEqual(MESH_RAIL)
-      expect(litIds()).toEqual(['mesh'])
+      expect(litIds()).toEqual(['mesh', 'mesh:traffic'])
     })
 
     it('opens one at a time in the pane, and shuts it when it is chosen again', () => {
       commsSidebarFilter.select('mesh')
       vi.mocked(settingsApi.put).mockClear()
-      commsSidebarFilter.select('mesh:traffic')
-      expect(litIds()).toEqual(['mesh', 'mesh:traffic'])
       expect(commsSidebarFilter.hasPane!()).toBe(true)
       commsSidebarFilter.select('mesh:direct')
       expect(litIds()).toEqual(['mesh', 'mesh:direct'])
@@ -100,12 +98,21 @@ describe('commsSidebarFilter', () => {
       expect(settingsApi.put).not.toHaveBeenCalled()
     })
 
-    it.each(['mesh', 'repeaters'])('shows the whole map when MESH is chosen from %s', (from) => {
+    it('starts on ALL TRAFFIC again on coming back from another layer', () => {
       commsSidebarFilter.select('mesh')
       commsSidebarFilter.select('mesh:channels')
-      commsSidebarFilter.select(from)
+      commsSidebarFilter.select('repeaters')
+      commsSidebarFilter.select('mesh')
+      expect(litIds()).toEqual(['mesh', 'mesh:traffic'])
+    })
+
+    it('shows the whole map when MESH is chosen with a list open, and the traffic when it is chosen again', () => {
+      commsSidebarFilter.select('mesh')
+      commsSidebarFilter.select('mesh:channels')
       commsSidebarFilter.select('mesh')
       expect(commsSidebarFilter.hasPane!()).toBe(false)
+      commsSidebarFilter.select('mesh')
+      expect(litIds()).toEqual(['mesh', 'mesh:traffic'])
     })
   })
 

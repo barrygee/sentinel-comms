@@ -84,7 +84,7 @@ describe('CommsMeshTraffic', () => {
     expect(packetReads()).toHaveLength(1)
   })
 
-  it('fills the FILTER pane while TRAFFIC is chosen, for the map’s theme', async () => {
+  it('fills the FILTER pane while ALL TRAFFIC is chosen, for the map’s theme', async () => {
     useThemeStore().setMapTheme('light')
     await mountTraffic()
     await openPane()

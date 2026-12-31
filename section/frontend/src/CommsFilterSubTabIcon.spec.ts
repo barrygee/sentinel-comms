@@ -6,7 +6,7 @@ import AllCategoriesGlyph from '@sentinel/ui/icons/AllCategoriesGlyph.vue'
 
 expect.extend(toHaveNoViolations)
 
-// Every sub-tab this section registers: MESH and its three panes, the APRS parent, each APRS type,
+// Every sub-tab this section registers: MESH and its four panes, the APRS parent, each APRS type,
 // then repeaters. An id it does not know must fall through to the shared fallback glyph.
 const CATEGORIES = [
   'mesh',
@@ -36,17 +36,18 @@ describe('CommsFilterSubTabIcon', () => {
     expect(wrapper.html()).toContain('currentColor')
   })
 
-  it('gives every sub-tab a glyph of its own, and the fallback only to an unknown id', () => {
+  it('gives every sub-tab but the two ALLs a glyph of its own, and the fallback only to an unknown id', () => {
     const fallback = glyphFor('not-a-category')
     expect(glyphFor('aprs:moon')).toBe(fallback)
     expect(glyphFor('mesh:moon')).toBe(fallback)
     const glyphs = CATEGORIES.map(glyphFor)
     for (const glyph of glyphs) expect(glyph).not.toBe(fallback)
-    expect(new Set(glyphs).size).toBe(CATEGORIES.length)
+    // ALL TRAFFIC and ALL APRS share the grid.
+    expect(new Set(glyphs).size).toBe(CATEGORIES.length - 1)
   })
 
-  it('uses the four-square grid every section shares for ALL', () => {
-    const wrapper = mount(CommsFilterSubTabIcon, { props: { category: 'aprs:all' } })
+  it.each(['mesh:traffic', 'aprs:all'])('uses the grid every section shares for %s', (category) => {
+    const wrapper = mount(CommsFilterSubTabIcon, { props: { category } })
     expect(wrapper.findComponent(AllCategoriesGlyph).exists()).toBe(true)
   })
 

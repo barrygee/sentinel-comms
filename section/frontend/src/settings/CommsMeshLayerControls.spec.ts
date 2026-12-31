@@ -43,6 +43,11 @@ describe.each(CONTROLS)('the switch for $name', ({ name, setting, control }) => 
     expect(toggle.attributes('aria-checked')).toBe('false')
   })
 
+  it('has no words beside it: the setting’s title says what it is', async () => {
+    const { wrapper } = await show()
+    expect(wrapper.text()).toBe('')
+  })
+
   it('stages a change, and shows it on the map only once it is applied', async () => {
     const { wrapper, toggle } = await show()
     await toggle.trigger('click')
