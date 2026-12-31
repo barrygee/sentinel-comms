@@ -62,6 +62,23 @@ test.describe('Comms settings', () => {
     ['a desktop', 1280],
     ['a phone', 375],
   ] as const) {
+    test(`the switches of what MESH draws start level with their titles on ${device}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/settings/comms')
+      await openSettingsGroups(page)
+      for (const [title, name] of [
+        ['Mesh Links', 'Mesh links'],
+        ['Mesh Uncertain Hops', 'Uncertain hops'],
+      ] as const) {
+        const toggle = (await page.getByRole('switch', { name, exact: true }).boundingBox())!
+        const heading = (await page.getByText(title, { exact: true }).boundingBox())!
+        expect(toggle.x, name).toBeCloseTo(heading.x, 0)
+        expect(toggle.y, name).toBeGreaterThan(heading.y)
+      }
+    })
+
     test(`COMMS shows one page at a time on ${device}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 })
       await page.goto('/settings/comms')

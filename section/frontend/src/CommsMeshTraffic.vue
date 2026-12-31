@@ -14,7 +14,7 @@
 
 <script setup lang="ts">
 /**
- * The mesh's traffic in the sidebar's FILTER pane, while TRAFFIC under MESH is chosen
+ * The mesh's traffic in the sidebar's FILTER pane, while ALL TRAFFIC under MESH is chosen
  * (`commsSidebarFilter`) or once a node is clicked on the map. It keeps the log filled while the
  * pane is shut too, so the packets are there when it opens.
  */

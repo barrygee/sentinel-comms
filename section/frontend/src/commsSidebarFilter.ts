@@ -28,8 +28,9 @@ import {
  * One layer at a time (each is hundreds of markers), saved as
  * `comms.defaultLayers` at once.
  *
- * MESH is a parent too: TRAFFIC, CHANNELS, DIRECT and NODES beneath it open their
- * lists in the pane, and choosing the open one again, or MESH itself, shuts it.
+ * MESH is a parent too: ALL TRAFFIC, CHANNELS, DIRECT and NODES beneath it open
+ * their lists in the pane, and choosing it starts on ALL TRAFFIC. Choosing the open
+ * one again, or MESH itself, shuts it and leaves the whole map.
  *
  * Clicking APRS again while it is the layer on show folds the types away
  * (and once more opens them), as a group header would; the chosen type stays.
@@ -68,7 +69,7 @@ export const commsSidebarFilter: SidebarFilterSubTabs = {
       { id: 'repeaters', label: 'REPEATERS' },
     ]
   },
-  // MESH on its own is the whole map: only its lists go beside it.
+  // With none of its lists open, MESH is the whole map.
   hasPane: () => {
     const commsStore = useCommsStore()
     return commsStore.activeLayer !== 'mesh' || useMeshPaneStore().openPane !== null
@@ -92,8 +93,11 @@ export const commsSidebarFilter: SidebarFilterSubTabs = {
       paneStore.togglePane(meshPane)
       return
     }
-    // MESH on its own is the whole map.
-    if (id === 'mesh') paneStore.openPane = null
+    if (id === 'mesh') {
+      // Arriving at MESH, or choosing it with no list open, starts on all the traffic.
+      const isListOpen = commsStore.activeLayer === 'mesh' && paneStore.openPane !== null
+      paneStore.openPane = isListOpen ? null : 'traffic'
+    }
     const category = aprsCategoryOfTab(id)
     if (id === APRS_PARENT_TAB_ID) {
       if (commsStore.activeLayer === 'aprs') {

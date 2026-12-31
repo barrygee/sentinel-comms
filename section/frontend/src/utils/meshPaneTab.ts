@@ -4,7 +4,7 @@ import type { MeshPane } from '@sentinel/meshcore/stores/meshPaneStore'
 export const MESH_PANES: readonly MeshPane[] = ['traffic', 'channels', 'direct', 'nodes']
 
 export const MESH_PANE_LABELS: Record<MeshPane, string> = {
-  traffic: 'TRAFFIC',
+  traffic: 'ALL TRAFFIC',
   channels: 'CHANNELS',
   direct: 'DIRECT',
   nodes: 'NODES',
