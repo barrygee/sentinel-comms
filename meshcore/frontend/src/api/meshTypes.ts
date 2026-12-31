@@ -118,7 +118,10 @@ export interface MeshTransmission {
   /** The radio's. */
   publicKey: string
   type: MeshPacketType
-  /** Its likely way, by which nodes have heard one another: nearest first, and never a record. */
+  /**
+   * Its likely way, by what has been heard lately: nearest first, and never a record. Nodes
+   * nobody knows may come between the two ends of a hop.
+   */
   expectedHops: MeshExpectedHop[]
 }
 

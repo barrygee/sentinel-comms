@@ -69,7 +69,8 @@ class TransmissionView(_View):
     public_key: str = Field(description="The radio's")
     type: str = Field(description="The packet's type, as in a packet")
     expected_hops: list[ExpectedHopView] = Field(
-        description="Its likely way, from which nodes have heard one another; nearest first, and never a record"
+        description="Its likely way, from what has been heard lately; nearest first, and never a record. "
+        "Nodes nobody knows may come between the two ends of a hop"
     )
 
 
