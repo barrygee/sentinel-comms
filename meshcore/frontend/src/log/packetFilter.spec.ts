@@ -182,7 +182,7 @@ describe('transmissionMeets', () => {
     ['its kind', { kinds: ['advert', 'channel'] }, true],
     ['another kind', { kinds: ['advert'] }, false],
   ])('answers a filter for %s', (_label, criteria, expected) => {
-    const sent: MeshTransmission = { publicKey: 'aa', type: 'grp_txt', expectedHops: [] }
+    const sent: MeshTransmission = { publicKey: 'aa', type: 'grp_txt' }
     expect(transmissionMeets(sent, { ...anything, ...criteria })).toBe(expected)
   })
 })

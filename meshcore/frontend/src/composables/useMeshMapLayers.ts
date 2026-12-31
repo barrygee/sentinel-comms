@@ -1,7 +1,6 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
-import type { MeshNode } from '../api/meshTypes'
-import { expectedLegs } from '../map/expectedLegs'
+import type { MeshNode, MeshPacket } from '../api/meshTypes'
 import { centreOnPlace, framePlaces, type MapEdges } from '../map/mapFraming'
 import { MeshLinksLayer } from '../map/MeshLinksLayer'
 import { MeshLivePacketsLayer } from '../map/MeshLivePacketsLayer'
@@ -207,18 +206,21 @@ export function useMeshMapLayers({
   watch(labelFields, drawAll)
   watch(() => store.links, drawLinks)
   watch([visible, () => store.linksShown, () => store.retainedShown], applyVisibility)
+  /** Whether one of the operator's own radios is known, not guessed, to have sent a packet. */
+  function isSentFromHere({ sender }: MeshPacket): boolean {
+    return !!sender?.publicKey && !sender.ambiguous && ownKeys.value.has(sender.publicKey)
+  }
+
   const stopListening = store.onLivePacket((packet) => {
     if (!log.accepts(packet)) return
-    layers?.packets.play(packet, store.uncertainHopsShown)
+    if (isSentFromHere(packet)) layers?.packets.playOwn(packet, store.uncertainHopsShown)
+    else layers?.packets.play(packet, store.uncertainHopsShown)
   })
   const stopHearingTransmissions = store.onTransmission((transmission) => {
     if (!log.acceptsTransmission(transmission)) return
     const from = nodePosition(store.nodes.get(transmission.publicKey))
     if (!from) return
-    const legs = store.uncertainHopsShown
-      ? expectedLegs(transmission.expectedHops, store.nodes)
-      : []
-    layers?.packets.showTransmission(transmission.type, from, legs)
+    layers?.packets.showTransmission(transmission.type, from)
   })
   const stopShowing = store.onMapRequest(showOnMap)
   onScopeDispose(() => {
