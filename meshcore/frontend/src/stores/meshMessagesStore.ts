@@ -1,10 +1,19 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { MeshMessage, MeshSending } from '../api/meshTypes'
+import {
+  arrangeConversations,
+  NOTHING_ARRANGED,
+  type ArrangedConversations,
+  type MeshArrangement,
+} from '../messages/arrangement'
 import { meshConversations, type MeshConversation } from '../messages/conversations'
 import { loadReadMarkers, saveReadMarkers, unreadMessages } from '../messages/readMarkers'
 import { searchNodes } from '../nodes/nodeSearch'
 import { useMeshStore } from './meshStore'
+
+/** A contact's conversation key is this and its public key, which has this many digits. */
+const CONTACT_KEY = /^node:([0-9a-f]{64})$/
 
 /** The two kinds of conversation, each with a list of its own. */
 export type MeshConversationKind = 'channels' | 'direct'
@@ -29,6 +38,12 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
   const readMarkers = ref(loadReadMarkers())
   /** Those a conversation was started with here, by public key. */
   const startedWith = ref<string[]>([])
+  /** The operator's favourites and order. The host saves it and gives it back. */
+  const arrangement = ref<MeshArrangement>(NOTHING_ARRANGED)
+  /** Favourite contacts, who stay listed once their messages are too old to be kept. */
+  const favouriteContacts = computed(() =>
+    arrangement.value.favourites.flatMap((key) => CONTACT_KEY.exec(key)?.[1] ?? []),
+  )
   /** Everyone who has announced themselves and can be written to, the latest heard first. */
   const people = computed(() => {
     const ownKeys = new Set(mesh.ownRadios.map(({ publicKey }) => publicKey))
@@ -43,13 +58,31 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
       messages.value,
       sending.value?.radio ?? null,
       (publicKey) => mesh.nodes.get(publicKey)?.name ?? null,
-      { isPerson: (publicKey) => personKeys.value.has(publicKey), started: startedWith.value },
+      {
+        isPerson: (publicKey) => personKeys.value.has(publicKey),
+        started: [...startedWith.value, ...favouriteContacts.value],
+      },
     ),
   )
-  const conversationsByKind = computed<Record<MeshConversationKind, MeshConversation[]>>(() => ({
-    channels: conversations.value.filter(({ isChannel }) => isChannel),
-    direct: conversations.value.filter(({ isChannel }) => !isChannel),
+  /** Each kind's conversations in the operator's order, the favourites apart. */
+  const arrangedByKind = computed<Record<MeshConversationKind, ArrangedConversations>>(() => ({
+    channels: arrangeConversations(
+      conversations.value.filter(({ isChannel }) => isChannel),
+      arrangement.value,
+    ),
+    direct: arrangeConversations(
+      conversations.value.filter(({ isChannel }) => !isChannel),
+      arrangement.value,
+    ),
   }))
+  /** Each kind's conversations as they are listed: the favourites first. */
+  const conversationsByKind = computed<Record<MeshConversationKind, MeshConversation[]>>(() => {
+    const { channels, direct } = arrangedByKind.value
+    return {
+      channels: [...channels.favourites, ...channels.others],
+      direct: [...direct.favourites, ...direct.others],
+    }
+  })
 
   function unreadIn(conversation: MeshConversation): number {
     return unreadMessages(conversation, readMarkers.value).length
@@ -97,6 +130,8 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
     openKeys,
     drafts,
     conversations,
+    arrangement,
+    arrangedByKind,
     conversationsByKind,
     people,
     startWith,

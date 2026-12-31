@@ -1,17 +1,29 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { axe } from 'jest-axe'
 import { MeshApiError, type MeshApi } from '../api/meshApi'
-import type { MeshMessage, MeshSending } from '../api/meshTypes'
+import type { MeshMessage, MeshPacketDetail, MeshRouteStop, MeshSending } from '../api/meshTypes'
+import { MESH_DETAIL_SETTLE_MS } from '../composables/useMeshPacketDetail'
 import { useMeshMessages } from '../composables/useMeshMessages'
 import { useMeshMessagesStore, type MeshConversationKind } from '../stores/meshMessagesStore'
-import { useMeshStore } from '../stores/meshStore'
+import { useMeshStore, type MeshMapRequest } from '../stores/meshStore'
 import { dateAndTime, hoursAndMinutes, logTime } from '../log/packetText'
 import { deferred } from '../testing/deferred'
 import { fakeElementSize } from '../testing/elementSize'
-import { ALICE_KEY, HEARD_AT, meshMessage, meshNode, meshSending } from '../testing/meshFixtures'
+import {
+  ALICE_KEY,
+  HEARD_AT,
+  meshHearing,
+  meshMessage,
+  meshNode,
+  meshPacket,
+  meshPacketDetail,
+  meshSending,
+  routeStop,
+  travelled,
+} from '../testing/meshFixtures'
 import { clickOption, openOptions, optionLabel } from '../testing/selectMenus'
 import MeshConversations from './MeshConversations.vue'
 
@@ -31,6 +43,9 @@ const signInToSend = vi.fn<MeshApi['signInToSend']>()
 const addScope = vi.fn<MeshApi['addScope']>()
 const setChannelScope = vi.fn<MeshApi['setChannelScope']>()
 const listMessages = vi.fn<MeshApi['listMessages']>()
+const getPacket = vi.fn<MeshApi['getPacket']>()
+const onArranged = vi.fn()
+const onReplay = vi.fn()
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -44,6 +59,11 @@ beforeEach(() => {
   addScope.mockReset()
   setChannelScope.mockReset()
   listMessages.mockReset().mockImplementation(async () => messages)
+  getPacket.mockReset()
+  onArranged.mockReset()
+  onReplay.mockReset()
+  // jsdom has no layout, so nothing to scroll.
+  Element.prototype.scrollIntoView = vi.fn()
 })
 afterEach(() => {
   wrapper.unmount()
@@ -71,6 +91,8 @@ const Host = defineComponent({
         searchText: props.searchText,
         isSideBySide: props.isSideBySide,
         onChanged: () => void read(),
+        onArranged,
+        onReplay,
       })
   },
 })
@@ -86,6 +108,7 @@ async function show(
     signInToSend,
     setChannelScope,
     addScope,
+    getPacket,
   }
   wrapper = mount(Host, { props: { api, kind, ...props }, attachTo: document.body })
   await flushPromises()
@@ -199,6 +222,248 @@ describe('the list', () => {
     await press('Show more')
     expect(rows()).toHaveLength(150)
     expect(wrapper.text()).not.toContain('Show more')
+  })
+})
+
+describe('favourites and order', () => {
+  const names = () => wrapper.findAll('.mesh-conversation-row-name').map((row) => row.text())
+  const hasButton = (name: string) =>
+    wrapper.findAll('button').some((candidate) => candidate.text() === name)
+  const focusedName = () => document.activeElement?.getAttribute('aria-label')
+  const lastArranged = () => onArranged.mock.lastCall?.[0]
+  /** The radio's channels, or its contacts. */
+  async function showNamed(kind: MeshConversationKind, ...called: string[]): Promise<void> {
+    messages = []
+    const radio = meshSending().radio!
+    sending = meshSending({
+      radio: {
+        ...radio,
+        channels: called.map((name, index) => ({ index, name, scope: '' })),
+        contacts: called.map((name, index) => ({ name, publicKey: `${index + 1}`.repeat(64) })),
+      },
+    })
+    await show(kind)
+  }
+
+  it('keeps a favourite at the top, says so, and keeps the keyboard on its star', async () => {
+    await showNamed('channels', '#a', '#b', '#c')
+    expect(button('Favourite #c').attributes()).toMatchObject({
+      'aria-pressed': 'false',
+      title: 'Add to favourites',
+    })
+    await press('Favourite #c')
+    expect(names()).toEqual(['#c', '#a', '#b'])
+    expect(focusedName()).toBe('Favourite #c')
+    expect(button('Favourite #c').attributes()).toMatchObject({
+      'aria-pressed': 'true',
+      title: 'Remove from favourites',
+    })
+    expect(lastArranged()).toEqual({ favourites: ['channel:#c'], channelOrder: [] })
+    await press('Favourite #c')
+    expect(names()).toEqual(['#a', '#b', '#c'])
+    expect(lastArranged()).toEqual({ favourites: [], channelOrder: [] })
+  })
+
+  it('moves channels a step at a time from the keyboard, no further than the ends', async () => {
+    await showNamed('channels', '#a', '#b', '#c')
+    await press('Arrange')
+    expect(wrapper.find('[aria-label^="Favourite"]').exists()).toBe(false)
+    await press('Move #a down')
+    expect(names()).toEqual(['#b', '#a', '#c'])
+    expect(focusedName()).toBe('Move #a down')
+    expect(wrapper.text()).toContain('#a, 2 of 3')
+    await press('Move #a up')
+    expect(names()).toEqual(['#a', '#b', '#c'])
+    expect(focusedName()).toBe('Move #a up')
+    onArranged.mockReset()
+    expect(button('Move #a up').attributes('aria-disabled')).toBe('true')
+    expect(button('Move #c down').attributes('aria-disabled')).toBe('true')
+    expect(button('Move #b up').attributes('aria-disabled')).toBeUndefined()
+    await press('Move #a up')
+    await press('Move #c down')
+    expect(onArranged).not.toHaveBeenCalled()
+    await press('Done')
+    expect(wrapper.find('[aria-label^="Move"]').exists()).toBe(false)
+    expect(button('Favourite #a').exists()).toBe(true)
+  })
+
+  it('moves a channel by dragging its grip', async () => {
+    await showNamed('channels', '#a', '#b')
+    await press('Arrange')
+    const items = wrapper.findAll('.mesh-conversation-item')
+    items.forEach(({ element }, index) => {
+      element.getBoundingClientRect = () => new DOMRect(0, index * 40, 100, 40)
+    })
+    const grip = wrapper.get('.mesh-move-buttons-grip')
+    Object.assign(grip.element, { setPointerCapture: vi.fn() })
+    await grip.trigger('pointerdown')
+    expect(items[0]!.classes()).toContain('mesh-conversations-row--dragged')
+    grip.element.dispatchEvent(new MouseEvent('pointermove', { clientY: 75 }))
+    await nextTick()
+    expect(items[1]!.classes()).toContain('mesh-conversations-row--drop-after')
+    grip.element.dispatchEvent(new MouseEvent('pointerup'))
+    await nextTick()
+    expect(names()).toEqual(['#b', '#a'])
+    expect(lastArranged().channelOrder).toEqual(['channel:#b', 'channel:#a'])
+  })
+
+  it('orders only the favourites among contacts, and only once there are two', async () => {
+    await showNamed('direct', 'Ann', 'Ben', 'Cat')
+    await press('Favourite Cat')
+    expect(hasButton('Arrange')).toBe(false)
+    await press('Favourite Ben')
+    expect(names()).toEqual(['Cat', 'Ben', 'Ann'])
+    await press('Arrange')
+    expect(wrapper.find('[aria-label="Move Ann up"]').exists()).toBe(false)
+    await press('Move Ben up')
+    expect(names()).toEqual(['Ben', 'Cat', 'Ann'])
+  })
+
+  it('can’t be arranged while searching, or once a conversation is opened', async () => {
+    await showNamed('channels', '#a', '#b')
+    await press('Arrange')
+    await wrapper.setProps({ searchText: '#' })
+    expect(names()).toHaveLength(2)
+    expect(hasButton('Done')).toBe(false)
+    expect(wrapper.find('[aria-label^="Move"]').exists()).toBe(false)
+    await wrapper.setProps({ searchText: '' })
+    expect(hasButton('Done')).toBe(true)
+    await press('#a')
+    await press('All channels')
+    expect(hasButton('Arrange')).toBe(true)
+  })
+
+  it('keeps a favourite contact listed with no messages, though the radio doesn’t know them', async () => {
+    await showNamed('direct')
+    expect(names()).toEqual([])
+    useMeshStore().setNodes([meshNode(ALICE_KEY, { name: 'Alice', role: 'companion' })])
+    useMeshMessagesStore().arrangement = {
+      favourites: [`node:${ALICE_KEY}`, 'channel:#gone', 'node:short'],
+      channelOrder: [],
+    }
+    await nextTick()
+    expect(names()).toEqual(['Alice'])
+  })
+
+  it('has no accessibility violations, arranging or not', async () => {
+    await showNamed('channels', '#a', '#b')
+    expect(await axe(wrapper.element)).toHaveNoViolations()
+    await press('Arrange')
+    expect(await axe(wrapper.element)).toHaveNoViolations()
+  })
+})
+
+describe('the route of a message', () => {
+  const relay = routeStop('aa'.repeat(32), [-2, 54], { name: 'Hilltop' })
+  const observer = routeStop('bb'.repeat(32), [-1, 55], { kind: 'observer', name: 'Base' })
+  const heardVia = (...stops: MeshRouteStop[]) => meshHearing({ route: travelled(...stops) })
+  const routeButton = (name = 'Bob') => button(`Route of the message from ${name}`)
+  const isOpen = () => wrapper.find('.mesh-message-route').exists()
+  const routeText = () => wrapper.get('.mesh-message-route').text()
+  let requests: MeshMapRequest[]
+
+  /** Open #test with these messages, listening for what is asked of the map. */
+  async function openWith(...shown: MeshMessage[]): Promise<void> {
+    messages = shown
+    requests = []
+    useMeshStore().onMapRequest((request) => requests.push(request))
+    await show()
+    await open('#test')
+  }
+
+  it('lists the repeaters it came by and draws them on the map, once', async () => {
+    const detail = meshPacketDetail('p1', {
+      observationCount: 1,
+      hearings: [heardVia(relay, observer)],
+    })
+    const answer = deferred<MeshPacketDetail>()
+    getPacket.mockReturnValue(answer.promise)
+    await openWith(meshMessage(1, { packetHash: 'p1' }))
+    expect(getPacket).not.toHaveBeenCalled()
+    expect(routeButton().attributes('aria-expanded')).toBe('false')
+    await wrapper.get('.mesh-message-box').trigger('click')
+    expect(routeText()).toBe('Reading the route…')
+    answer.resolve(detail)
+    await flushPromises()
+    expect(getPacket.mock.calls[0]![0]).toBe('p1')
+    expect(routeButton().attributes('aria-expanded')).toBe('true')
+    expect(routeText()).toContain('Hilltop')
+    expect(requests).toEqual([{ kind: 'replay', packet: detail }])
+    expect(onReplay).not.toHaveBeenCalled()
+    expect(await axe(wrapper.element)).toHaveNoViolations()
+
+    await press('Replay on map')
+    expect(requests).toHaveLength(2)
+    expect(onReplay).toHaveBeenCalledOnce()
+  })
+
+  it('is read again as more of its own packet is heard, without drawing it again', async () => {
+    getPacket.mockResolvedValue(meshPacketDetail('p1', { hearings: [heardVia(relay, observer)] }))
+    await openWith(meshMessage(1, { packetHash: 'p1' }))
+    await routeButton().trigger('click')
+    await flushPromises()
+    const reads = getPacket.mock.calls.length
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    useMeshStore().receivePacket(meshPacket('other', { observationCount: 5 }))
+    await vi.advanceTimersByTimeAsync(MESH_DETAIL_SETTLE_MS)
+    expect(getPacket).toHaveBeenCalledTimes(reads)
+    useMeshStore().receivePacket(meshPacket('p1', { observationCount: 5 }))
+    await vi.advanceTimersByTimeAsync(MESH_DETAIL_SETTLE_MS)
+    expect(getPacket).toHaveBeenCalledTimes(reads + 1)
+    expect(requests).toHaveLength(1)
+  })
+
+  it('leaves out the radio sending it, and says when no repeater was heard', async () => {
+    const sent = heardVia(routeStop('bb'.repeat(32), [-1, 55], { kind: 'sender' }))
+    getPacket.mockResolvedValue(meshPacketDetail('p1', { hearings: [sent] }))
+    await openWith(meshMessage(1, { direction: 'out', status: 'sent', packetHash: 'p1' }))
+    await routeButton('You').trigger('click')
+    await flushPromises()
+    expect(routeText()).toBe('No repeater was heard passing this on.')
+    expect(requests).toEqual([])
+  })
+
+  it('offers no replay for a route with no known places', async () => {
+    const unplaced = [relay, observer].map((stop) => ({ ...stop, longitude: null, latitude: null }))
+    getPacket.mockResolvedValue(meshPacketDetail('p1', { hearings: [heardVia(...unplaced)] }))
+    await openWith(meshMessage(1, { packetHash: 'p1' }))
+    await routeButton().trigger('click')
+    await flushPromises()
+    expect(routeText()).toContain('Hilltop')
+    expect(routeText()).not.toContain('Replay')
+    expect(requests).toEqual([])
+  })
+
+  it('says why there is no route to show', async () => {
+    getPacket.mockRejectedValue(new MeshApiError(404, 'gone'))
+    await openWith(meshMessage(2, { packetHash: 'p1', senderName: 'Ann' }), meshMessage(1))
+    await routeButton('Ann').trigger('click')
+    await flushPromises()
+    expect(routeText()).toBe('This route can’t be read. It may be too old to be kept.')
+    // One at a time: the other shuts.
+    await routeButton('Bob').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.mesh-message-route')).toHaveLength(1)
+    expect(routeText()).toBe('The route of this message isn’t known.')
+    await routeButton('Bob').trigger('click')
+    expect(isOpen()).toBe(false)
+  })
+
+  it('stays as it is for a click on something else in the message', async () => {
+    await openWith(meshMessage(1))
+    await wrapper.get('.mesh-message-reply').trigger('click')
+    expect(isOpen()).toBe(false)
+    const selection = vi.spyOn(document, 'getSelection')
+    selection.mockReturnValue({ toString: () => 'mess' } as Selection)
+    await wrapper.get('.mesh-message-box').trigger('click')
+    expect(isOpen()).toBe(false)
+    selection.mockRestore()
+    await wrapper.get('.mesh-message-box').trigger('click')
+    await wrapper.get('.mesh-message-route').trigger('click')
+    expect(isOpen()).toBe(true)
+    await wrapper.get('.mesh-message-box').trigger('click')
+    expect(isOpen()).toBe(false)
   })
 })
 
@@ -365,15 +630,15 @@ describe('a conversation', () => {
     const entries = wrapper.findAll('.mesh-message').map((entry) => entry.text())
     const time = hoursAndMinutes(HEARD_AT)
     expect(entries).toEqual([
-      `Bobmessage 1 ${time}`,
-      `Unknown sendermessage 2${time}`,
-      `YouhelloSent ${time}`,
+      `Bobmessage 1  Route ${time}`,
+      `Unknown sendermessage 2 Route ${time}`,
+      `YouhelloSent  Route ${time}`,
     ])
     // The box holds the message and what became of it; the time stands beside it.
     expect(wrapper.findAll('.mesh-message-box').map((box) => box.text())).toEqual([
-      'Bobmessage 1',
-      'Unknown sendermessage 2',
-      'YouhelloSent',
+      'Bobmessage 1  Route',
+      'Unknown sendermessage 2 Route',
+      'YouhelloSent  Route',
     ])
     // With no name to answer and nothing sent, there is nothing to add to the second.
     expect(
@@ -704,7 +969,7 @@ describe('writing', () => {
     ]
     answer.resolve(messages[0]!)
     await flushPromises()
-    expect(wrapper.get('[role="log"]').text()).toMatch(/helloDelivered \d\d:\d\d$/)
+    expect(wrapper.get('[role="log"]').text()).toMatch(/helloDelivered {2}Route \d\d:\d\d$/)
     expect(field('Message').element.value).toBe('')
   })
 

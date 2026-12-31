@@ -11,7 +11,7 @@ export const MESH_DETAIL_SETTLE_MS = 500
  */
 export function useMeshPacketDetail(
   api: Pick<MeshApi, 'getPacket'>,
-  packet: Ref<MeshPacket | null>,
+  packet: Ref<Pick<MeshPacket, 'hash' | 'observationCount'> | null>,
 ): { detail: Ref<MeshPacketDetail | null>; failed: Ref<boolean> } {
   const detail = shallowRef<MeshPacketDetail | null>(null)
   const failed = ref(false)

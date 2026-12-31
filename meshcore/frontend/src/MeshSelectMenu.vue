@@ -6,7 +6,7 @@
     :disabled="disabled"
     :loading="disabled"
     :class="lookClasses"
-    :menu-align="large ? 'end' : 'trigger'"
+    :menu-align="fitsOptions ? 'end' : 'trigger'"
     :menu-class="['mesh-select-menu-popup', ...lookClasses].join(' ')"
     :menu-attrs="{ id: listId, role: 'listbox', 'aria-label': accessibleName }"
     :aria-label="accessibleName"
@@ -77,8 +77,8 @@ const props = defineProps<{
   disabled?: boolean
   /** Show the labels as they are written, not in capitals. */
   asWritten?: boolean
-  /** Larger text and rows, in a list as wide as its longest option. */
-  large?: boolean
+  /** Have the list as wide as its longest option, from the menu's right edge, not as wide as the menu. */
+  fitsOptions?: boolean
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: Value] }>()
 
@@ -93,11 +93,8 @@ const offered = shallowRef<readonly MeshSelectOption<Value>[]>([])
 let typed = ''
 let lastTypedAt = 0
 
-/** The looks asked for, which the closed menu and its list both take. */
-const lookClasses = computed(() => [
-  ...(props.asWritten ? ['mesh-select-menu--as-written'] : []),
-  ...(props.large ? ['mesh-select-menu--large'] : []),
-])
+/** The look asked for, which the closed menu and its list both take. */
+const lookClasses = computed(() => (props.asWritten ? ['mesh-select-menu--as-written'] : []))
 
 const optionId = (index: number): string => `${listId}-${index}`
 
@@ -178,26 +175,6 @@ function onKeydown(event: KeyboardEvent): void {
 <style>
 .mesh-select-menu--as-written :is(.base-select-menu-text, .base-select-menu-option) {
   text-transform: none;
-}
-
-.base-select-menu.mesh-select-menu--large {
-  height: 40px;
-  border-radius: 0;
-}
-
-.mesh-select-menu--large :is(.base-select-menu-text, .base-select-menu-option) {
-  font-size: 13px;
-  letter-spacing: 0.03em;
-}
-
-.mesh-select-menu--large .base-select-menu-option {
-  min-height: 40px;
-  padding: 0 14px;
-}
-
-/* Room for several of the larger rows. */
-.base-select-menu-popup.mesh-select-menu--large {
-  max-height: 320px;
 }
 
 /* The shared muted ink is too faint to read at this size. */

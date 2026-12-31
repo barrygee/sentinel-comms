@@ -2,6 +2,11 @@ import { isAprsCategory, matchesAprsCategory, type AprsCategory } from '../utils
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { DEFAULT_MESH_LABEL_FIELDS, type MeshLabelFields } from '@sentinel/meshcore/map/meshLabel'
+import {
+  NOTHING_ARRANGED,
+  readArrangement,
+  type MeshArrangement,
+} from '@sentinel/meshcore/messages/arrangement'
 import type { MeshAreaBounds } from '@sentinel/meshcore/map/MeshAreaLayer'
 import { usePersistedObject, usePersistedRef } from '@sentinel/shell-api/stores/_persist'
 import * as settingsApi from '@sentinel/shell-api/services/settingsApi'
@@ -276,7 +281,7 @@ export type AprsLabelField = keyof AprsLabelFieldMap
  * The Comms map's data layers. Exactly one is drawn at a time — chosen from the
  * sidebar's tabs beneath FILTER, or Settings › COMMS › Map Layers — because each
  * layer is hundreds to thousands of DOM markers and stacking them buries the
- * map. Order is the fallback priority when a saved config lists several. MESH is
+ * map. Order is the fallback priority when a saved config lists several. MESHCORE is
  * the MeshCore live map (`@sentinel/meshcore`, ADR 0012).
  */
 export const COMMS_LAYERS = ['mesh', 'aprs', 'repeaters'] as const
@@ -492,6 +497,18 @@ export const useCommsStore = defineStore('comms', () => {
     setMeshLabelFields(fields)
   }
 
+  /** The favourite channels and contacts of the mesh's lists, and their order. */
+  const meshArrangement = usePersistedObject<MeshArrangement>(
+    'sentinel_comms_meshArrangement',
+    NOTHING_ARRANGED,
+    (saved) => readArrangement(saved) ?? NOTHING_ARRANGED,
+  )
+  /** Adopt the arrangement the operator just made, and save it for every browser. */
+  function saveMeshArrangement(arrangement: MeshArrangement): void {
+    meshArrangement.value = arrangement
+    void settingsApi.put('comms', 'meshArrangement', arrangement)
+  }
+
   /**
    * The area of the mesh's map shown closer up, and where its window is on the page: each null
    * when there is none, or none chosen yet. Its outline on the main map is off until asked for.
@@ -584,6 +601,8 @@ export const useCommsStore = defineStore('comms', () => {
         setMeshUncertainHopsShown(data.meshUncertainHopsShown)
       }
       adoptMeshLabelFields(data?.meshLabelFields)
+      const savedArrangement = readArrangement(data?.meshArrangement)
+      if (savedArrangement) meshArrangement.value = savedArrangement
     } catch {
       /* offline / transient — keep the default */
     }
@@ -674,6 +693,8 @@ export const useCommsStore = defineStore('comms', () => {
     meshUncertainHopsShown,
     setMeshUncertainHopsShown,
     meshLabelFields,
+    meshArrangement,
+    saveMeshArrangement,
     setMeshLabelFields,
     meshArea,
     setMeshArea,

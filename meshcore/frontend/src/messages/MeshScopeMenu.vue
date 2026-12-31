@@ -17,7 +17,7 @@
       :options="options"
       :selected-label="scope || noneShortLabel"
       as-written
-      large
+      fits-options
       :disabled="isSaving"
       :accessible-name="accessibleName"
       @update:model-value="choose"
