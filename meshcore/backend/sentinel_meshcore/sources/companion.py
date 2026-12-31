@@ -1,6 +1,6 @@
 """The operator's own companion radio, read for as long as it is wanted, and asked to send their messages.
 
-Only :meth:`CompanionSource.send` and :meth:`CompanionSource.announce` make the
+Only :meth:`CompanionSource.send` and :meth:`CompanionSource.send_advert` make the
 radio transmit. Every other command is between Sentinel and the radio itself.
 """
 
@@ -66,7 +66,8 @@ CONDITION_REFRESH_S = 300.0
 _NO_ANSWER = "The companion radio didn’t answer, so the message may or may not have been sent."
 _NAME_UNANSWERED = "The companion radio didn’t answer, so its name may or may not have changed."
 _LOCATION_UNANSWERED = "The companion radio didn’t answer, so its location may or may not have changed."
-_ANNOUNCEMENT_UNANSWERED = "The companion radio didn’t answer, so it may or may not have been announced."
+_CONTACT_UNANSWERED = "The companion radio didn’t answer, so the contact may or may not have been added."
+_ADVERT_UNANSWERED = "The companion radio didn’t answer, so it may or may not have sent its advert."
 _DEFAULT_SCOPE_UNANSWERED = "The companion radio didn’t answer, so its default scope may or may not have changed."
 # In place of a scope's key: go back to the radio's own setting.
 _NO_SCOPE_KEY = bytes(16)
@@ -251,14 +252,23 @@ class CompanionSource(ReconnectingSource):
         """
         await self._ask_radio(lambda radio: self._change_default_scope(radio, scope), _DEFAULT_SCOPE_UNANSWERED)
 
-    async def announce(self) -> None:
+    async def add_contact(self, contact: RadioContact) -> None:
+        """Have the radio keep someone in its contacts. Nothing is transmitted.
+
+        Raises:
+            RadioRefusedError: when they weren't added.
+            OutcomeUnknownError: when the radio didn't say.
+        """
+        await self._ask_radio(lambda radio: self._keep_contact(radio, contact), _CONTACT_UNANSWERED)
+
+    async def send_advert(self) -> None:
         """Have the radio tell everyone in reach who it is, once, so that they can write to it.
 
         Raises:
-            RadioRefusedError: when it wasn't announced.
+            RadioRefusedError: when the advert wasn't sent.
             OutcomeUnknownError: when the radio didn't say.
         """
-        await self._ask_radio(self._send_advert, _ANNOUNCEMENT_UNANSWERED)
+        await self._ask_radio(self._transmit_advert, _ADVERT_UNANSWERED)
 
     async def _ask_radio(self, carry_out: Callable[[MeshCore], Awaitable[None]], unanswered: str) -> None:
         """Queue something for the radio, and wait until it has agreed to it."""
@@ -351,15 +361,23 @@ class CompanionSource(ReconnectingSource):
         self._default_scope = scope
         await self._listener.learn_radio(self._describe_radio(radio))
 
-    async def _send_advert(self, radio: MeshCore) -> None:
+    async def _transmit_advert(self, radio: MeshCore) -> None:
         await self._use_scope(radio, "")
         answer = await radio.commands.send_advert(flood=True)
         if answer.is_error():
             if "error_code" in answer.payload:
-                raise RadioRefusedError("The companion radio refused to announce itself.")
-            raise OutcomeUnknownError(_ANNOUNCEMENT_UNANSWERED)
+                raise RadioRefusedError("The companion radio refused to send its advert.")
+            raise OutcomeUnknownError(_ADVERT_UNANSWERED)
 
-    async def _add_contact(self, radio: MeshCore, contact: RadioContact) -> None:
+    async def _keep_contact(self, radio: MeshCore, contact: RadioContact) -> None:
+        """Add a contact the operator typed in, and say so when the radio won't have it."""
+        answer = await self._add_contact(radio, contact)
+        if answer.is_error():
+            if "error_code" in answer.payload:
+                raise RadioRefusedError("The companion radio couldn’t add the contact. Its list may be full.")
+            raise OutcomeUnknownError(_CONTACT_UNANSWERED)
+
+    async def _add_contact(self, radio: MeshCore, contact: RadioContact) -> Event:
         """Put someone in the radio's contacts: it can neither write to anyone else nor read what they send."""
         answer = await radio.commands.add_contact(
             {
@@ -377,11 +395,9 @@ class CompanionSource(ReconnectingSource):
                 "adv_lon": 0.0,
             }
         )
-        if answer.is_error():
-            raise RadioRefusedError(
-                "The companion radio couldn’t add them to its contacts, so the message wasn’t sent. Its list may be full."
-            )
-        self._contacts[contact.public_key] = contact
+        if not answer.is_error():
+            self._contacts[contact.public_key] = contact
+        return answer
 
     async def _transmit(self, radio: MeshCore, message: OutgoingMessage) -> None:
         target = message.target
@@ -391,8 +407,11 @@ class CompanionSource(ReconnectingSource):
             await self._use_scope(radio, message.scope)
             answer = await radio.commands.send_chan_msg(target.index, message.text, message.timestamp)
         else:
-            if target.public_key not in self._contacts:
-                await self._add_contact(radio, target)
+            if target.public_key not in self._contacts and (await self._add_contact(radio, target)).is_error():
+                raise RadioRefusedError(
+                    "The companion radio couldn’t add them to its contacts, so the message wasn’t sent. "
+                    "Its list may be full."
+                )
             confirmation_due = message.timestamp - CONFIRMATION_LIMIT_S
             if any(
                 earlier.target == target and earlier.timestamp <= confirmation_due for earlier in self._awaited.values()

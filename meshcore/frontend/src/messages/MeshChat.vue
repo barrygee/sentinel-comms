@@ -73,7 +73,13 @@ const KINDS: Record<
 const props = defineProps<{
   api: Pick<
     MeshApi,
-    'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope' | 'announceRadio' | 'getPacket'
+    | 'sendMessage'
+    | 'signInToSend'
+    | 'setChannelScope'
+    | 'addScope'
+    | 'addContact'
+    | 'sendAdvert'
+    | 'getPacket'
   >
   /** Which of the two it has. */
   kind: MeshConversationKind
@@ -117,6 +123,31 @@ const isListShown = computed(
   /* What is in it asks how much room there is under this name. */
   container: mesh-panel / inline-size;
   color: var(--mesh-ink, #ffffff);
+  /* The sizes of the fields written on a line, which the settings page sets for its own. */
+  --settings-text-body: 13px;
+  --settings-text-small: 13px;
+  --settings-text-caption: 9px;
+}
+
+/* A field's line thickens in the accent colour instead. */
+.mesh-chat :deep(.ba-text-field__input--settings:focus-visible) {
+  outline: none !important;
+}
+
+.mesh-chat :deep(.ba-text-field__input--settings::placeholder) {
+  color: var(--mesh-muted-ink, rgb(255 255 255 / 70%));
+  letter-spacing: normal;
+}
+
+/* The settings page's own caption and error colours are too faint on this ground. */
+.mesh-chat :deep(.ba-form-field--settings .ba-form-field__label) {
+  font-weight: 400;
+  color: var(--mesh-ink, #ffffff);
+}
+
+.mesh-chat :deep(.ba-form-field--settings .ba-form-field__error) {
+  font-weight: 400;
+  color: var(--sev-error);
 }
 
 .mesh-chat-header {

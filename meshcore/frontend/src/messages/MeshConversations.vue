@@ -5,6 +5,7 @@
         v-if="kind === 'direct' && store.sending?.radio"
         :api="api"
         @start="choose(store.startWith($event))"
+        @changed="emit('changed')"
       />
       <MeshPaneNote class="mesh-conversations-note" role="status">{{ note }}</MeshPaneNote>
       <MeshHiddenText role="status">{{ moveOutcome }}</MeshHiddenText>
@@ -97,7 +98,13 @@ const KIND_LABELS: Record<MeshConversationKind, string> = {
 const props = defineProps<{
   api: Pick<
     MeshApi,
-    'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope' | 'announceRadio' | 'getPacket'
+    | 'sendMessage'
+    | 'signInToSend'
+    | 'setChannelScope'
+    | 'addScope'
+    | 'addContact'
+    | 'sendAdvert'
+    | 'getPacket'
   >
   kind: MeshConversationKind
   /** Lists only the conversations with this in their name. */

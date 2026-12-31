@@ -38,6 +38,7 @@ let messages: MeshMessage[]
 let sending: MeshSending
 let wrapper: VueWrapper
 let layout: ReturnType<typeof fakeElementSize>
+const addContact = vi.fn<MeshApi['addContact']>()
 const sendMessage = vi.fn<MeshApi['sendMessage']>()
 const signInToSend = vi.fn<MeshApi['signInToSend']>()
 const addScope = vi.fn<MeshApi['addScope']>()
@@ -56,6 +57,7 @@ beforeEach(() => {
   signInToSend.mockReset().mockImplementation(async () => {
     sending = { ...sending, signedIn: true }
   })
+  addContact.mockReset().mockResolvedValue(undefined)
   addScope.mockReset()
   setChannelScope.mockReset()
   listMessages.mockReset().mockImplementation(async () => messages)
@@ -116,6 +118,7 @@ async function show(
     sendMessage,
     signInToSend,
     setChannelScope,
+    addContact,
     addScope,
     getPacket,
   }
@@ -522,6 +525,18 @@ describe('writing to someone new', () => {
     await field('Message').setValue('hello')
     await submit()
     expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ contactKey: DAN_KEY }, 'hello')
+  })
+
+  it('adds a contact by their key, has the messages read again, and opens their conversation', async () => {
+    await show('direct')
+    await press('Add contact')
+    await field('Public key').setValue(DAN_KEY)
+    listMessages.mockClear()
+    await submit()
+    expect(addContact).toHaveBeenCalledExactlyOnceWith(DAN_KEY, '')
+    expect(listMessages).toHaveBeenCalledOnce()
+    expect(wrapper.get('h2').text()).toBe(DAN_KEY.slice(0, 8))
+    expect(hasField('Message')).toBe(true)
   })
 
   it('answers someone who wrote without being one of the radio’s contacts', async () => {
@@ -978,7 +993,7 @@ describe('writing', () => {
     await show()
     await open('Bob')
     expect(wrapper.get('.mesh-composer-obstacle').text()).toContain(
-      'hasn’t been heard announcing itself',
+      'No advert has been heard from this node',
     )
     useMeshMessagesStore().sending = null
     await nextTick()

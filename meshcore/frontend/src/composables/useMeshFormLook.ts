@@ -15,8 +15,10 @@ export function useMeshFormLook(): MeshFormLook {
   return inject(FORM_LOOK, 'panel')
 }
 
-/** The same, as the props of a `BaseTextField`. A settings field has its caption beside it. */
-export function useMeshFieldLook(): { density: MeshFormLook; layout: 'stacked' | 'inline' } {
-  const look = useMeshFormLook()
-  return { density: look, layout: look === 'settings' ? 'inline' : 'stacked' }
+/**
+ * The same, as the props of a `BaseTextField`: written on a line in both places. A settings field has
+ * its caption beside it. In the panel, `MeshChat` gives the type sizes the settings page would.
+ */
+export function useMeshFieldLook(): { density: 'settings'; layout: 'stacked' | 'inline' } {
+  return { density: 'settings', layout: useMeshFormLook() === 'settings' ? 'inline' : 'stacked' }
 }

@@ -288,8 +288,15 @@ describe('createMeshApi', () => {
         { publicKey: 'ab', latitude: 54.9, longitude: -1.6 },
       ],
       [
+        'a contact',
+        (api) => api.addContact('ab'.repeat(32), 'Dave'),
+        'POST',
+        '/sending/contacts',
+        { publicKey: 'ab'.repeat(32), name: 'Dave' },
+      ],
+      [
         'an announcement of the radio, which takes nothing',
-        (api) => api.announceRadio(),
+        (api) => api.sendAdvert(),
         'POST',
         '/sending/announcement',
         {},

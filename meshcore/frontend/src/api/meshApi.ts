@@ -64,8 +64,13 @@ export interface MeshApi {
   setChannelScope(channelIndex: number, channelName: string, scope: string): Promise<void>
   /** Set the scope the companion radio falls back on; an empty one is none. */
   setDefaultScope(scope: string): Promise<void>
+  /**
+   * Add someone to the companion radio's contacts, with or without a name. A {@link MeshApiError}
+   * of 409 says why the key or the name won't do.
+   */
+  addContact(publicKey: string, name: string): Promise<void>
   /** Have the radio tell everyone in reach who it is, once: only those who heard can write to it. */
-  announceRadio(): Promise<void>
+  sendAdvert(): Promise<void>
   /** The companion radios that have been connected, with their locations. */
   listRadios(): Promise<MeshRadios>
   /** Take a radio that isn't connected off that list. */
@@ -75,6 +80,9 @@ export interface MeshApi {
   /** Set the connected radio's own location, or remove it with null. */
   setRadioLocation(publicKey: string, location: MeshPosition | null): Promise<void>
 }
+
+/** The status of an answer to a browser that hasn't signed in to send. */
+export const SIGN_IN_NEEDED_STATUS = 403
 
 /** Raised when the API answers with an error status, carrying that status. */
 export class MeshApiError extends Error {
@@ -196,7 +204,10 @@ export function createMeshApi(baseUrl: string, fetchImpl?: typeof fetch): MeshAp
     setDefaultScope: async (scope) => {
       await sendJson('PUT', '/sending/default-scope', { scope })
     },
-    announceRadio: async () => {
+    addContact: async (publicKey, name) => {
+      await sendJson('POST', '/sending/contacts', { publicKey, name })
+    },
+    sendAdvert: async () => {
       // The server takes only JSON here, so there is a body, though it has nothing to say.
       await sendJson('POST', '/sending/announcement', {})
     },

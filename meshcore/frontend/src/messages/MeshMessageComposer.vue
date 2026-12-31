@@ -35,14 +35,12 @@
 /** Writing a message, once this browser has signed in to send. */
 import { computed, nextTick, ref, useId } from 'vue'
 import BaseTextField from '@sentinel/ui/base/BaseTextField.vue'
-import { MeshApiError, type MeshApi } from '../api/meshApi'
+import { MeshApiError, SIGN_IN_NEEDED_STATUS, type MeshApi } from '../api/meshApi'
 import type { MeshMessageTarget } from '../api/meshTypes'
 import MeshLogButton from '../log/MeshLogButton.vue'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 import { textBytes, type MeshConversation } from './conversations'
 import MeshSendingSignIn from './MeshSendingSignIn.vue'
-
-const SIGN_IN_NEEDED_STATUS = 403
 
 const props = defineProps<{
   api: Pick<MeshApi, 'sendMessage' | 'signInToSend'>
@@ -77,7 +75,7 @@ const obstacle = computed(() => {
   if (props.conversation.target !== null) return ''
   return props.conversation.isChannel
     ? 'This channel isn’t set up on the companion radio, so you can’t reply.'
-    : 'This node hasn’t been heard announcing itself, so you can’t reply.'
+    : 'No advert has been heard from this node, so you can’t reply.'
 })
 const byteLimit = computed(() => {
   const radio = store.sending?.radio
