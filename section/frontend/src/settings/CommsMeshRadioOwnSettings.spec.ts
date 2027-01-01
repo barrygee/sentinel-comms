@@ -217,6 +217,32 @@ describe('the radios', () => {
   })
 })
 
+describe('the public key', () => {
+  const keysShown = () => wrapper.findAll('code').map((key) => key.text())
+
+  it('is shown for every radio, connected or not, each with its own', async () => {
+    await show()
+    expect(keysShown()).toEqual([BASE_KEY, VAN_KEY])
+  })
+
+  it.each([
+    ['this browser has not signed in', true],
+    ['Transmit is off', false],
+  ])('is shown while %s', async (_state, isLoginSet) => {
+    loginSet = isLoginSet
+    signedIn = false
+    await show()
+    expect(keysShown()).toEqual([BASE_KEY, VAN_KEY])
+  })
+
+  it('is left out until the radio has connected', async () => {
+    radios = []
+    await show()
+    expect(keysShown()).toEqual([])
+    expect(wrapper.get('.mesh-radio-own-obstacle').text()).toContain('public key')
+  })
+})
+
 describe('what it says when there is nothing to change', () => {
   const note = () => wrapper.get('.mesh-radio-own-obstacle').text()
 
