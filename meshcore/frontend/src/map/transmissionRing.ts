@@ -1,7 +1,7 @@
 import type { MeshPosition } from './meshPositions'
 import type { MeshPacketKind } from './meshSymbols'
 
-/** A message leaving the operator's own radio, drawn as rings spreading from it. */
+/** A message or an advert leaving the operator's own radio, drawn as rings spreading from it. */
 export interface TransmissionAnimation {
   kind: MeshPacketKind
   from: MeshPosition

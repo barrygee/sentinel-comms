@@ -163,7 +163,7 @@ export const useMeshStore = defineStore('mesh', () => {
     for (const listener of transmissionListeners) listener(transmission)
   }
 
-  /** Hear each message the operator's own radio sends. */
+  /** Hear each message and advert the operator's own radio sends. */
   function onTransmission(listener: TransmissionListener): () => void {
     transmissionListeners.add(listener)
     return () => transmissionListeners.delete(listener)

@@ -73,7 +73,7 @@ export class MeshLivePacketsLayer {
   }
 
   /**
-   * Draw a message leaving the operator's own radio, from where it is. Where it goes from there
+   * Draw a message or an advert leaving the operator's own radio, from where it is. Where it goes from there
    * isn't known until someone is heard passing it on, which is drawn as any packet is.
    */
   showTransmission(type: MeshPacketType, from: MeshPosition): void {

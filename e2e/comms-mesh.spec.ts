@@ -139,7 +139,6 @@ async function openTraffic(page: Page): Promise<void> {
   await expect(traffic(page)).toBeVisible({ timeout: 10_000 })
 }
 
-/** `openTraffic`, then shut it, so that MESHCORE has the whole map. */
 /** Colours fade from one state or theme to the next, and a scan halfway would measure neither. */
 async function finishTransitions(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -149,6 +148,7 @@ async function finishTransitions(page: Page): Promise<void> {
   })
 }
 
+/** `openTraffic`, then shut it, so that MESHCORE has the whole map. */
 async function openMesh(page: Page): Promise<void> {
   await openTraffic(page)
   await paneButton(page, 'ALL TRAFFIC').click()
