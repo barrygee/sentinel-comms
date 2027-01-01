@@ -429,6 +429,7 @@ def create_sending_router(sender: MessageSender) -> APIRouter:
         except SendingError as exc:
             _refuse(exc)
         _remember_browser(request, response, token)
-        return MessageView.of(message)
+        # It has only just gone out. The message list tells when a repeater is heard passing it on.
+        return MessageView.of(message, passed_on=False)
 
     return router

@@ -9,10 +9,14 @@ from dataclasses import dataclass
 from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
+from sentinel_meshcore.packet.kinds import RouteType
 from sentinel_meshcore.store.tables import MeshLink, MeshMessage, MeshNode, MeshObservation, MeshPacket
 
 # A path names a hop by the first 1, 2 or 3 bytes of its key.
 _HOP_PREFIX_DIGITS = (2, 4, 6)
+
+# On a flooded packet the path is the repeaters it came through; on a direct one, those still to come.
+_TRAVELLED_ROUTE_TYPES = tuple(route_type.name.lower() for route_type in RouteType if route_type.is_flood)
 
 
 @dataclass(frozen=True)
@@ -169,6 +173,26 @@ class MeshReader:
             query = query.where(MeshMessage.recorded_at_ms >= since_ms)
         async with self._sessions() as session:
             return list(await session.scalars(query))
+
+    async def passed_on(self, messages: Sequence[MeshMessage]) -> set[int]:
+        """The ids of the messages that someone heard after a repeater had passed them on.
+
+        Having a packet isn't enough: one sent from here has it as soon as the radio transmits.
+        """
+        packet_hashes = [message.packet_hash for message in messages if message.packet_hash is not None]
+        async with self._sessions() as session:
+            heard_through_repeater = set(
+                await session.scalars(
+                    select(MeshObservation.packet_hash)
+                    .where(
+                        MeshObservation.packet_hash.in_(packet_hashes),
+                        MeshObservation.route_type.in_(_TRAVELLED_ROUTE_TYPES),
+                        MeshObservation.path != "",
+                    )
+                    .distinct()
+                )
+            )
+        return {message.id for message in messages if message.packet_hash in heard_through_repeater}
 
     async def sent_since(self, since_ms: int) -> list[MeshMessage]:
         """The messages sent from here since then, oldest first, with any that may have been sent."""

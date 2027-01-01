@@ -166,13 +166,16 @@ async def echo(container, packet: dict) -> None:
 
 class TestShowingATransmission:
     async def test_a_channel_message_is_logged_as_sent_and_heard_by_nobody_yet(self, client):
-        assert (await send_on_channel(client)).status_code == 200
+        answer = await send_on_channel(client)
+        assert answer.status_code == 200
+        assert answer.json()["passedOn"] is False
         [packet] = await packets(client)
         assert stops_of(packet) == [("sender", "Base", False)]
         assert packet["observationCount"] == 0
         assert packet["message"]["text"] == "hello"
         [stored] = (await client.get("/messages")).json()["messages"]
         assert (stored["direction"], stored["status"], stored["packetHash"]) == ("out", "sent", packet["hash"])
+        assert stored["passedOn"] is False
 
     async def test_a_repeaters_echo_is_the_same_packet_with_a_certain_path(self, client, container):
         await send_on_channel(client)
@@ -183,7 +186,8 @@ class TestShowingATransmission:
         assert heard["observationCount"] == 1
         # The hearing with a path is listed, though the sending came first.
         assert stops_of(heard) == [("sender", "Base", False), ("hop", "Hill", False), ("observer", "Base", False)]
-        assert len((await client.get("/messages")).json()["messages"]) == 1
+        [stored] = (await client.get("/messages")).json()["messages"]
+        assert stored["passedOn"] is True
         links = (await client.get("/links")).json()["links"]
         assert {(link["fromPublicKey"], link["toPublicKey"]) for link in links} == {
             (RADIO_KEY, REPEATER_KEY),

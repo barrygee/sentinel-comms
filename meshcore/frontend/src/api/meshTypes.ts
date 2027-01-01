@@ -267,6 +267,8 @@ export interface MeshMessage {
   /** Unix **seconds**, by the sender's own clock. */
   senderTimestamp: number
   recordedAt: number
+  /** Whether anyone heard it after a repeater had passed it on. */
+  passedOn: boolean
 }
 
 /** A place, in degrees. */

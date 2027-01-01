@@ -236,9 +236,10 @@ class MessageView(_View):
     text: str
     sender_timestamp: int = Field(description="Unix seconds by the sender's own clock")
     recorded_at: int
+    passed_on: bool = Field(description="Whether anyone heard it after a repeater had passed it on")
 
     @classmethod
-    def of(cls, message: MeshMessage) -> Self:
+    def of(cls, message: MeshMessage, *, passed_on: bool) -> Self:
         return cls(
             id=message.id,
             direction=message.direction,
@@ -250,4 +251,5 @@ class MessageView(_View):
             text=message.text,
             sender_timestamp=message.sender_timestamp,
             recorded_at=message.recorded_at_ms,
+            passed_on=passed_on,
         )

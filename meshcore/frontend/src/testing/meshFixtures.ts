@@ -171,6 +171,7 @@ export function meshMessage(id: number, fields: Partial<MeshMessage> = {}): Mesh
     text: `message ${id}`,
     senderTimestamp: HEARD_AT / 1000,
     recordedAt: HEARD_AT + id,
+    passedOn: false,
     ...fields,
   }
 }

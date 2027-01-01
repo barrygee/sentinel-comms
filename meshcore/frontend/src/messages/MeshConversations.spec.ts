@@ -458,6 +458,7 @@ describe('the route of a message', () => {
     await routeButton('You').trigger('click')
     await flushPromises()
     expect(noteText()).toBe('No repeater was heard passing this on.')
+    expect(document.body.textContent).not.toContain('passed on by a repeater')
     expect(requests).toEqual([])
   })
 
