@@ -105,6 +105,7 @@ class MessageSender:
         channel_label: Callable[[ChannelKey], str],
         choices_changed: Callable[[], Awaitable[None]],
         transmitted: Callable[[ReadyRadio, OutgoingMessage], Awaitable[None]],
+        advertised: Callable[[ReadyRadio], None],
         find_node: Callable[[str], KnownNode | None],
     ) -> None:
         self.login = login
@@ -117,6 +118,7 @@ class MessageSender:
         self._channel_label = channel_label
         self._choices_changed = choices_changed
         self._transmitted = transmitted
+        self._advertised = advertised
         self._find_node = find_node
         # When the radio last sent an advert from here, for this hour's airtime (Unix ms).
         self._adverts_sent_at_ms: list[int] = []
@@ -275,6 +277,7 @@ class MessageSender:
                 self._adverts_sent_at_ms.append(now_ms)
                 raise
             self._adverts_sent_at_ms.append(now_ms)
+            self._advertised(radio)
 
     async def send(
         self,

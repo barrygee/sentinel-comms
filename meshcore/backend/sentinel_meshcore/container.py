@@ -113,6 +113,7 @@ class MeshcoreContainer:
             self._channel_label,
             self.operator_settings.notify,
             self._show_transmission,
+            self._show_advert,
             self._directory.get,
         )
         self._listening = True
@@ -284,10 +285,7 @@ class MeshcoreContainer:
     async def _show_transmission(self, radio: ReadyRadio, message: OutgoingMessage) -> None:
         """Tell the open maps that the radio sent a message, and log its packet where that can be known."""
         on_channel = isinstance(message.target, ChannelTarget)
-        if self.live.has_listeners:
-            payload_type = PayloadType.GRP_TXT if on_channel else PayloadType.TXT_MSG
-            view = TransmissionView(public_key=radio.public_key, type=payload_type.name.lower())
-            self.live.send("transmission", view.to_json())
+        self._send_transmission(radio, PayloadType.GRP_TXT if on_channel else PayloadType.TXT_MSG)
         if isinstance(message.target, ChannelTarget):
             await self.ingest(
                 PacketObservation(
@@ -298,6 +296,16 @@ class MeshcoreContainer:
                     transmitted=True,
                 )
             )
+
+    def _show_advert(self, radio: ReadyRadio) -> None:
+        """Tell the open maps that the radio sent its advert. The radio makes that packet itself, so it can't be logged."""
+        self._send_transmission(radio, PayloadType.ADVERT)
+
+    def _send_transmission(self, radio: ReadyRadio, payload_type: PayloadType) -> None:
+        """Have the open maps show something leaving the radio."""
+        if self.live.has_listeners:
+            view = TransmissionView(public_key=radio.public_key, type=payload_type.name.lower())
+            self.live.send("transmission", view.to_json())
 
     def _channel_label(self, channel: ChannelKey) -> str:
         """What a channel is called here: the operator's name for its key wins over the radio's."""

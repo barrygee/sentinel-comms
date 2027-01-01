@@ -51,7 +51,7 @@ class NodeView(_View):
 
 
 class TransmissionView(_View):
-    """The operator's own radio sending a message, as it happens."""
+    """The operator's own radio sending a message or its advert, as it happens."""
 
     public_key: str = Field(description="The radio's")
     type: str = Field(description="The packet's type, as in a packet")

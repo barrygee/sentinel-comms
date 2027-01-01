@@ -29,6 +29,7 @@ from sentinel_meshcore.reported_node import ReportedNode
 from sentinel_meshcore.sending.airtime import RadioSettings
 from sentinel_meshcore.sending.outgoing import (
     ChannelTarget,
+    OutcomeUnknownError,
     OutgoingMessage,
     RadioContact,
     RadioRefusedError,
@@ -90,11 +91,17 @@ class PretendConnection:
     """A companion connection that agrees to everything, unless told to fail."""
 
     failure: Exception | None = None
+    adverts_asked_for = 0
 
     def ready_radio(self) -> ReadyRadio:
         return RADIO
 
     async def send(self, _message) -> None:
+        if self.failure is not None:
+            raise self.failure
+
+    async def send_advert(self) -> None:
+        self.adverts_asked_for += 1
         if self.failure is not None:
             raise self.failure
 
@@ -218,3 +225,43 @@ class TestShowingATransmission:
         answer = await send_on_channel(client)
         assert (answer.status_code, answer.json()["status"]) == (200, "sent")
         assert "could not show a transmitted message" in caplog.text
+
+
+class TestShowingAnAdvert:
+    @pytest.fixture()
+    def told(self, container, monkeypatch) -> list[tuple[str, dict]]:
+        """What the one open map is told."""
+        told: list[tuple[str, dict]] = []
+        monkeypatch.setattr(type(container.live), "has_listeners", True)
+        monkeypatch.setattr(container.live, "send", lambda name, text: told.append((name, json.loads(text))))
+        return told
+
+    async def test_open_maps_are_told_once_that_the_radio_sent_it(self, client, connection, told):
+        assert (await client.post("/sending/announcement")).status_code == 204
+        assert connection.adverts_asked_for == 1
+        assert told == [("transmission", {"publicKey": RADIO_KEY, "type": "advert"})]
+        # The radio makes the packet, so what was in it isn't known here.
+        assert await packets(client) == []
+
+    @pytest.mark.parametrize(
+        ("failure", "status"), [(RadioRefusedError("no"), 502), (OutcomeUnknownError("no answer"), 504)]
+    )
+    async def test_one_that_may_not_have_been_sent_is_not_shown(self, client, connection, told, failure, status):
+        connection.failure = failure
+        assert (await client.post("/sending/announcement")).status_code == status
+        assert connection.adverts_asked_for == 1
+        assert told == []
+
+    async def test_one_too_soon_after_the_last_is_not_shown(self, client, connection, told):
+        assert (await client.post("/sending/announcement")).status_code == 204
+        assert (await client.post("/sending/announcement")).status_code == 429
+        assert connection.adverts_asked_for == 1
+        assert len(told) == 1
+
+    async def test_is_sent_with_no_map_open_to_show_it(self, client, container, connection, monkeypatch):
+        prepared = []
+        monkeypatch.setattr(container.live, "send", lambda *event: prepared.append(event))
+        assert not container.live.has_listeners
+        assert (await client.post("/sending/announcement")).status_code == 204
+        assert connection.adverts_asked_for == 1
+        assert prepared == []

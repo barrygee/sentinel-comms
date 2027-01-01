@@ -12,7 +12,7 @@ export interface MeshLiveStreamHandlers {
   onPacket(packet: MeshPacket): void
   /** A node has announced itself, for the first time or again. */
   onNode(node: MeshNode): void
-  /** The operator's own radio has sent a message. */
+  /** The operator's own radio has sent a message or its advert. */
   onTransmission?(transmission: MeshTransmission): void
   /**
    * Called on every connection, the first included. The stream replays

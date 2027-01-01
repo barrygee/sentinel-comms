@@ -478,6 +478,27 @@ describe('useMeshMapLayers', () => {
       expect(ringsDrawn()).toEqual([])
     })
 
+    it('spreads in the adverts’ own colour when the radio sends its advert', () => {
+      const { map, store, onStyleLoaded } = runLayers()
+      store.setNodes(NODES)
+      onStyleLoaded(map.asMap)
+      store.receiveTransmission({ publicKey: 'a', type: 'advert' })
+      vi.advanceTimersByTime(100)
+      expect(ringsDrawn().map(({ at, kind }) => ({ at, kind }))).toEqual([
+        { at: [0, 51], kind: 'advert' },
+      ])
+    })
+
+    it('draws nothing for a radio whose location isn’t known', () => {
+      const { map, store, onStyleLoaded } = runLayers()
+      store.setNodes([meshNode('a', { latitude: null, longitude: null })])
+      onStyleLoaded(map.asMap)
+      store.receiveTransmission({ publicKey: 'a', type: 'advert' })
+      store.receiveTransmission({ publicKey: 'never heard of', type: 'advert' })
+      vi.advanceTimersByTime(100)
+      expect(ringsDrawn()).toEqual([])
+    })
+
     it('shows no way it may go, only where it was sent', () => {
       const { map, store, onStyleLoaded } = runLayers()
       store.setNodes(NODES)
