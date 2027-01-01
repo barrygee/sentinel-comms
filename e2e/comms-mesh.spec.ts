@@ -428,6 +428,7 @@ test.describe('Comms MESHCORE messages', () => {
     text: 'On my way',
     senderTimestamp: Math.floor(HEARD_AT / 1000),
     recordedAt: HEARD_AT,
+    passedOn: false,
   }
 
   /** A radio with the contact Alice, on a browser that hasn't signed in (barney, long enough) yet. */

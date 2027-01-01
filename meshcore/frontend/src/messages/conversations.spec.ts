@@ -122,9 +122,10 @@ describe('deliveryLabel', () => {
     ['a confirmed one', { status: 'acked', channelName: null }, 'Delivered'],
     ['an unconfirmed direct one', { status: 'sent', channelName: null }, 'Sent, not confirmed'],
     ['one on a channel', { status: 'sent' }, 'Sent'],
+    ['one only its own radio is known to have sent', { status: 'sent', packetHash: 'ab' }, 'Sent'],
     [
       'one a repeater passed on',
-      { status: 'sent', packetHash: 'ab' },
+      { status: 'sent', packetHash: 'ab', passedOn: true },
       'Sent, passed on by a repeater',
     ],
   ])('says what became of %s', (_label, fields, expected) => {

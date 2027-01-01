@@ -108,7 +108,8 @@ class MeshMessage(MeshBase):
     # "unknown" (the radio never said), and "acked" once the other node confirms a direct one.
     status: Mapped[str]
     # The packet it was heard in. Empty for one the companion radio hands over decoded, until that
-    # packet is found, and for one sent from here unless a repeater was heard passing it on.
+    # packet is found, and for one sent from here until the radio reports transmitting it or a
+    # repeater is heard passing it on.
     packet_hash: Mapped[str | None] = mapped_column(unique=True)
     channel_name: Mapped[str | None]  # set for a channel message
     peer_public_key: Mapped[str | None]  # set for a direct message: the other node

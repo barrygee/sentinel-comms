@@ -24,6 +24,7 @@ from sentinel_meshcore.live import broadcaster as broadcaster_module
 from sentinel_meshcore.observation import PacketObservation
 from sentinel_meshcore.store import mesh_store
 from sentinel_meshcore.store.engine import create_mesh_engine
+from sentinel_meshcore.store.mesh_store import ReadableMessage
 from sentinel_meshcore.topology.directory import KnownNode
 
 START_MS = 1_800_000_000_000
@@ -466,7 +467,30 @@ class TestMessages:
             "text": "one",
             "senderTimestamp": 1_700_000_000,
             "recordedAt": START_MS + 1,
+            "passedOn": False,
         }
+
+    async def test_passed_on_once_anyone_heard_it_through_a_repeater(self, client, container):
+        await ingest(container, flooded_text("straight"))
+        await ingest(container, flooded_text("both ways"))
+        await ingest(container, flooded_text("both ways", HILL), observer_key=STRANGER_KEY)
+        await ingest(container, flooded_text("repeated", HILL, PEAK))
+        # It came without its packet, so nobody knows.
+        await container._store.record_message(ReadableMessage("no packet", 1, "Walker"), START_MS)
+        messages = (await client.get("/messages")).json()["messages"]
+        assert {message["text"]: message["passedOn"] for message in messages} == {
+            "straight": False,
+            "both ways": True,
+            "repeated": True,
+            "no packet": False,
+        }
+
+    async def test_hops_still_to_come_are_not_repeaters_that_passed_it_on(self, client, container):
+        text = build.channel_text("Walker: by a set route")
+        raw = build.packet(build.GRP_TXT, text, route=build.DIRECT, path=hop(HILL), hash_size=3)
+        await ingest(container, raw)
+        [message] = (await client.get("/messages")).json()["messages"]
+        assert (message["text"], message["passedOn"]) == ("by a set route", False)
 
 
 async def next_event(stream) -> tuple[str, dict]:

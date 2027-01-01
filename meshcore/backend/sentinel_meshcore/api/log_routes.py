@@ -104,6 +104,9 @@ def create_log_router(container: MeshcoreContainer) -> APIRouter:
     async def list_messages(channel: NameFilter = None, since: SinceMs = None, limit: Limit = 100) -> MessagesResponse:
         """The readable messages, on every channel or one."""
         messages = await container.reader.messages(channel, since, limit)
-        return MessagesResponse(messages=[MessageView.of(message) for message in messages])
+        passed_on = await container.reader.passed_on(messages)
+        return MessagesResponse(
+            messages=[MessageView.of(message, passed_on=message.id in passed_on) for message in messages]
+        )
 
     return router

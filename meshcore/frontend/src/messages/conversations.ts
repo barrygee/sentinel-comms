@@ -106,7 +106,7 @@ export function deliveryLabel(message: MeshMessage): string | null {
     default:
       if (message.channelName === null) return 'Sent, not confirmed'
       // Nobody confirms a channel message, but a repeater passing it on shows it was heard.
-      return message.packetHash === null ? 'Sent' : 'Sent, passed on by a repeater'
+      return message.passedOn ? 'Sent, passed on by a repeater' : 'Sent'
   }
 }
 
