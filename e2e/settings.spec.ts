@@ -58,6 +58,42 @@ test.describe('Comms settings', () => {
     expect(hit).toMatch(/RTL-SDR v3/i)
   })
 
+  for (const [place, hasClipboard] of [
+    ['a secure page', true],
+    ['a page over plain http', false],
+  ] as const) {
+    test(`a mesh radio’s public key is copied whole from ${place}`, async ({ page, context }) => {
+      const publicKey = '0123456789abcdef'.repeat(4)
+      const radio = {
+        publicKey,
+        name: 'Base',
+        transport: 'ble',
+        connected: true,
+        location: null,
+        sharesLocation: false,
+        lastConnectedAt: 1_798_000_000_000,
+      }
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+      await page.route('**/api/comms/mesh/sending/radios', (route) =>
+        route.fulfill({ json: { loginSet: false, signedIn: false, radios: [radio] } }),
+      )
+      if (!hasClipboard) {
+        await page.addInitScript(() => Reflect.deleteProperty(Navigator.prototype, 'clipboard'))
+      }
+      await page.goto('/settings/comms')
+      await openSettingsGroups(page)
+      await page.getByRole('button', { name: 'Edit Base' }).click()
+      await expect(page.getByRole('group', { name: 'Public key' })).toHaveText(publicKey)
+      await page.getByRole('button', { name: 'COPY PUBLIC KEY' }).click()
+      await expect(page.getByText('Copied.', { exact: true })).toBeVisible()
+      // Pasted rather than read, as the page may have no clipboard to read.
+      const search = page.getByPlaceholder('Search all settings')
+      await search.focus()
+      await page.keyboard.press('ControlOrMeta+V')
+      await expect(search).toHaveValue(publicKey)
+    })
+  }
+
   for (const [device, width] of [
     ['a desktop', 1280],
     ['a phone', 375],

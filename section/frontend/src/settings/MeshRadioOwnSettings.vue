@@ -1,5 +1,6 @@
 <template>
   <div class="mesh-radio-own-settings">
+    <MeshRadioPublicKey v-if="radio" :radio="radio" />
     <p v-if="note" class="mesh-radio-own-obstacle" role="status">{{ note }}</p>
     <MeshSendingSignIn
       v-else-if="known && !known.signedIn"
@@ -24,13 +25,17 @@
 </template>
 
 <script setup lang="ts">
-/** What one radio keeps itself, its name and location, and what has to be done before they can be changed. */
+/**
+ * What one radio keeps itself: its public key to give out, and its name and location, with what has
+ * to be done before those can be changed.
+ */
 import { computed } from 'vue'
 import type { MeshRadio, MeshRadios } from '@sentinel/meshcore/api/meshTypes'
 import MeshSendingSignIn from '@sentinel/meshcore/messages/MeshSendingSignIn.vue'
 import { commsMeshApi } from '../composables/commsMesh'
 import MeshRadioLocation from './MeshRadioLocation.vue'
 import MeshRadioName from './MeshRadioName.vue'
+import MeshRadioPublicKey from './MeshRadioPublicKey.vue'
 import '../commsMeshTheme.css'
 
 const props = defineProps<{
@@ -47,7 +52,8 @@ const emit = defineEmits<{
 }>()
 
 const note = computed(() => {
-  if (!props.radio) return 'Its name and location can be set here once it has connected.'
+  if (!props.radio)
+    return 'Its public key shows here, and its name and location can be set, once it has connected.'
   return props.known?.loginSet
     ? ''
     : 'Turn on Transmit below to change the radio’s name or location.'

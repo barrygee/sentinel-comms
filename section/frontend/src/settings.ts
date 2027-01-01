@@ -37,9 +37,9 @@ export function registerCommsSettings(): void {
       sectionLabel: 'COMMS',
       id: 'comms-mesh-companion',
       label: 'Companion Radio',
-      desc: 'Your own MeshCore radio, over Bluetooth, USB or your network. Sentinel shows what it hears, and sends only the messages you write. Each radio’s name and location are in its own settings',
+      desc: 'Your own MeshCore radio, over Bluetooth, USB or your network. Sentinel shows what it hears, and sends only the messages you write. Each radio’s public key, name and location are in its own settings',
       searchTerms:
-        'mesh meshcore companion radio bluetooth ble usb serial heltec lora pin pair t096 node name rename location position latitude longitude coordinates place gps',
+        'mesh meshcore companion radio bluetooth ble usb serial heltec lora pin pair t096 node name rename location position latitude longitude coordinates place gps public key copy share contact',
       control: { component: CommsMeshCompanionControl, emits: ['stage'], layout: 'full' },
       page: 'MESHCORE',
       // Its box is headed with the same words.
