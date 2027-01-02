@@ -53,7 +53,7 @@
 import { computed, nextTick, ref, type ComponentPublicInstance } from 'vue'
 import { MeshApiError, type MeshApi } from '../api/meshApi'
 import MeshLogButton from '../log/MeshLogButton.vue'
-import { nodeLabel } from '../log/packetText'
+import { shortKey } from '../log/packetText'
 import MeshSelectMenu, { type MeshSelectOption } from '../MeshSelectMenu.vue'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 import MeshNewContactForm from './MeshNewContactForm.vue'
@@ -74,7 +74,10 @@ const outcome = ref('')
 const addButton = ref<ComponentPublicInstance | null>(null)
 const contactForm = ref<InstanceType<typeof MeshNewContactForm> | null>(null)
 const people = computed<MeshSelectOption<string | null>[]>(() =>
-  store.people.map((node) => ({ value: node.publicKey, label: nodeLabel(node) })),
+  store.people.map((node) => ({
+    value: node.publicKey,
+    label: store.nameOf(node.publicKey)?.trim() || shortKey(node.publicKey),
+  })),
 )
 
 function start(publicKey: string | null): void {

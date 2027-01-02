@@ -10,7 +10,7 @@ import asyncio
 import logging
 import math
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Protocol
 
 from sentinel_meshcore.packet.channels import ChannelKey, split_sender
@@ -29,6 +29,7 @@ from sentinel_meshcore.sending.outgoing import (
     SendingRefusedError,
 )
 from sentinel_meshcore.sending.scopes import ChannelScopes, clean_default_scope
+from sentinel_meshcore.store.contact_names import ContactNames
 from sentinel_meshcore.store.known_radios import KnownRadios
 from sentinel_meshcore.store.mesh_reader import MeshReader
 from sentinel_meshcore.store.mesh_store import MeshStore, ReadableMessage
@@ -68,6 +69,12 @@ class SendingRadio(Protocol):
     async def add_contact(self, contact: RadioContact) -> None:
         """Have the radio keep someone in its contacts; raises a SendingError when it doesn't."""
 
+    async def read_contact(self, public_key: str) -> RadioContact | None:
+        """What the radio knows of a contact now, or None without one; raises a SendingError when it doesn't say."""
+
+    async def remove_contact(self, public_key: str) -> None:
+        """Have the radio take someone out of its contacts; raises a SendingError when it doesn't."""
+
     async def send_advert(self) -> None:
         """Have the radio tell everyone in reach who it is; raises a SendingError when it doesn't."""
 
@@ -97,6 +104,7 @@ class MessageSender:
         self,
         login: SendingLogin,
         scopes: ChannelScopes,
+        contact_names: ContactNames,
         known_radios: KnownRadios,
         radio_changes: RadioChanges,
         store: MeshStore,
@@ -110,6 +118,7 @@ class MessageSender:
     ) -> None:
         self.login = login
         self._scopes = scopes
+        self._contact_names = contact_names
         self._known_radios = known_radios
         self._radio_changes = radio_changes
         self._store = store
@@ -122,6 +131,8 @@ class MessageSender:
         self._find_node = find_node
         # When the radio last sent an advert from here, for this hour's airtime (Unix ms).
         self._adverts_sent_at_ms: list[int] = []
+        # When each message since deleted was sent (Unix ms) and its airtime: that was used all the same.
+        self._deleted_airtimes: list[tuple[int, float]] = []
         # One at a time, so that two sent together can't both fit in the last of the hour's airtime.
         self._sending = asyncio.Lock()
 
@@ -224,10 +235,7 @@ class MessageSender:
         """Set the scope the radio falls back on, or with "" remove it; raises a SendingError when it can't be."""
         await self.login.require(token)
         name = clean_default_scope(scope)
-        connection = self._current_radio()
-        radio = connection.ready_radio() if connection is not None else None
-        if connection is None or radio is None:
-            raise SendingRefusedError(_NO_RADIO)
+        connection, radio = self._connected()
         await self._radio_changes.drop(radio.public_key, DEFAULT_SCOPE)
         await connection.set_default_scope(name)
 
@@ -241,10 +249,7 @@ class MessageSender:
         """
         await self.login.require(token)
         cleaned = _clean_name(name)
-        connection = self._current_radio()
-        radio = connection.ready_radio() if connection is not None else None
-        if connection is None or radio is None:
-            raise SendingRefusedError(_NO_RADIO)
+        connection, radio = self._connected()
         if public_key == radio.public_key:
             raise SendingRefusedError("That is this radio’s own key.")
         if any(contact.public_key == public_key for contact in radio.contacts):
@@ -254,6 +259,61 @@ class MessageSender:
             raise SendingRefusedError("That key belongs to a node that can’t be written to, such as a repeater.")
         await connection.add_contact(RadioContact(public_key, cleaned or (node.name if node else None)))
 
+    async def contact_names(self) -> Mapping[str, str]:
+        """What the operator calls people, by public key."""
+        return await self._contact_names.all()
+
+    async def read_contact(self, public_key: str) -> RadioContact | None:
+        """What the radio knows of someone now, or None when they aren't in its contacts.
+
+        Raises:
+            SendingError: when the radio doesn't say, as while there is none.
+        """
+        return await self._connected()[0].read_contact(public_key)
+
+    async def name_contact(self, token: str, public_key: str, name: str) -> None:
+        """Call someone ``name`` here, or with "" what they call themselves. The radio isn't told.
+
+        Raises:
+            SendingError: when the browser isn't signed in, or the name is too long.
+        """
+        await self.login.require(token)
+        cleaned = _clean_name(name)
+        if cleaned:
+            await self._contact_names.put(public_key, cleaned)
+        else:
+            await self._contact_names.drop(public_key)
+
+    async def delete_contact(self, token: str, peer_key: str) -> None:
+        """Take someone out of the radio's contacts, and delete their direct messages and the operator's name for them.
+
+        ``peer_key`` may be only the start of a key, as messages from someone unknown have: then
+        there is no contact to remove.
+
+        Raises:
+            SendingError: when the radio doesn't remove them; then nothing is deleted here either.
+        """
+        await self.login.require(token)
+        # No message to them may be on its way out meanwhile: sending adds them to the contacts.
+        async with self._sending:
+            connection, radio = self._connected()
+            if len(peer_key) == len(radio.public_key):
+                await connection.remove_contact(peer_key)
+            self._deleted_airtimes += [
+                (message.recorded_at_ms, _airtime_of(message, radio.settings))
+                for message in await self._store.delete_direct_messages(peer_key)
+                if message.direction == "out" and message.status != "failed"
+            ]
+            await self._contact_names.drop(peer_key)
+
+    def _connected(self) -> tuple[SendingRadio, ReadyRadio]:
+        """The companion radio's connection, and the radio; raises a SendingError while there is none."""
+        connection = self._current_radio()
+        radio = connection.ready_radio() if connection is not None else None
+        if connection is None or radio is None:
+            raise SendingRefusedError(_NO_RADIO)
+        return connection, radio
+
     async def send_advert(self, token: str) -> None:
         """Have the radio tell everyone in reach who it is. Only those who have heard that can write to it.
 
@@ -262,10 +322,7 @@ class MessageSender:
         """
         await self.login.require(token)
         async with self._sending:
-            connection = self._current_radio()
-            radio = connection.ready_radio() if connection is not None else None
-            if connection is None or radio is None:
-                raise SendingRefusedError(_NO_RADIO)
+            connection, radio = self._connected()
             now_ms = int(time.time() * 1000)
             wait_s = math.ceil(max(self._adverts_sent_at_ms, default=0) / 1000 + ADVERT_INTERVAL_S - now_ms / 1000)
             if wait_s > 0:
@@ -297,10 +354,7 @@ class MessageSender:
         """
         await self.login.require(token)
         async with self._sending:
-            connection = self._current_radio()
-            radio = connection.ready_radio() if connection is not None else None
-            if connection is None or radio is None:
-                raise SendingRefusedError(_NO_RADIO)
+            connection, radio = self._connected()
             target = self._find_target(radio, channel_index, channel_name, contact_key)
             text = self._checked_text(radio, target, text)
             name_bytes = _name_prefix_bytes(radio) if isinstance(target, ChannelTarget) else 0
@@ -363,12 +417,15 @@ class MessageSender:
     async def _check_airtime(self, radio: ReadyRadio, text_bytes: int) -> None:
         """Refuse a message, or an advert, that would take this hour's over what the band allows."""
         now_ms = int(time.time() * 1000)
-        sent = await self._reader.sent_since(now_ms - HOUR_S * 1000)
-        self._adverts_sent_at_ms = [at_ms for at_ms in self._adverts_sent_at_ms if at_ms > now_ms - HOUR_S * 1000]
+        hour_ago_ms = now_ms - HOUR_S * 1000
+        sent = await self._reader.sent_since(hour_ago_ms)
+        self._adverts_sent_at_ms = [at_ms for at_ms in self._adverts_sent_at_ms if at_ms > hour_ago_ms]
+        self._deleted_airtimes = [used for used in self._deleted_airtimes if used[0] > hour_ago_ms]
         # An advert is about as long as the longest message.
         used = sorted(
             [(message.recorded_at_ms, _airtime_of(message, radio.settings)) for message in sent]
             + [(at_ms, message_airtime_s(MAX_MESSAGE_BYTES, radio.settings)) for at_ms in self._adverts_sent_at_ms]
+            + self._deleted_airtimes
         )
         over_s = (
             sum(airtime_s for _, airtime_s in used)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MeshMessage } from '../api/meshTypes'
 import { ALICE_KEY, meshMessage, meshSending } from '../testing/meshFixtures'
-import { deliveryLabel, meshConversations, textBytes } from './conversations'
+import { deliveryLabel, meshConversations, textBytes, isWholeKey, peerKeyOf } from './conversations'
 
 /**
  * Sorting messages into conversations. What matters: each is under the right
@@ -135,4 +135,15 @@ describe('deliveryLabel', () => {
 
 it('counts a text in bytes, without the spaces around it', () => {
   expect(textBytes(' hé😀 ')).toBe(7)
+})
+
+describe('the key of whoever a conversation is with', () => {
+  it.each([
+    ['a'.repeat(64), true],
+    ['a'.repeat(63), false],
+    ['a'.repeat(12), false],
+  ])('is %s, whole: %s', (publicKey, isWhole) => {
+    expect(peerKeyOf({ key: `node:${publicKey}` })).toBe(publicKey)
+    expect(isWholeKey(publicKey)).toBe(isWhole)
+  })
 })

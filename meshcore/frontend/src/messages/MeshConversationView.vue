@@ -13,9 +13,26 @@
         :scopes="store.sending!.scopes"
         @changed="emit('changed')"
       />
+      <MeshPanelButton
+        v-if="!conversation.isChannel"
+        class="mesh-conversation-details"
+        label="Contact details"
+        :aria-pressed="areDetailsShown"
+        @click="toggleDetails"
+      >
+        <ContactDetailsIcon />
+      </MeshPanelButton>
     </header>
+    <MeshContactDetails
+      v-if="areDetailsShown"
+      :api="api"
+      :conversation="conversation"
+      @changed="emit('changed')"
+      @deleted="emit('deleted')"
+      @locate="emit('replay')"
+    />
     <!-- A log: a screen reader reads out what is added at its end. -->
-    <div class="mesh-conversation-reading">
+    <div v-show="!areDetailsShown" class="mesh-conversation-reading">
       <div
         ref="messagesRef"
         class="mesh-conversation-messages"
@@ -56,7 +73,7 @@
       </div>
       <MeshLatestButton v-if="!isAtEnd" class="mesh-conversation-latest" @click="goToLatest" />
     </div>
-    <div class="mesh-conversation-composer">
+    <div v-show="!areDetailsShown" class="mesh-conversation-composer">
       <MeshMessageComposer
         ref="composer"
         :api="api"
@@ -75,11 +92,14 @@ import MeshBackButton from '../MeshBackButton.vue'
 import type { MeshApi } from '../api/meshApi'
 import type { MeshMessage, MeshPacketDetail } from '../api/meshTypes'
 import { useElementSize } from '../composables/useElementSize'
+import MeshPanelButton from '../panel/MeshPanelButton.vue'
 import MeshPaneNote from '../radio/MeshPaneNote.vue'
 import { useMeshMessagesStore } from '../stores/meshMessagesStore'
 import { useMeshStore } from '../stores/meshStore'
 import type { MeshConversation } from './conversations'
+import ContactDetailsIcon from './ContactDetailsIcon.vue'
 import MeshChannelScope from './MeshChannelScope.vue'
+import MeshContactDetails from './MeshContactDetails.vue'
 import { placeMessages } from './messageRuns'
 import { replyingTo } from './messageText'
 import MeshLatestButton from './MeshLatestButton.vue'
@@ -89,7 +109,17 @@ import MeshMessageEntry from './MeshMessageEntry.vue'
 import MeshMessageRoute from './MeshMessageRoute.vue'
 
 const props = defineProps<{
-  api: Pick<MeshApi, 'sendMessage' | 'signInToSend' | 'setChannelScope' | 'addScope' | 'getPacket'>
+  api: Pick<
+    MeshApi,
+    | 'sendMessage'
+    | 'signInToSend'
+    | 'setChannelScope'
+    | 'addScope'
+    | 'getPacket'
+    | 'readContact'
+    | 'nameContact'
+    | 'deleteContact'
+  >
   conversation: MeshConversation
   /** What the way back is called, when there is one. */
   backLabel?: string | undefined
@@ -98,8 +128,10 @@ const emit = defineEmits<{
   back: []
   /** What the store holds is out of date. */
   changed: []
-  /** The operator asked to see a message's way on the map. */
+  /** The operator asked to see something on the map: a message's way, or where a contact is. */
   replay: []
+  /** The contact is gone from the radio, and the messages with them. */
+  deleted: []
 }>()
 
 const mesh = useMeshStore()
@@ -113,9 +145,12 @@ const nameId = useId()
 const heading = ref<HTMLElement | null>(null)
 defineExpose({ focus: (): void => heading.value?.focus() })
 
-/** Count what is here as read, unless the page is in a background tab or window. */
+/** Whether the contact's details are in the messages' place. */
+const areDetailsShown = ref(false)
+
+/** Count what is here as read, unless it is out of sight: behind the details or in a background tab. */
 function markRead(): void {
-  if (!document.hidden) store.markRead(props.conversation)
+  if (!document.hidden && !areDetailsShown.value) store.markRead(props.conversation)
 }
 /** Mark where the unread messages start, before they count as read. */
 function comeToConversation(): void {
@@ -126,6 +161,12 @@ function comeToConversation(): void {
 comeToConversation()
 watch(() => props.conversation.messages.at(-1)?.id, markRead)
 useDocumentEvent('visibilitychange', comeToConversation)
+
+function toggleDetails(): void {
+  areDetailsShown.value = !areDetailsShown.value
+  // Messages may have come in meanwhile.
+  comeToConversation()
+}
 
 /** The radio's channel this is, when this browser may change it. */
 const channel = computed(() => {
@@ -236,6 +277,16 @@ watch(useElementSize(messagesRef).height, showLatest)
 /* Focused only to say where the keyboard now is; it does nothing itself. */
 .mesh-conversation-name:focus {
   outline: none !important;
+}
+
+/* Its symbol ends about where what is under the strip does. */
+.mesh-conversation-details {
+  margin-right: -14px;
+}
+
+.mesh-conversation-details[aria-pressed='true'] {
+  background: var(--mesh-selected-bg, rgb(255 255 255 / 20%));
+  color: var(--mesh-accent-ink, #ffffff);
 }
 
 .mesh-conversation-scope {

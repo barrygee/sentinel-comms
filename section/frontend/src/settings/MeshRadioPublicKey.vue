@@ -31,7 +31,7 @@ import { ref } from 'vue'
 import BaseButton from '@sentinel/ui/base/BaseButton.vue'
 import BaseFormField from '@sentinel/ui/base/BaseFormField.vue'
 import type { MeshRadio } from '@sentinel/meshcore/api/meshTypes'
-import { copyElementText } from '../utils/copyElementText'
+import { copyElementText } from '@sentinel/meshcore/copyElementText'
 import MeshRadioValueRow from './MeshRadioValueRow.vue'
 
 defineProps<{ radio: MeshRadio }>()

@@ -62,6 +62,8 @@
 import { computed, ref, watch } from 'vue'
 import ReplyIcon from '@sentinel/ui/icons/ReplyIcon.vue'
 import type { MeshMessage } from '../api/meshTypes'
+import { useMeshMessagesStore } from '../stores/meshMessagesStore'
+import { useMeshStore } from '../stores/meshStore'
 import { dateAndTime, hoursAndMinutes } from '../log/packetText'
 import { deliveryLabel } from './conversations'
 import { messageParts } from './messageText'
@@ -97,8 +99,18 @@ function toggleByClick({ target }: MouseEvent): void {
   emit('toggleRoute')
 }
 
+const mesh = useMeshStore()
+const store = useMeshMessagesStore()
+/** What the operator calls whoever wrote a direct message. In a room, others write under its key. */
+const givenName = computed(() => {
+  const peerKey = props.message.peerPublicKey
+  if (peerKey === null || mesh.nodes.get(peerKey)?.role === 'room') return undefined
+  return store.givenNames[peerKey]
+})
 const author = computed(() =>
-  props.message.direction === 'out' ? 'You' : (props.message.senderName ?? 'Unknown sender'),
+  props.message.direction === 'out'
+    ? 'You'
+    : (givenName.value ?? props.message.senderName ?? 'Unknown sender'),
 )
 const parts = computed(() => messageParts(props.message.text))
 const delivery = computed(() => deliveryLabel(props.message))

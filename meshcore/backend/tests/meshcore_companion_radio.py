@@ -16,7 +16,7 @@ CHANNEL_SECRET = bytes(range(16))
 
 APP_START, GET_CONTACTS, GET_MESSAGE, DEVICE_QUERY, GET_CHANNEL = 0x01, 0x04, 0x0A, 0x16, 0x1F
 SEND_DIRECT, SEND_CHANNEL, RESET_PATH = 0x02, 0x03, 0x0D
-SEND_ADVERT, ADD_CONTACT = 0x07, 0x09
+SEND_ADVERT, ADD_CONTACT, REMOVE_CONTACT, GET_CONTACT = 0x07, 0x09, 0x0F, 0x1E
 SET_NAME, SET_LOCATION, SET_SCOPE, SET_DEFAULT_SCOPE, GET_DEFAULT_SCOPE = 0x08, 0x0E, 0x36, 0x3F, 0x40
 GET_BATTERY, GET_STATS = 0x14, 0x38
 OK = b"\x00"
@@ -33,16 +33,28 @@ def _coordinates(latitude: float, longitude: float) -> bytes:
     return struct.pack("<ii", round(latitude * 1e6), round(longitude * 1e6))
 
 
-def contact_frame(key: str = CONTACT_KEY, name: str = "Hill", node_type: int = 2, last_advert: int = 1_000) -> bytes:
-    """One entry of the radio's contact list."""
+def contact_frame(
+    key: str = CONTACT_KEY,
+    name: str = "Hill",
+    node_type: int = 2,
+    last_advert: int = 1_000,
+    position: tuple[float, float] = (56.0, -3.4),
+    path_length: int = 255,
+    path: bytes = b"",
+) -> bytes:
+    """One entry of the radio's contact list.
+
+    ``path_length`` is the number of repeaters on the way to them, with one less than the bytes each
+    takes in its top two bits, or 255 while no way is known.
+    """
     return (
         b"\x03"
         + bytes.fromhex(key)
-        + bytes([node_type, 0, 255])
-        + bytes(64)
+        + bytes([node_type, 0, path_length])
+        + path.ljust(64, b"\0")
         + _text(name, 32)
         + struct.pack("<I", last_advert)
-        + _coordinates(56.0, -3.4)
+        + _coordinates(*position)
         + struct.pack("<I", 1_700_000_000)
     )
 

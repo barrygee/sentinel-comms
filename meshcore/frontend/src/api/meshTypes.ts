@@ -297,6 +297,17 @@ export interface MeshSendingRadio {
   defaultScope: string | null
 }
 
+/** What the connected radio has on someone in its contacts. */
+export interface MeshRadioContact {
+  name: string | null
+  /** Unix milliseconds by their own clock, or null before their first advert. */
+  lastAdvertAt: number | null
+  latitude: number | null
+  longitude: number | null
+  /** The start of each repeater's key on the way to them, or null while no way is known. */
+  route: string[] | null
+}
+
 /** Whether a message can be sent now. */
 export interface MeshSending {
   /** False means sending is off: no username and password have been set for it. */
@@ -305,6 +316,8 @@ export interface MeshSending {
   signedIn: boolean
   /** The scopes a channel can be limited to, by name. */
   scopes: string[]
+  /** What the operator calls people, by public key. */
+  contactNames: Record<string, string>
   /** Null while no companion radio is connected. */
   radio: MeshSendingRadio | null
 }

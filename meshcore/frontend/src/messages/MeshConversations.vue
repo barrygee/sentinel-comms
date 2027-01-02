@@ -8,7 +8,7 @@
         @changed="emit('changed')"
       />
       <MeshPaneNote class="mesh-conversations-note" role="status">{{ note }}</MeshPaneNote>
-      <MeshHiddenText role="status">{{ moveOutcome }}</MeshHiddenText>
+      <MeshHiddenText role="status">{{ listOutcome }}</MeshHiddenText>
       <ul v-if="listed.length > 0" class="mesh-conversations-rows" :aria-label="KIND_LABELS[kind]">
         <MeshConversationRow
           v-for="conversation in listed"
@@ -62,6 +62,7 @@
       @back="goBack"
       @changed="emit('changed')"
       @replay="emit('replay')"
+      @deleted="finishDeleting(openConversation)"
     />
   </div>
 </template>
@@ -81,6 +82,7 @@ import MeshPaneNote from '../radio/MeshPaneNote.vue'
 import { useMeshMessagesStore, type MeshConversationKind } from '../stores/meshMessagesStore'
 import { useMeshStore } from '../stores/meshStore'
 import { movableAmong, moveWithin, toggleFavourite, type MeshArrangement } from './arrangement'
+import type { MeshConversation } from './conversations'
 import MeshConversationRow from './MeshConversationRow.vue'
 import MeshConversationView from './MeshConversationView.vue'
 import MeshDirectActions from './MeshDirectActions.vue'
@@ -103,6 +105,9 @@ const props = defineProps<{
     | 'setChannelScope'
     | 'addScope'
     | 'addContact'
+    | 'readContact'
+    | 'nameContact'
+    | 'deleteContact'
     | 'sendAdvert'
     | 'getPacket'
   >
@@ -158,7 +163,7 @@ const canArrange = computed(
 )
 defineExpose({ canArrange })
 const isFavourite = (key: string): boolean => store.arrangement.favourites.includes(key)
-const moveOutcome = ref('')
+const listOutcome = ref('')
 
 function arrange(arrangement: MeshArrangement): void {
   store.arrangement = arrangement
@@ -177,7 +182,7 @@ function moveTo(key: string, toIndex: number): void {
   arrange(moveWithin(store.arrangement, group, key, toIndex))
   // It is in its own group, which is taken from these.
   const { label } = conversations.value.find((conversation) => conversation.key === key)!
-  moveOutcome.value = `${label}, ${toIndex + 1} of ${group.length}`
+  listOutcome.value = `${label}, ${toIndex + 1} of ${group.length}`
 }
 
 const moveButtons = new Map<string, InstanceType<typeof MeshMoveButtons>>()
@@ -214,6 +219,16 @@ async function choose(conversationKey: string): Promise<void> {
   if (props.isSideBySide) return
   await nextTick()
   view.value?.focus()
+}
+
+/** They are gone from the radio: take them off the list and out of the favourites. */
+async function finishDeleting(conversation: MeshConversation): Promise<void> {
+  store.forgetContact(conversation)
+  if (isFavourite(conversation.key)) arrange(toggleFavourite(store.arrangement, conversation.key))
+  emit('changed')
+  await nextTick()
+  listOutcome.value = `${conversation.label} deleted`
+  rows.value[0]?.focus()
 }
 
 /** Back to the list, and to the row that was chosen. */

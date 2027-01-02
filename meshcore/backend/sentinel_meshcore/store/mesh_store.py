@@ -38,6 +38,8 @@ MAX_LINKS = 100_000
 # with the packets would empty the map and leave paths without names.
 NODE_RETENTION_MS = 14 * 24 * 60 * 60 * 1000
 _PUBLIC_KEY_DIGITS = 64
+# How much of the sender's key the radio gives with a direct message.
+RADIO_KEY_PREFIX_DIGITS = 12
 # A direct message and the packet it came or went in are recorded this close together: the
 # radio hands one over right after hearing it, and a repeater passes one on within seconds.
 _DIRECT_PACKET_WINDOW_MS = 30_000
@@ -223,6 +225,21 @@ class MeshStore:
             message = await session.get(MeshMessage, message_id)
             if message is not None:
                 message.status = "acked"
+
+    async def delete_direct_messages(self, peer_key: str) -> list[MeshMessage]:
+        """Delete the direct messages to and from one node, and return them.
+
+        With a whole key that includes those stored under only the start of it, as the radio gives
+        one it couldn't match to a node at the time.
+        """
+        from_peer = MeshMessage.peer_public_key == peer_key
+        if len(peer_key) == _PUBLIC_KEY_DIGITS:
+            from_peer = or_(from_peer, MeshMessage.peer_public_key == peer_key[:RADIO_KEY_PREFIX_DIGITS])
+        async with self._write_lock, self._sessions.begin() as session:
+            messages = list(await session.scalars(select(MeshMessage).where(from_peer)))
+            for message in messages:
+                await session.delete(message)
+        return messages
 
     async def count_links(self, links: Iterable[tuple[str, str]], heard_at_ms: int) -> None:
         """Count one packet towards each (from, to) pair of nodes it passed between."""

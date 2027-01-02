@@ -7,7 +7,7 @@ import {
   type ArrangedConversations,
   type MeshArrangement,
 } from '../messages/arrangement'
-import { meshConversations, type MeshConversation } from '../messages/conversations'
+import { meshConversations, peerKeyOf, type MeshConversation } from '../messages/conversations'
 import { loadReadMarkers, saveReadMarkers, unreadMessages } from '../messages/readMarkers'
 import { searchNodes } from '../nodes/nodeSearch'
 import { useMeshStore } from './meshStore'
@@ -53,16 +53,17 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
   })
   const personKeys = computed(() => new Set(people.value.map(({ publicKey }) => publicKey)))
 
+  /** What the operator calls people, by public key. A server from before this has none. */
+  const givenNames = computed<Record<string, string>>(() => sending.value?.contactNames ?? {})
+  /** What someone is called here: the operator's name for them, or else their own, if known. */
+  const nameOf = (publicKey: string): string | null =>
+    givenNames.value[publicKey] ?? mesh.nodes.get(publicKey)?.name ?? null
+
   const conversations = computed(() =>
-    meshConversations(
-      messages.value,
-      sending.value?.radio ?? null,
-      (publicKey) => mesh.nodes.get(publicKey)?.name ?? null,
-      {
-        isPerson: (publicKey) => personKeys.value.has(publicKey),
-        started: [...startedWith.value, ...favouriteContacts.value],
-      },
-    ),
+    meshConversations(messages.value, sending.value?.radio ?? null, nameOf, {
+      isPerson: (publicKey) => personKeys.value.has(publicKey),
+      started: [...startedWith.value, ...favouriteContacts.value],
+    }),
   )
   /** Each kind's conversations in the operator's order, the favourites apart. */
   const arrangedByKind = computed<Record<MeshConversationKind, ArrangedConversations>>(() => ({
@@ -96,6 +97,20 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
   function startWith(publicKey: string): string {
     if (!startedWith.value.includes(publicKey)) startedWith.value.push(publicKey)
     return `node:${publicKey}`
+  }
+
+  /** Take a deleted contact off the list at once, without waiting for the next read. */
+  function forgetContact(conversation: MeshConversation): void {
+    const peerKey = peerKeyOf(conversation)
+    const deletedIds = new Set(conversation.messages.map(({ id }) => id))
+    messages.value = messages.value.filter(({ id }) => !deletedIds.has(id))
+    startedWith.value = startedWith.value.filter((publicKey) => publicKey !== peerKey)
+    delete drafts.value[conversation.key]
+    if (openKeys.value.direct === conversation.key) openKeys.value.direct = null
+    const radio = sending.value?.radio
+    if (!sending.value || !radio) return
+    const contacts = radio.contacts.filter(({ publicKey }) => publicKey !== peerKey)
+    sending.value = { ...sending.value, radio: { ...radio, contacts } }
   }
 
   /** Take in what a read found. */
@@ -134,6 +149,9 @@ export const useMeshMessagesStore = defineStore('mesh-messages', () => {
     arrangedByKind,
     conversationsByKind,
     people,
+    givenNames,
+    nameOf,
+    forgetContact,
     startWith,
     unreadIn,
     firstUnreadIn,

@@ -78,6 +78,9 @@ const props = defineProps<{
     | 'setChannelScope'
     | 'addScope'
     | 'addContact'
+    | 'readContact'
+    | 'nameContact'
+    | 'deleteContact'
     | 'sendAdvert'
     | 'getPacket'
   >

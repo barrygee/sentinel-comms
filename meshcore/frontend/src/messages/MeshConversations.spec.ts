@@ -39,6 +39,9 @@ let sending: MeshSending
 let wrapper: VueWrapper
 let layout: ReturnType<typeof fakeElementSize>
 const addContact = vi.fn<MeshApi['addContact']>()
+const readContact = vi.fn<MeshApi['readContact']>()
+const nameContact = vi.fn<MeshApi['nameContact']>()
+const deleteContact = vi.fn<MeshApi['deleteContact']>()
 const sendMessage = vi.fn<MeshApi['sendMessage']>()
 const signInToSend = vi.fn<MeshApi['signInToSend']>()
 const addScope = vi.fn<MeshApi['addScope']>()
@@ -58,6 +61,9 @@ beforeEach(() => {
     sending = { ...sending, signedIn: true }
   })
   addContact.mockReset().mockResolvedValue(undefined)
+  readContact.mockReset().mockResolvedValue(null)
+  nameContact.mockReset()
+  deleteContact.mockReset().mockResolvedValue(undefined)
   addScope.mockReset()
   setChannelScope.mockReset()
   listMessages.mockReset().mockImplementation(async () => messages)
@@ -119,6 +125,9 @@ async function show(
     signInToSend,
     setChannelScope,
     addContact,
+    readContact,
+    nameContact,
+    deleteContact,
     addScope,
     getPacket,
   }
@@ -568,6 +577,188 @@ describe('writing to someone new', () => {
     useMeshMessagesStore().sending = meshSending({ radio: null })
     await nextTick()
     expect(newMessageTo().exists()).toBe(false)
+  })
+})
+
+describe('the details of a contact', () => {
+  const ALICE = `node:${ALICE_KEY}`
+  const fromAlice = (id: number, text = `from Alice ${id}`) =>
+    meshMessage(id, { channelName: null, peerPublicKey: ALICE_KEY, senderName: 'Alice', text })
+  const detailsButton = () => button('Contact details')
+  const heading = () => wrapper.get('h2').text()
+  const authors = () => wrapper.findAll('.mesh-message').map((entry) => entry.text())
+
+  beforeEach(() => {
+    messages = [fromAlice(1)]
+  })
+
+  it('take the messages’ place and give it back, with what is being written kept', async () => {
+    await show('direct')
+    await press('Alice')
+    await field('Message').setValue('half a mess')
+    expect(detailsButton().attributes('aria-pressed')).toBe('false')
+    await press('Contact details')
+    expect(detailsButton().attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[aria-label="Details of Alice"]').isVisible()).toBe(true)
+    expect(wrapper.get('[role="log"]').isVisible()).toBe(false)
+    expect(field('Message').isVisible()).toBe(false)
+    await press('Contact details')
+    expect(wrapper.find('[aria-label="Details of Alice"]').exists()).toBe(false)
+    expect(wrapper.get('[role="log"]').isVisible()).toBe(true)
+    expect(field('Message').element.value).toBe('half a mess')
+  })
+
+  it('are not offered for a channel', async () => {
+    messages = [meshMessage(1)]
+    await show()
+    await press('#test')
+    expect(wrapper.find('[aria-label="Contact details"]').exists()).toBe(false)
+  })
+
+  it('leave what comes in behind them unread, and marked as new once they are closed', async () => {
+    const store = useMeshMessagesStore()
+    const unread = () => store.unreadIn(store.conversations.find(({ key }) => key === ALICE)!)
+    await show('direct')
+    await press('Alice')
+    await press('Contact details')
+    store.messages = [fromAlice(2), fromAlice(1)]
+    await nextTick()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await nextTick()
+    expect(unread()).toBe(1)
+    await press('Contact details')
+    expect(unread()).toBe(0)
+    const newLine = wrapper.get('.mesh-message-divider--new').element
+    expect(newLine.nextElementSibling!.textContent).toContain('from Alice 2')
+  })
+
+  it('show the map for where they are', async () => {
+    readContact.mockResolvedValue({
+      name: 'Alice',
+      lastAdvertAt: null,
+      latitude: 51,
+      longitude: -1,
+      route: null,
+    })
+    await show('direct')
+    await press('Alice')
+    await press('Contact details')
+    await press('Show on map')
+    expect(onReplay).toHaveBeenCalledOnce()
+  })
+
+  it('give them another name everywhere, or back their own', async () => {
+    useMeshStore().setNodes([meshNode(ALICE_KEY, { name: 'Alice', role: 'companion' })])
+    nameContact.mockImplementation(async (publicKey, name) => {
+      sending = { ...sending, contactNames: name ? { [publicKey]: name } : {} }
+    })
+    await show('direct')
+    await press('Alice')
+    await press('Contact details')
+    for (const [typed, shown] of [
+      ['Mum', 'Mum'],
+      ['', 'Alice'],
+    ] as const) {
+      await field('Name').setValue(typed)
+      await wrapper.get('form[aria-label="Name of this contact"]').trigger('submit')
+      await flushPromises()
+      expect(heading()).toBe(shown)
+      expect(authors()[0]).toMatch(new RegExp(`^${shown}from Alice 1`))
+    }
+  })
+
+  it('leave each writer’s own name in a room, where many write under its key', async () => {
+    useMeshStore().setNodes([meshNode(ALICE_KEY, { name: 'Club', role: 'room' })])
+    sending = meshSending({ contactNames: { [ALICE_KEY]: 'My club' } })
+    messages = [{ ...fromAlice(1), senderName: 'Zed' }]
+    await show('direct')
+    await press('My club')
+    expect(authors()[0]).toMatch(/^Zed/)
+  })
+
+  it('show own names with a server from before they could be changed', async () => {
+    const { contactNames: _contactNames, ...older } = meshSending()
+    sending = older as MeshSending
+    await show('direct')
+    await press('Alice')
+    expect(heading()).toBe('Alice')
+  })
+
+  describe('deleting them', () => {
+    async function deleteOpenContact(): Promise<void> {
+      await press('Contact details')
+      await press('Delete contact')
+      await wrapper
+        .findAll('button')
+        .find((candidate) => candidate.text() === 'Delete')!
+        .trigger('click')
+      await flushPromises()
+    }
+
+    it('takes them off the list at once, out of the favourites, and says so', async () => {
+      const bobKey = 'b2'.repeat(32)
+      const fromBob = meshMessage(2, { channelName: null, peerPublicKey: bobKey, text: 'from Bob' })
+      messages = [fromBob, fromAlice(1)]
+      sending.radio!.contacts.push({ publicKey: bobKey, name: 'Bob' })
+      useMeshMessagesStore().arrangement = {
+        favourites: [ALICE, `node:${bobKey}`],
+        channelOrder: [],
+      }
+      await show('direct')
+      await press('Alice')
+      await field('Message').setValue('never sent')
+      // The next read is yet to come: the list mustn't wait for it.
+      listMessages.mockReturnValue(new Promise(() => {}))
+      const readsBefore = listMessages.mock.calls.length
+      await deleteOpenContact()
+
+      expect(deleteContact).toHaveBeenCalledExactlyOnceWith(ALICE_KEY)
+      expect(rows()).toHaveLength(1)
+      expect(rows()[0]).toContain('Bob')
+      const store = useMeshMessagesStore()
+      expect(store.messages).toEqual([fromBob])
+      expect(store.drafts).toEqual({})
+      expect(store.openKeys.direct).toBeNull()
+      expect(onArranged).toHaveBeenCalledExactlyOnceWith({
+        favourites: [`node:${bobKey}`],
+        channelOrder: [],
+      })
+      expect(listMessages.mock.calls.length).toBe(readsBefore + 1)
+      expect(wrapper.findAll('[role="status"]').map((status) => status.text())).toContain(
+        'Alice deleted',
+      )
+      expect(document.activeElement).toBe(wrapper.get('.mesh-conversation-row').element)
+    })
+
+    it('forgets that a conversation was started with them, with no favourites to change', async () => {
+      const erinKey = 'e5'.repeat(32)
+      messages = []
+      sending.radio!.contacts = []
+      useMeshStore().setNodes([meshNode(erinKey, { name: 'Erin', role: 'companion' })])
+      useMeshMessagesStore().startWith(erinKey)
+      await show('direct')
+      await press('Erin')
+      await deleteOpenContact()
+      expect(rows()).toEqual([])
+      expect(onArranged).not.toHaveBeenCalled()
+    })
+
+    it('leaves the list as it is when they can’t be deleted', async () => {
+      deleteContact.mockRejectedValue(new MeshApiError(502, 'x', 'The radio refused.'))
+      await show('direct')
+      await press('Alice')
+      await deleteOpenContact()
+      expect(wrapper.get('.mesh-contact-delete [role="alert"]').text()).toBe('The radio refused.')
+      await press('All contacts')
+      expect(rows()).toHaveLength(1)
+    })
+  })
+
+  it('has no accessibility violations', async () => {
+    await show('direct')
+    await press('Alice')
+    await press('Contact details')
+    expect(await axe(wrapper.element)).toHaveNoViolations()
   })
 })
 

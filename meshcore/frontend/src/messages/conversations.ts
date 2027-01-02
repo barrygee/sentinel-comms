@@ -13,6 +13,8 @@ export interface MeshConversation {
 }
 
 const PUBLIC_KEY_DIGITS = 64
+/** What a direct conversation's key has before the public key. */
+const NODE_KEY_START = 'node:'
 
 /** Those who can be written to without being in the radio's contacts: it adds them on sending. */
 export interface MeshPeople {
@@ -23,12 +25,22 @@ export interface MeshPeople {
 
 const NOBODY_ELSE: MeshPeople = { isPerson: () => false, started: [] }
 
+/** Whether this is all of a public key, rather than the start of one. */
+export function isWholeKey(publicKey: string): boolean {
+  return publicKey.length === PUBLIC_KEY_DIGITS
+}
+
+/** The public key of whoever a direct conversation is with, or the start of it when no more is known. */
+export function peerKeyOf({ key }: Pick<MeshConversation, 'key'>): string {
+  return key.slice(NODE_KEY_START.length)
+}
+
 /**
  * The whole key a direct message belongs to. The radio gives only the start of a key it can't match
  * to one node, so that is completed from its contacts when only one fits.
  */
 function wholeKey(peerPublicKey: string, radio: MeshSendingRadio | null): string {
-  if (peerPublicKey.length === PUBLIC_KEY_DIGITS) return peerPublicKey
+  if (isWholeKey(peerPublicKey)) return peerPublicKey
   const fitting = (radio?.contacts ?? []).filter(({ publicKey }) =>
     publicKey.startsWith(peerPublicKey),
   )
