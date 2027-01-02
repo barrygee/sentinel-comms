@@ -295,6 +295,13 @@ describe('createMeshApi', () => {
         { publicKey: 'ab'.repeat(32), name: 'Dave' },
       ],
       [
+        'the operator’s name for a contact',
+        (api) => api.nameContact('ab'.repeat(32), 'Mum'),
+        'PUT',
+        '/sending/contacts',
+        { publicKey: 'ab'.repeat(32), name: 'Mum' },
+      ],
+      [
         'an announcement of the radio, which takes nothing',
         (api) => api.sendAdvert(),
         'POST',
@@ -334,6 +341,38 @@ describe('createMeshApi', () => {
         '/api/mesh/sending/radios/ab',
       ])
       expect(fetchImpl.mock.calls[1]![1]!.method).toBe('DELETE')
+    })
+
+    it('reads a contact, and gives null for one the radio doesn’t have', async () => {
+      const contact = { name: 'Alice', lastAdvertAt: 1, latitude: 2, longitude: 3, route: ['a1'] }
+      const answers = [Response.json({ contact }), Response.json({ contact: null })]
+      const fetchImpl = vi.fn<typeof fetch>(async () => answers.shift()!)
+      const api = createMeshApi('/api/mesh', fetchImpl)
+      expect(await api.readContact('ab')).toEqual(contact)
+      expect(await api.readContact('ab')).toBeNull()
+      expect(fetchImpl.mock.calls[0]![0]).toBe('/api/mesh/sending/contacts/ab')
+      expect(fetchImpl.mock.calls[0]![1]?.method ?? 'GET').toBe('GET')
+    })
+
+    it.each([
+      ['the reason', Response.json({ detail: 'No radio.' }, { status: 409 }), 409, 'No radio.'],
+      [
+        'no reason in a list of faults',
+        Response.json({ detail: [{}] }, { status: 422 }),
+        422,
+        null,
+      ],
+      ['no reason in what isn’t JSON', new Response('<html>', { status: 502 }), 502, null],
+    ])('gives %s why a contact can’t be read', async (_label, answer, status, reason) => {
+      const api = createMeshApi('/api/mesh', async () => answer)
+      await expect(api.readContact('ab')).rejects.toMatchObject({ status, reason })
+    })
+
+    it('deletes a contact', async () => {
+      const fetchImpl = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }))
+      await createMeshApi('/api/mesh', fetchImpl).deleteContact('ab')
+      expect(fetchImpl.mock.calls[0]![0]).toBe('/api/mesh/sending/contacts/ab')
+      expect(fetchImpl.mock.calls[0]![1]).toMatchObject({ method: 'DELETE' })
     })
 
     it('removes a scope, whatever its name has in it', async () => {

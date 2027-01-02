@@ -66,6 +66,19 @@ describe('MeshDirectActions', () => {
     expect(picker().text()).toBe('New message')
   })
 
+  it('goes by the operator’s name for someone, else their own, else their key', async () => {
+    useMeshMessagesStore().receive([], meshSending({ contactNames: { aa: 'Mum' } }))
+    const nameless = { role: 'companion', lastActiveAt: HEARD_AT + 2 } as const
+    useMeshStore().setNodes([
+      meshNode('aa', { name: 'Alice', role: 'companion', lastActiveAt: HEARD_AT + 4 }),
+      meshNode('bb', { name: 'Bob', role: 'companion', lastActiveAt: HEARD_AT + 3 }),
+      meshNode('ee'.repeat(32), { ...nameless, name: null }),
+      meshNode('ff'.repeat(32), { ...nameless, name: ' ', lastActiveAt: HEARD_AT + 1 }),
+    ])
+    await mountActions().picker().trigger('click')
+    expect(openOptions().map(optionLabel)).toEqual(['Mum', 'Bob', 'eeeeeeee', 'ffffffff'])
+  })
+
   it('ignores a choice of nobody', () => {
     const { actions } = mountActions()
     actions.getComponent({ name: 'MeshSelectMenu' }).vm.$emit('update:modelValue', null)

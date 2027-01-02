@@ -441,6 +441,7 @@ test.describe('Comms MESHCORE messages', () => {
           loginSet: true,
           signedIn: isSignedIn,
           scopes: ['northeast', 'wales'],
+          contactNames: {},
           radio: {
             defaultScope: '',
             name: 'Base',
@@ -511,6 +512,72 @@ test.describe('Comms MESHCORE messages', () => {
       await page.keyboard.press('Enter')
       await expect(panel.getByRole('heading', { name: 'abababab' })).toBeVisible()
       expect(added).toEqual([{ publicKey: 'ab'.repeat(32), name: '' }])
+    })
+  }
+
+  for (const theme of ['black', 'light', 'night', 'mint']) {
+    test(`renames and deletes a contact, within WCAG 2.2 AA in the ${theme} theme`, async ({
+      page,
+    }) => {
+      await mockSending(page)
+      const changes: [method: string, path: string, body: unknown][] = []
+      await page.route(/\/api\/comms\/mesh\/sending\/contacts(\/|$)/, (route) => {
+        const request = route.request()
+        if (request.method() === 'GET') {
+          return route.fulfill({
+            json: {
+              contact: {
+                name: 'Alice',
+                lastAdvertAt: HEARD_AT,
+                latitude: 51.5,
+                longitude: -0.1,
+                route: ['a1', 'b2'],
+              },
+            },
+          })
+        }
+        changes.push([
+          request.method(),
+          new URL(request.url()).pathname.replace('/api/comms/mesh', ''),
+          request.postDataJSON(),
+        ])
+        return route.fulfill({ status: 204 })
+      })
+      await openMesh(page)
+      await page.evaluate((name) => {
+        document.documentElement.dataset.mapTheme = name
+      }, theme)
+      await paneButton(page, 'DIRECT MESSAGES').click()
+      const panel = chat(page)
+      await panel.getByRole('button', { name: /^Alice/ }).click()
+      await panel.getByRole('button', { name: 'Contact details' }).press('Enter')
+      const details = panel.getByRole('region', { name: 'Details of Alice' })
+      await expect(details).toContainText('By repeaters a1, b2')
+      // Where room is short the fields wait behind a button, as they do to send.
+      await details.getByRole('button', { name: 'Sign in to send' }).press('Enter')
+      await expect(details.getByLabel('Username')).toBeFocused()
+      await details.getByLabel('Username').fill('barney')
+      await details.getByLabel('Password').fill('long enough')
+      await finishTransitions(page)
+      expect(await violations(page)).toEqual([])
+      await page.keyboard.press('Enter')
+
+      await details.getByLabel('Name', { exact: true }).fill('Mum')
+      await page.keyboard.press('Enter')
+      await expect(details.getByText('Saved.')).toBeVisible()
+      await details.getByRole('button', { name: 'Delete contact' }).press('Enter')
+      await expect(details.getByRole('button', { name: 'Cancel' })).toBeFocused()
+      await finishTransitions(page)
+      expect(await violations(page)).toEqual([])
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Enter')
+
+      await expect(details).toHaveCount(0)
+      const contactPath = `/sending/contacts/${SENT_MESSAGE.peerPublicKey}`
+      expect(changes).toEqual([
+        ['PUT', '/sending/contacts', { publicKey: SENT_MESSAGE.peerPublicKey, name: 'Mum' }],
+        ['DELETE', contactPath, null],
+      ])
     })
   }
 

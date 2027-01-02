@@ -28,6 +28,9 @@ beforeEach(async () => {
     setChannelScope: vi.fn(),
     addScope: vi.fn(),
     addContact: vi.fn(),
+    readContact: vi.fn(),
+    nameContact: vi.fn(),
+    deleteContact: vi.fn(),
     sendAdvert: vi.fn(),
     getPacket: vi.fn(),
   }

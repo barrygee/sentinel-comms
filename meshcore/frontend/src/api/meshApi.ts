@@ -9,6 +9,7 @@ import type {
   MeshPacketFilters,
   MeshPacketPage,
   MeshPosition,
+  MeshRadioContact,
   MeshRadios,
   MeshSending,
   MeshStatus,
@@ -69,6 +70,18 @@ export interface MeshApi {
    * of 409 says why the key or the name won't do.
    */
   addContact(publicKey: string, name: string): Promise<void>
+  /**
+   * What the companion radio knows of someone now, or null when they aren't in its contacts. A
+   * {@link MeshApiError} carries the reason when it can't be asked.
+   */
+  readContact(publicKey: string): Promise<MeshRadioContact | null>
+  /** Call someone by another name here, or with an empty one by their own. The radio isn't told. */
+  nameContact(publicKey: string, name: string): Promise<void>
+  /**
+   * Take someone out of the radio's contacts, and delete the direct messages with them for good.
+   * The key may be only the start of one, as messages from someone unknown have.
+   */
+  deleteContact(peerKey: string): Promise<void>
   /** Have the radio tell everyone in reach who it is, once: only those who heard can write to it. */
   sendAdvert(): Promise<void>
   /** The companion radios that have been connected, with their locations. */
@@ -109,6 +122,17 @@ function queryString(parameters: Record<string, QueryValue>): string {
   return query.size > 0 ? `?${query}` : ''
 }
 
+/** What went wrong, with the reason the answer gives, if any. */
+async function failureOf(response: Response, path: string): Promise<MeshApiError> {
+  const answer: unknown = await response.json().catch(() => null)
+  const reason = (answer as { detail?: unknown } | null)?.detail
+  return new MeshApiError(
+    response.status,
+    `MeshCore API ${path} answered ${response.status}`,
+    typeof reason === 'string' ? reason : null,
+  )
+}
+
 /**
  * Build the API client for one host. Sentinel's COMMS section passes
  * `/api/comms/mesh`; the standalone app passes `/api/mesh`. A trailing slash
@@ -127,9 +151,7 @@ export function createMeshApi(baseUrl: string, fetchImpl?: typeof fetch): MeshAp
     const response = await request(`${base}${path}${queryString(parameters)}`, {
       headers: { Accept: 'application/json' },
     })
-    if (!response.ok) {
-      throw new MeshApiError(response.status, `MeshCore API ${path} answered ${response.status}`)
-    }
+    if (!response.ok) throw await failureOf(response, path)
     return (await response.json()) as ResponseBody
   }
 
@@ -147,16 +169,8 @@ export function createMeshApi(baseUrl: string, fetchImpl?: typeof fetch): MeshAp
         body: JSON.stringify(body),
       }),
     })
-    const answer: unknown = await response.json().catch(() => null)
-    if (!response.ok) {
-      const reason = (answer as { detail?: unknown } | null)?.detail
-      throw new MeshApiError(
-        response.status,
-        `MeshCore API ${path} answered ${response.status}`,
-        typeof reason === 'string' ? reason : null,
-      )
-    }
-    return answer
+    if (!response.ok) throw await failureOf(response, path)
+    return response.json().catch(() => null)
   }
 
   async function scanForRadios(): Promise<NearbyRadio[]> {
@@ -206,6 +220,15 @@ export function createMeshApi(baseUrl: string, fetchImpl?: typeof fetch): MeshAp
     },
     addContact: async (publicKey, name) => {
       await sendJson('POST', '/sending/contacts', { publicKey, name })
+    },
+    readContact: async (publicKey) =>
+      (await getJson<{ contact: MeshRadioContact | null }>(`/sending/contacts/${publicKey}`))
+        .contact,
+    nameContact: async (publicKey, name) => {
+      await sendJson('PUT', '/sending/contacts', { publicKey, name })
+    },
+    deleteContact: async (peerKey) => {
+      await sendJson('DELETE', `/sending/contacts/${peerKey}`)
     },
     sendAdvert: async () => {
       // The server takes only JSON here, so there is a body, though it has nothing to say.
