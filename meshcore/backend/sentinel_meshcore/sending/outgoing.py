@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sentinel_meshcore.packet.channels import ChannelKey
 from sentinel_meshcore.sending.airtime import RadioSettings
@@ -22,6 +22,13 @@ class RadioContact:
 
     public_key: str
     name: str | None
+    # What else the radio knows of them. It changes as they are heard, and they stay the same contact.
+    # Their last advert, in Unix seconds by their own clock, or None before the first.
+    last_advert_s: int | None = field(default=None, compare=False)
+    # Latitude and longitude, or None when they don't say.
+    position: tuple[float, float] | None = field(default=None, compare=False)
+    # The start of each repeater's key on the way to them, or None while the radio knows no way.
+    route: tuple[str, ...] | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

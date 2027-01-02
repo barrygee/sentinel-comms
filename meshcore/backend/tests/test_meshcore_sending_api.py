@@ -7,6 +7,7 @@ and the stored record says truthfully what became of the message.
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import time
 
@@ -62,6 +63,8 @@ class FakeConnection(CompanionSource):
         self.default_scopes = []
         self.adverts = 0
         self.added = []
+        self.known = {}
+        self.removed = []
         self.failure: Exception | None = None
 
     def ready_radio(self):
@@ -89,6 +92,16 @@ class FakeConnection(CompanionSource):
 
     async def add_contact(self, contact):
         self.added.append(contact)
+        if self.failure is not None:
+            raise self.failure
+
+    async def read_contact(self, public_key):
+        if self.failure is not None:
+            raise self.failure
+        return self.known.get(public_key)
+
+    async def remove_contact(self, public_key):
+        self.removed.append(public_key)
         if self.failure is not None:
             raise self.failure
 
@@ -244,6 +257,7 @@ class TestTheRadio:
                 "defaultScope": None,
             },
             "scopes": [],
+            "contactNames": {},
         }
         assert (await send(client, target=TO_CHANNEL)).status_code == 409
         renamed = await send(client, target={"channelIndex": 1, "channelName": "Ops"})
@@ -424,6 +438,192 @@ class TestAddingAContact:
         assert (answer.status_code, answer.json()["detail"]) == (status, str(failure))
 
 
+class TestReadingAContact:
+    async def test_gives_what_the_radio_knows_signed_in_or_not(self, container, connection):
+        connection.known[ALICE.public_key] = RadioContact(
+            ALICE.public_key, "Alice", last_advert_s=1_700, position=(51.5, -0.1), route=("a1", "b2")
+        )
+        async with browser(container) as other:
+            answer = await other.get(f"/sending/contacts/{ALICE.public_key}")
+        assert (answer.status_code, answer.json()) == (
+            200,
+            {
+                "contact": {
+                    "name": "Alice",
+                    "lastAdvertAt": 1_700_000,
+                    "latitude": 51.5,
+                    "longitude": -0.1,
+                    "route": ["a1", "b2"],
+                }
+            },
+        )
+
+    @pytest.mark.parametrize(("route", "shown"), [(None, None), ((), [])])
+    async def test_no_known_way_is_told_from_a_direct_one(self, client, connection, route, shown):
+        connection.known[ALICE.public_key] = RadioContact(ALICE.public_key, None, route=route)
+        assert (await client.get(f"/sending/contacts/{ALICE.public_key}")).json()["contact"] == {
+            "name": None,
+            "lastAdvertAt": None,
+            "latitude": None,
+            "longitude": None,
+            "route": shown,
+        }
+
+    async def test_someone_it_does_not_have(self, client):
+        answer = await client.get(f"/sending/contacts/{'12' * 32}")
+        assert (answer.status_code, answer.json()) == (200, {"contact": None})
+
+    async def test_needs_a_connected_radio(self, container, client, connection):
+        connection.radio = None
+        assert (await client.get(f"/sending/contacts/{ALICE.public_key}")).status_code == 409
+        container.apply_config(MeshcoreConfig())
+        assert (await client.get(f"/sending/contacts/{ALICE.public_key}")).status_code == 409
+
+    async def test_says_why_it_failed(self, client, connection):
+        connection.failure = OutcomeUnknownError("silence")
+        answer = await client.get(f"/sending/contacts/{ALICE.public_key}")
+        assert (answer.status_code, answer.json()["detail"]) == (504, "silence")
+
+    @pytest.mark.parametrize("key", ["cc" * 6, "cc" * 33, "zz" * 32, "CC" * 32])
+    async def test_refuses_what_is_no_whole_key(self, client, key):
+        assert (await client.get(f"/sending/contacts/{key}")).status_code == 422
+
+
+class TestNamingAContact:
+    @staticmethod
+    async def name(client, name: str, key: str = ALICE.public_key) -> httpx.Response:
+        return await client.put("/sending/contacts", json={"publicKey": key, "name": name})
+
+    @staticmethod
+    async def names(client) -> dict:
+        return (await client.get("/sending")).json()["contactNames"]
+
+    async def test_is_kept_here_until_replaced_or_emptied(self, client, connection):
+        # Without a radio too: it isn't told.
+        connection.radio = None
+        assert (await self.name(client, "  Mum \n")).status_code == 204
+        assert await self.names(client) == {ALICE.public_key: "Mum"}
+        await self.name(client, "Mum’s boat")
+        await self.name(client, "Dad", "12" * 32)
+        assert await self.names(client) == {ALICE.public_key: "Mum’s boat", "12" * 32: "Dad"}
+        assert (await self.name(client, "  ")).status_code == 204
+        assert await self.names(client) == {"12" * 32: "Dad"}
+        assert connection.added == connection.names == []
+
+    async def test_removing_one_never_given_is_harmless(self, client):
+        assert (await self.name(client, "")).status_code == 204
+        assert await self.names(client) == {}
+
+    async def test_only_a_signed_in_browser_can(self, container, client):
+        async with browser(container) as other:
+            assert (await self.name(other, "Mum")).status_code == 403
+        assert await self.names(client) == {}
+
+    @pytest.mark.parametrize(
+        ("name", "status"), [("é" * 15 + "x", 204), ("é" * 16, 409), ("x" * 64, 409), ("x" * 65, 422)]
+    )
+    async def test_the_name_is_no_longer_than_a_radio_allows(self, client, name, status):
+        # 31 bytes fit, 32 don't.
+        assert (await self.name(client, name)).status_code == status
+        assert len(await self.names(client)) == (status == 204)
+
+    @pytest.mark.parametrize("key", ["", "cc" * 6, "cc" * 33, "zz" * 32, "CC" * 32])
+    async def test_refuses_what_is_no_whole_key(self, client, key):
+        assert (await self.name(client, "Mum", key)).status_code == 422
+        assert await self.names(client) == {}
+
+
+class TestDeletingAContact:
+    KEY_START = ALICE.public_key[:12]
+    OTHER = RadioContact("dd" * 32, "Dan")
+
+    @staticmethod
+    async def delete(client, key: str = ALICE.public_key) -> httpx.Response:
+        return await client.delete(f"/sending/contacts/{key}")
+
+    @staticmethod
+    async def write(container, text: str, peer_key: str) -> None:
+        """Store a direct message that came in."""
+        await container._store.record_message(ReadableMessage(text, 1, None, peer_public_key=peer_key), 1)
+
+    async def test_takes_them_off_the_radio_with_their_messages_and_name(self, container, client, connection):
+        connection.radio = dataclasses.replace(RADIO, contacts=(ALICE, self.OTHER))
+        await send(client, "to her")
+        await self.write(container, "from her", ALICE.public_key)
+        await self.write(container, "from her, before the radio knew her", self.KEY_START)
+        await send(client, "to him", {"contactKey": self.OTHER.public_key})
+        await self.write(container, "from someone unknown", "ee" * 6)
+        await send(client, "to all", TO_CHANNEL)
+        for contact in (ALICE, self.OTHER):
+            await client.put("/sending/contacts", json={"publicKey": contact.public_key, "name": "Friend"})
+
+        assert (await self.delete(client)).status_code == 204
+        assert connection.removed == [ALICE.public_key]
+        assert {message["text"] for message in await stored(client)} == {"to him", "from someone unknown", "to all"}
+        assert (await client.get("/sending")).json()["contactNames"] == {self.OTHER.public_key: "Friend"}
+
+    async def test_the_start_of_a_key_has_only_messages_to_delete(self, container, client, connection):
+        await send(client, "to her")
+        await self.write(container, "from someone unknown", self.KEY_START)
+        assert (await self.delete(client, self.KEY_START)).status_code == 204
+        assert connection.removed == []
+        assert [message["text"] for message in await stored(client)] == ["to her"]
+
+    async def test_someone_with_no_messages_or_name_can_be_deleted(self, client, connection):
+        assert (await self.delete(client)).status_code == 204
+        assert connection.removed == [ALICE.public_key]
+
+    async def test_only_a_signed_in_browser_can(self, container, client, connection):
+        await send(client)
+        async with browser(container) as other:
+            assert (await self.delete(other)).status_code == 403
+        assert (connection.removed, len(await stored(client))) == ([], 1)
+
+    async def test_needs_a_connected_radio(self, container, client, connection):
+        await send(client)
+        connection.radio = None
+        assert (await self.delete(client)).status_code == 409
+        container.apply_config(MeshcoreConfig())
+        assert (await self.delete(client)).status_code == 409
+        assert (connection.removed, len(await stored(client))) == ([], 1)
+
+    @pytest.mark.parametrize(
+        ("failure", "status"), [(RadioRefusedError("no"), 502), (OutcomeUnknownError("silence"), 504)]
+    )
+    async def test_deletes_nothing_here_when_the_radio_keeps_them(self, client, connection, failure, status):
+        await send(client)
+        await client.put("/sending/contacts", json={"publicKey": ALICE.public_key, "name": "Mum"})
+        connection.failure = failure
+        answer = await self.delete(client)
+        assert (answer.status_code, answer.json()["detail"]) == (status, str(failure))
+        assert len(await stored(client)) == 1
+        assert (await client.get("/sending")).json()["contactNames"] == {ALICE.public_key: "Mum"}
+
+    @pytest.mark.parametrize("key", ["cc", "cc" * 5, "cc" * 7, "cc" * 31, "cc" * 33, "zz" * 6, "CC" * 32])
+    async def test_refuses_what_is_no_key(self, client, connection, key):
+        assert (await self.delete(client, key)).status_code == 422
+        assert connection.removed == []
+
+    async def test_waits_for_a_message_on_its_way_out(self, client, connection):
+        """Sending adds them to the radio's contacts, so a deletion in the middle would be undone."""
+        is_sending, may_finish = asyncio.Event(), asyncio.Event()
+
+        async def send_slowly(_message):
+            is_sending.set()
+            await may_finish.wait()
+
+        connection.send = send_slowly
+        sending = asyncio.create_task(send(client))
+        await is_sending.wait()
+        deleting = asyncio.create_task(self.delete(client))
+        # Long enough for it to have reached the radio, had it not waited.
+        await asyncio.sleep(0.1)
+        assert connection.removed == []
+        may_finish.set()
+        assert ((await sending).status_code, (await deleting).status_code) == (200, 204)
+        assert (connection.removed, await stored(client)) == ([ALICE.public_key], [])
+
+
 class TestSendingAdverts:
     @staticmethod
     async def send_advert(client) -> httpx.Response:
@@ -559,6 +759,28 @@ class TestAirtime:
         connection.failure = None
         assert (await send(client)).status_code == 200
         assert (await send(client)).status_code == 429
+
+    async def test_still_counts_messages_deleted_with_their_contact(self, client):
+        for _ in range(3):
+            assert (await send(client)).status_code == 200
+        assert (await client.delete(f"/sending/contacts/{ALICE.public_key}")).status_code == 204
+        assert await stored(client) == []
+        full = await send(client, target=TO_CHANNEL)
+        assert (full.status_code, full.headers["Retry-After"]) == (429, "3600")
+        self.now += 3_601
+        assert (await send(client, target=TO_CHANNEL)).status_code == 200
+
+    async def test_what_came_in_or_was_refused_uses_none_once_deleted(self, container, client, connection):
+        connection.failure = RadioRefusedError("no")
+        for _ in range(3):
+            await send(client)
+        connection.failure = None
+        for text in ("one", "two", "three"):
+            received = ReadableMessage(text, 1, None, peer_public_key=ALICE.public_key)
+            await container._store.record_message(received, int(self.now * 1000))
+        await client.delete(f"/sending/contacts/{ALICE.public_key}")
+        for _ in range(3):
+            assert (await send(client, target=TO_CHANNEL)).status_code == 200
 
     async def test_a_message_that_alone_takes_too_long_waits_the_whole_hour(self, client, connection, monkeypatch):
         monkeypatch.setattr(message_sender, "hourly_allowance_s", lambda _settings: 1.8)

@@ -67,8 +67,12 @@ _NO_ANSWER = "The companion radio didn’t answer, so the message may or may not
 _NAME_UNANSWERED = "The companion radio didn’t answer, so its name may or may not have changed."
 _LOCATION_UNANSWERED = "The companion radio didn’t answer, so its location may or may not have changed."
 _CONTACT_UNANSWERED = "The companion radio didn’t answer, so the contact may or may not have been added."
+_CONTACT_REMOVAL_UNANSWERED = "The companion radio didn’t answer, so the contact may or may not have been deleted."
+_CONTACT_UNREAD = "The companion radio didn’t say what it knows of them."
 _ADVERT_UNANSWERED = "The companion radio didn’t answer, so it may or may not have sent its advert."
 _DEFAULT_SCOPE_UNANSWERED = "The companion radio didn’t answer, so its default scope may or may not have changed."
+# The firmware's error code for something it doesn't have.
+_NOT_FOUND = 2
 # In place of a scope's key: go back to the radio's own setting.
 _NO_SCOPE_KEY = bytes(16)
 _PLAIN_TEXT = 0
@@ -114,6 +118,23 @@ def _reported_node(
         longitude=longitude,
         advert_timestamp=advert_timestamp,
         last_heard_ms=last_heard_ms,
+    )
+
+
+def _radio_contact(contact: dict[str, Any]) -> RadioContact:
+    """Someone in the radio's contacts, as the library describes them."""
+    latitude, longitude = usable_position(contact["adv_lat"], contact["adv_lon"])
+    path = contact["out_path"]
+    hop_digits = 2 * (contact["out_path_hash_mode"] + 1)
+    return RadioContact(
+        public_key=contact["public_key"],
+        name=clean_text(contact["adv_name"].encode()) or None,
+        last_advert_s=contact["last_advert"] or None,
+        position=None if latitude is None or longitude is None else (latitude, longitude),
+        # A length below nothing is how the library says there is no route.
+        route=None
+        if contact["out_path_len"] < 0
+        else tuple(path[start : start + hop_digits] for start in range(0, len(path), hop_digits)),
     )
 
 
@@ -261,6 +282,31 @@ class CompanionSource(ReconnectingSource):
         """
         await self._ask_radio(lambda radio: self._keep_contact(radio, contact), _CONTACT_UNANSWERED)
 
+    async def read_contact(self, public_key: str) -> RadioContact | None:
+        """Ask the radio what it knows of someone now, or None when they aren't in its contacts. Nothing is transmitted.
+
+        Raises:
+            RadioRefusedError: when the radio is busy or gone.
+            OutcomeUnknownError: when the radio didn't say.
+        """
+        found: RadioContact | None = None
+
+        async def look_up(radio: MeshCore) -> None:
+            nonlocal found
+            found = await self._look_up_contact(radio, public_key)
+
+        await self._ask_radio(look_up, _CONTACT_UNREAD)
+        return found
+
+    async def remove_contact(self, public_key: str) -> None:
+        """Have the radio take someone out of its contacts, if they are there. Nothing is transmitted.
+
+        Raises:
+            RadioRefusedError: when they weren't removed.
+            OutcomeUnknownError: when the radio didn't say.
+        """
+        await self._ask_radio(lambda radio: self._drop_contact(radio, public_key), _CONTACT_REMOVAL_UNANSWERED)
+
     async def send_advert(self) -> None:
         """Have the radio tell everyone in reach who it is, once, so that they can write to it.
 
@@ -376,6 +422,30 @@ class CompanionSource(ReconnectingSource):
             if "error_code" in answer.payload:
                 raise RadioRefusedError("The companion radio couldn’t add the contact. Its list may be full.")
             raise OutcomeUnknownError(_CONTACT_UNANSWERED)
+
+    async def _look_up_contact(self, radio: MeshCore, public_key: str) -> RadioContact | None:
+        """Ask anew rather than trust the list read earlier: the radio's route to them changes without a word."""
+        answer = await radio.commands.get_contact_by_key(bytes.fromhex(public_key))
+        if not answer.is_error():
+            return _radio_contact(answer.payload)
+        if answer.payload.get("error_code") != _NOT_FOUND:
+            raise OutcomeUnknownError(_CONTACT_UNREAD)
+        self._forget_contact(radio, public_key)
+        return None
+
+    async def _drop_contact(self, radio: MeshCore, public_key: str) -> None:
+        answer = await radio.commands.remove_contact(public_key)
+        if answer.is_error() and answer.payload.get("error_code") != _NOT_FOUND:
+            if "error_code" in answer.payload:
+                raise RadioRefusedError("The companion radio refused to delete the contact.")
+            raise OutcomeUnknownError(_CONTACT_REMOVAL_UNANSWERED)
+        self._forget_contact(radio, public_key)
+
+    def _forget_contact(self, radio: MeshCore, public_key: str) -> None:
+        """They aren't in the radio's contacts any more."""
+        self._contacts.pop(public_key, None)
+        # The library keeps its own list, by which an advert is told to be from someone new.
+        radio.contacts.pop(public_key, None)
 
     async def _add_contact(self, radio: MeshCore, contact: RadioContact) -> Event:
         """Put someone in the radio's contacts: it can neither write to anyone else nor read what they send."""
@@ -529,9 +599,7 @@ class CompanionSource(ReconnectingSource):
             logger.warning("MeshCore: the companion radio did not list its contacts")
         else:
             self._contacts = {
-                contact["public_key"]: RadioContact(
-                    contact["public_key"], clean_text(contact["adv_name"].encode()) or None
-                )
+                contact["public_key"]: _radio_contact(contact)
                 for contact in answer.payload.values()
                 # Repeaters and sensors don't chat, and a room has to be logged in to first.
                 if contact["type"] == NodeRole.COMPANION

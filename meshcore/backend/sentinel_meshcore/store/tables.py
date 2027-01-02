@@ -156,6 +156,15 @@ class MeshRadioChange(MeshBase):
     value: Mapped[str]  # JSON
 
 
+class MeshContactName(MeshBase):
+    """What the operator calls someone, in place of the name they give themselves."""
+
+    __tablename__ = "mesh_contact_names"
+
+    public_key: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+
+
 class MeshScope(MeshBase):
     """A scope the operator added, for channels to choose from."""
 

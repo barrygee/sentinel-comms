@@ -46,6 +46,7 @@ from sentinel_meshcore.sources.companion import CompanionSource
 from sentinel_meshcore.sources.mqtt import MqttBrokerSource
 from sentinel_meshcore.sources.supervisor import RunnableSource, SourceSupervisor, WantedSource
 from sentinel_meshcore.status import SourceStatus
+from sentinel_meshcore.store.contact_names import ContactNames
 from sentinel_meshcore.store.known_radios import KnownRadios
 from sentinel_meshcore.store.mesh_reader import MeshReader
 from sentinel_meshcore.store.mesh_store import MeshStore, ReadableMessage, RecordedPacket
@@ -105,6 +106,7 @@ class MeshcoreContainer:
         self.sender = MessageSender(
             SendingLogin(engine),
             self._scopes,
+            ContactNames(engine),
             self._known_radios,
             radio_changes,
             self._store,

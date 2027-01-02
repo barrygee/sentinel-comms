@@ -377,6 +377,91 @@ class TestAddingAContact:
         assert self.ERIN not in source.ready_radio().contacts
 
 
+class TestReadingAContact:
+    """What the radio knows is asked anew each time, as its way to someone changes without a word."""
+
+    async def test_gives_what_the_radio_knows_now(self, radio, source):
+        known = frames.contact_frame(ALICE_KEY, "Alice B", 1, 1_700, (51.5, -0.1), 2, b"\xa1\x00")
+        radio.answers[frames.GET_CONTACT] = lambda _command: [known]
+        contact = await source.read_contact(ALICE_KEY)
+        assert (contact.public_key, contact.name, contact.last_advert_s) == (ALICE_KEY, "Alice B", 1_700)
+        assert (contact.position, contact.route) == ((51.5, -0.1), ("a1", "00"))
+        assert [command for command in radio.commands if command[0] == frames.GET_CONTACT] == [
+            bytes([frames.GET_CONTACT]) + b"\xcc" * 32
+        ]
+        assert sent_commands(radio) == []
+
+    @pytest.mark.parametrize(
+        ("path_length", "path", "route"),
+        [
+            (255, b"", None),
+            (0, b"", ()),
+            (1, b"\xa1", ("a1",)),
+            # Two and three bytes for each repeater.
+            (0x40 | 2, b"\xa1\xa2\xb1\xb2", ("a1a2", "b1b2")),
+            (0x80 | 1, b"\xa1\xa2\xa3", ("a1a2a3",)),
+        ],
+    )
+    async def test_the_route_is_split_by_repeater(self, radio, source, path_length, path, route):
+        known = frames.contact_frame(ALICE_KEY, path_length=path_length, path=path)
+        radio.answers[frames.GET_CONTACT] = lambda _command: [known]
+        assert (await source.read_contact(ALICE_KEY)).route == route
+
+    async def test_what_they_never_said_is_left_out(self, radio, source):
+        known = frames.contact_frame(ALICE_KEY, "", last_advert=0, position=(0, 0))
+        radio.answers[frames.GET_CONTACT] = lambda _command: [known]
+        contact = await source.read_contact(ALICE_KEY)
+        assert (contact.name, contact.last_advert_s, contact.position) == (None, None, None)
+
+    async def test_someone_the_radio_has_dropped_is_forgotten_here_too(self, radio, source):
+        radio.answers[frames.GET_CONTACT] = lambda _command: [frames.ERROR]
+        assert await source.read_contact(ALICE_KEY) is None
+        assert source.ready_radio().contacts == (DAN,)
+
+    @pytest.mark.parametrize("answer", [[], [b"\x01\x04"]])
+    async def test_no_proper_answer_is_not_taken_for_an_absence(self, radio, source, answer):
+        radio.answers[frames.GET_CONTACT] = lambda _command: answer
+        with pytest.raises(OutcomeUnknownError, match="didn’t say what it knows"):
+            await source.read_contact(ALICE_KEY)
+        assert ALICE in source.ready_radio().contacts
+
+
+class TestRemovingAContact:
+    async def test_takes_out_only_them_and_transmits_nothing(self, radio, source):
+        radio.answers[frames.REMOVE_CONTACT] = lambda _command: [frames.OK]
+        await source.remove_contact(ALICE_KEY)
+        assert [command for command in radio.commands if command[0] == frames.REMOVE_CONTACT] == [
+            bytes([frames.REMOVE_CONTACT]) + b"\xcc" * 32
+        ]
+        assert sent_commands(radio) == []
+        assert source.ready_radio().contacts == (DAN,)
+
+    async def test_someone_already_gone_counts_as_removed(self, radio, source):
+        radio.answers[frames.REMOVE_CONTACT] = lambda _command: [frames.ERROR]
+        await source.remove_contact(ALICE_KEY)
+        assert source.ready_radio().contacts == (DAN,)
+
+    async def test_they_are_read_again_when_the_radio_hears_them_afterwards(self, radio, source, monkeypatch):
+        radio.answers[frames.REMOVE_CONTACT] = lambda _command: [frames.OK]
+        await source.remove_contact(ALICE_KEY)
+        monkeypatch.setattr(companion_module, "CONTACTS_REFRESH_S", 0)
+        radio.push(frames.advert_notice_frame(ALICE_KEY))
+        await until(lambda: ALICE in source.ready_radio().contacts)
+
+    @pytest.mark.parametrize(
+        ("answer", "failure", "reason"),
+        [
+            ([b"\x01\x04"], RadioRefusedError, "refused to delete"),
+            ([], OutcomeUnknownError, "may or may not have been deleted"),
+        ],
+    )
+    async def test_says_why_it_did_not(self, radio, source, answer, failure, reason):
+        radio.answers[frames.REMOVE_CONTACT] = lambda _command: answer
+        with pytest.raises(failure, match=reason):
+            await source.remove_contact(ALICE_KEY)
+        assert ALICE in source.ready_radio().contacts
+
+
 class TestSendingAdverts:
     async def test_goes_out_once_through_every_repeater(self, radio, source):
         radio.answers[frames.SEND_ADVERT] = lambda _command: [frames.OK]

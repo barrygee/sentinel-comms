@@ -27,6 +27,8 @@ SENDING_COOKIE = "mesh_sending"
 _COOKIE_LIFETIME_S = 400 * 24 * 60 * 60
 
 PublicKey = Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")]
+# A whole key, or the start of one, which is all a message from someone unknown has.
+PeerKey = Annotated[str, Path(pattern=r"^[0-9a-f]{12}([0-9a-f]{52})?$")]
 ScopeName = Annotated[str, Path(min_length=1, max_length=64)]
 SendingToken = Annotated[str, Cookie(alias=SENDING_COOKIE, max_length=200)]
 
@@ -102,6 +104,13 @@ class NewContactRequest(_Request):
     name: str = Field(default="", max_length=64)
 
 
+class ContactNameRequest(_Request):
+    """What the operator calls someone; empty is what they call themselves."""
+
+    public_key: str = Field(alias="publicKey", pattern=r"^[0-9a-f]{64}$")
+    name: str = Field(max_length=64)
+
+
 class RadioLocationRequest(_Request):
     """Where a radio is, in degrees. Both null removes its location."""
 
@@ -142,6 +151,27 @@ class SendingContactResponse(BaseModel):
     name: str | None
 
 
+class RadioContactResponse(BaseModel):
+    """What the radio knows of someone in its contacts."""
+
+    name: str | None
+    last_advert_at: int | None = Field(
+        serialization_alias="lastAdvertAt",
+        description="Unix milliseconds by their own clock; null before their first advert",
+    )
+    latitude: float | None
+    longitude: float | None
+    route: list[str] | None = Field(
+        description="The start of each repeater's key on the way to them; null while no way is known"
+    )
+
+
+class ContactResponse(BaseModel):
+    """Someone, as the radio knows them."""
+
+    contact: RadioContactResponse | None = Field(description="Null when they aren't in the radio's contacts")
+
+
 class SendingRadioResponse(BaseModel):
     """The connected radio, and whom it can write to."""
 
@@ -164,6 +194,9 @@ class SendingResponse(BaseModel):
     login_set: bool = Field(serialization_alias="loginSet", description="False means sending is off")
     signed_in: bool = Field(serialization_alias="signedIn", description="Whether this browser can send")
     scopes: list[str] = Field(description="The scopes a channel can be limited to")
+    contact_names: dict[str, str] = Field(
+        serialization_alias="contactNames", description="What the operator calls people, by public key"
+    )
     radio: SendingRadioResponse | None = Field(description="Null while no companion radio is connected")
 
 
@@ -278,6 +311,7 @@ def create_sending_router(sender: MessageSender) -> APIRouter:
             login_set=await sender.login.is_set(),
             signed_in=await sender.login.accepts(token),
             scopes=await sender.scope_names(),
+            contact_names=dict(await sender.contact_names()),
             radio=await _radio_response(sender),
         )
 
@@ -350,6 +384,52 @@ def create_sending_router(sender: MessageSender) -> APIRouter:
         """
         try:
             await sender.add_contact(token, body.public_key, body.name)
+        except SendingError as exc:
+            _refuse(exc)
+
+    @router.put("/sending/contacts", status_code=204)
+    async def name_contact(body: ContactNameRequest, token: SendingToken = "") -> None:
+        """Call someone by another name here, or with an empty one by their own. The radio isn't told.
+
+        403 is a browser that hasn't signed in, and 409 an unfit name.
+        """
+        try:
+            await sender.name_contact(token, body.public_key, body.name)
+        except SendingError as exc:
+            _refuse(exc)
+
+    @router.get("/sending/contacts/{public_key}", response_model=ContactResponse)
+    async def read_contact(public_key: PublicKey) -> ContactResponse:
+        """What the companion radio knows of someone now. Nothing is transmitted.
+
+        The errors are those of sending a message, with the reason.
+        """
+        try:
+            contact = await sender.read_contact(public_key)
+        except SendingError as exc:
+            _refuse(exc)
+        if contact is None:
+            return ContactResponse(contact=None)
+        latitude, longitude = contact.position or (None, None)
+        return ContactResponse(
+            contact=RadioContactResponse(
+                name=contact.name,
+                last_advert_at=None if contact.last_advert_s is None else contact.last_advert_s * 1000,
+                latitude=latitude,
+                longitude=longitude,
+                route=None if contact.route is None else list(contact.route),
+            )
+        )
+
+    @router.delete("/sending/contacts/{peer_key}", status_code=204)
+    async def delete_contact(peer_key: PeerKey, token: SendingToken = "") -> None:
+        """Take someone out of the radio's contacts, and delete their direct messages. Nothing is transmitted.
+
+        They come back when the radio hears their advert, if it adds people by itself. The errors are
+        those of sending a message, with the reason; after one, nothing was deleted here.
+        """
+        try:
+            await sender.delete_contact(token, peer_key)
         except SendingError as exc:
             _refuse(exc)
 
